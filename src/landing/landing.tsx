@@ -33,14 +33,6 @@ const CONTROLS: [string[], string][] = [
   [["Drag edge"], "Resize sidebar"],
 ]
 
-const SOURCES = [
-  ["OpenStreetMap", "https://www.openstreetmap.org/copyright"],
-  ["OpenFreeMap", "https://openfreemap.org"],
-  ["Transitous", "https://transitous.org"],
-  ["OSRM", "https://project-osrm.org"],
-  ["Wikimedia", "https://commons.wikimedia.org"],
-]
-
 /** Polished metal: a sheen across the middle and a bright top edge. */
 const GLOSS =
   "rounded-full border-0 bg-transparent hover:bg-transparent bg-(image:--gloss) text-foreground shadow-(--gloss-edge) transition-[filter,scale] hover:brightness-104 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:brightness-125"
@@ -109,18 +101,6 @@ export function Landing() {
             </a>
           </span>
         </div>
-        <a href={REPO} target="_blank" rel="noreferrer" className={LINK}>
-          GitHub
-        </a>
-        <span>Times shown are examples.</span>
-        <span className="flex flex-wrap gap-x-3 gap-y-1 sm:ml-auto">
-          Built on
-          {SOURCES.map(([name, href]) => (
-            <a key={name} href={href} target="_blank" rel="noreferrer" className={LINK}>
-              {name}
-            </a>
-          ))}
-        </span>
         </Reveal>
       </footer>
       </Flight>
