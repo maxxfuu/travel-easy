@@ -11,6 +11,7 @@ import {
 import { PlacePopupContent } from "@/components/map-shared"
 import { PIN_RED, ROUTE_BLUE, pinMarkup, type PinOptions } from "@/lib/pins"
 import { GOOGLE_MAPS_MAP_ID } from "@/lib/google"
+import { sidebarRoom } from "@/lib/sidebar-width"
 import { boundsOf, type Region } from "@/lib/stay"
 import type { Candidate, Category, Day, Place } from "@/lib/types"
 
@@ -28,21 +29,26 @@ function CameraController({
   selected,
   candidate,
   fitKey,
+  sidebarComing,
   bottomInset,
 }: {
   places: Place[]
   selected: { lat: number; lng: number } | null
   candidate: Candidate | null
   fitKey: string
+  sidebarComing: boolean
   bottomInset: number
 }) {
   const map = useMap()
   const insetRef = useRef(bottomInset)
   const placesRef = useRef(places)
+  // The sidebar is about to narrow the map. Google keeps the middle in the middle, so it takes half from each side.
+  const sideRef = useRef(sidebarComing ? sidebarRoom() / 2 : 0)
   useEffect(() => {
     insetRef.current = bottomInset
     placesRef.current = places
-  }, [bottomInset, places])
+    sideRef.current = sidebarComing ? sidebarRoom() / 2 : 0
+  }, [bottomInset, places, sidebarComing])
 
   // Centre the point in the part of the map not covered by the bottom overlay.
   const focus = useCallback(
@@ -81,7 +87,7 @@ function CameraController({
     }
     const bounds = new google.maps.LatLngBounds()
     pts.forEach((p) => bounds.extend(p))
-    map.fitBounds(bounds, { top: 112, left: 60, right: 60, bottom: 60 + insetRef.current })
+    map.fitBounds(bounds, { top: 112, left: 60 + sideRef.current, right: 60 + sideRef.current, bottom: 60 + insetRef.current })
     const listener = google.maps.event.addListenerOnce(map, "idle", () => {
       if ((map.getZoom() ?? 0) > MAX_FIT_ZOOM) map.setZoom(MAX_FIT_ZOOM)
     })
@@ -141,6 +147,7 @@ export function GoogleTravelMap({
   selectedId,
   candidate,
   fitKey,
+  sidebarComing,
   bottomInset = 0,
   region,
   stayId,
@@ -155,6 +162,8 @@ export function GoogleTravelMap({
   selectedId: string | null
   candidate: Candidate | null
   fitKey: string
+  /** The sidebar is still closed, but opens in a moment. */
+  sidebarComing: boolean
   bottomInset?: number
   /** Suggested area to stay, highlighted with its places to stay. */
   region: Region | null
@@ -188,6 +197,7 @@ export function GoogleTravelMap({
         selected={selected ?? stay}
         candidate={candidate}
         fitKey={fitKey}
+        sidebarComing={sidebarComing}
         bottomInset={bottomInset}
       />
 

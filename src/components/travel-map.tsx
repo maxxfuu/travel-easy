@@ -12,6 +12,7 @@ import { loadMapStyle, withLabels } from "@/lib/map-style"
 import { skipMotion } from "@/lib/motion"
 import { setMapView } from "@/lib/map-view"
 import { enableSmoothWheelZoom } from "@/lib/smooth-wheel-zoom"
+import { sidebarRoom } from "@/lib/sidebar-width"
 import { boundsOf, type Region } from "@/lib/stay"
 import type { Candidate, Category, Day, Place } from "@/lib/types"
 import { useLang } from "@/lib/i18n"
@@ -146,12 +147,14 @@ function CameraController({
   selected,
   candidate,
   fitKey,
+  sidebarComing,
   bottomInset,
 }: {
   places: Place[]
   selected: { lat: number; lng: number } | null
   candidate: Candidate | null
   fitKey: string
+  sidebarComing: boolean
   bottomInset: number
 }) {
   const map = useMap()
@@ -174,11 +177,17 @@ function CameraController({
     insetRef.current = bottomInset
   }, [bottomInset])
 
+  // The sidebar is about to cover the left side, and the map holds still when it does, so aim beside it.
+  const leftRef = useRef(sidebarComing ? sidebarRoom() : 0)
+  useEffect(() => {
+    leftRef.current = sidebarComing ? sidebarRoom() : 0
+  }, [sidebarComing])
+
   // Fly so the point sits in the middle of the area not covered by the bottom overlay.
   const flyToPoint = useCallback(
     (lat: number, lng: number, shift = 0) => {
       const zoom = Math.max(map.getZoom(), 14)
-      const center = map.unproject(map.project([lat, lng], zoom).add([0, insetRef.current / 2 - shift]), zoom)
+      const center = map.unproject(map.project([lat, lng], zoom).add([-leftRef.current / 2, insetRef.current / 2 - shift]), zoom)
       map.flyTo(center, zoom, { duration: 0.8, animate: !skipMotion() })
     },
     [map],
@@ -206,7 +215,7 @@ function CameraController({
       return
     }
     map.flyToBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lng])), {
-      paddingTopLeft: [60, 112],
+      paddingTopLeft: [60 + leftRef.current, 112],
       paddingBottomRight: [60, 60 + insetRef.current],
       maxZoom: 15,
       duration: 0.8,
@@ -253,6 +262,7 @@ export function TravelMap({
   selectedId,
   candidate,
   fitKey,
+  sidebarComing,
   bottomInset = 0,
   region,
   stayId,
@@ -269,6 +279,8 @@ export function TravelMap({
   selectedId: string | null
   candidate: Candidate | null
   fitKey: string
+  /** The sidebar is still closed, but opens in a moment. */
+  sidebarComing: boolean
   /** Height (px) of any overlay covering the bottom of the map. */
   bottomInset?: number
   /** Suggested area to stay, highlighted with its places to stay. */
@@ -310,7 +322,7 @@ export function TravelMap({
       <ResizeWatcher />
       <SmoothWheelZoom />
       <MapClickHandler onClick={() => onSelect(null)} />
-      <CameraController places={places} selected={selected ?? stay} candidate={candidate} fitKey={fitKey} bottomInset={bottomInset} />
+      <CameraController places={places} selected={selected ?? stay} candidate={candidate} fitKey={fitKey} sidebarComing={sidebarComing} bottomInset={bottomInset} />
 
       {region && (
         <>

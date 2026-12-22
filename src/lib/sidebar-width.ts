@@ -12,4 +12,7 @@ export function loadSidebarWidth() {
   return saved ? clampWidth(saved) : DEFAULT_WIDTH
 }
 
+/** How much of the map the sidebar takes when it opens. Below 768px it lies over the map instead. */
+export const sidebarRoom = () => (window.innerWidth < 768 ? 0 : loadSidebarWidth())
+
 export const saveSidebarWidth = (sidebarWidth: number) => saveSettings({ sidebarWidth })

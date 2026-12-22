@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { useSidebarArrival } from "@/hooks/use-sidebar-arrival"
 import { useStay } from "@/hooks/use-stay"
 import { nextIsoDate } from "@/lib/geo"
 import {
@@ -46,7 +47,8 @@ import { categoryName, count, dayName, searchLanguage, t, useLang } from "@/lib/
 
 type PendingSave = { candidate: Candidate; dayIds: string[] }
 
-export default function App() {
+/** `revealed` is false while something still covers the app, like the clouds in the Mac app. */
+export default function App({ revealed = true }: { revealed?: boolean }) {
   useLang()
   const data = useData()
   const [failure, setFailure] = useState<Error | null>(null)
@@ -67,6 +69,7 @@ export default function App() {
     <Planner
       // Importing or changing itinerary starts the planner over, like a fresh page load.
       key={data.session}
+      revealed={revealed}
       itineraries={{
         library: data.library,
         onImport: (itinerary) => {
@@ -134,7 +137,7 @@ function Loading({ failure, onRetry }: { failure: Error | null; onRetry: () => v
   )
 }
 
-function Planner({ itineraries }: { itineraries: Itineraries }) {
+function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed: boolean }) {
   const saved = useTravelStore()
   const lang = useLang()
   // Common category names and "Day 1" are shown in the chosen language, whichever one they were saved in.
@@ -153,6 +156,7 @@ function Planner({ itineraries }: { itineraries: Itineraries }) {
   const [searchKey, setSearchKey] = useState(0)
   // SidebarResizer takes over the width from here; this only sets where it starts.
   const [sidebarStyle] = useState(() => ({ "--sidebar-width": `${loadSidebarWidth()}px` }) as React.CSSProperties)
+  const sidebar = useSidebarArrival(revealed)
   /** Place we're asking "which meal?" about. */
   const [mealPlaceId, setMealPlaceId] = useState<string | null>(null)
   const [notesPlaceId, setNotesPlaceId] = useState<string | null>(null)
@@ -255,6 +259,8 @@ function Planner({ itineraries }: { itineraries: Itineraries }) {
     <TooltipProvider>
       <SidebarProvider
         style={sidebarStyle}
+        open={sidebar.open}
+        onOpenChange={sidebar.setOpen}
         className="data-resizing:cursor-col-resize data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none"
       >
         <AppSidebar
@@ -300,6 +306,7 @@ function Planner({ itineraries }: { itineraries: Itineraries }) {
             selectedId={selectedId}
             candidate={candidate}
             fitKey={fitKey}
+            sidebarComing={sidebar.arriving}
             bottomInset={showCarousel || region ? CAROUSEL_HEIGHT : 0}
             region={region}
             stayId={stay.stayId}
@@ -332,7 +339,7 @@ function Planner({ itineraries }: { itineraries: Itineraries }) {
             />
           )}
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[1000] p-3">
-            <MapSidebarTrigger />
+            <MapSidebarTrigger arriving={sidebar.arriving} first={sidebar.first} />
             {/* Before the search box, whose results cover it on phones. */}
             <LanguageToggle className="pointer-events-auto absolute top-3 right-3 max-sm:top-[4.25rem]" />
             <div className="map-search">
