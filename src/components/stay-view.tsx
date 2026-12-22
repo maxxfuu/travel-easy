@@ -142,7 +142,8 @@ export function StayView({ places, stay, onSave }: { places: Place[]; stay: Stay
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <AreasSkeleton busy={stay.progress !== null} />
-        <div className="flex shrink-0 flex-col items-center gap-2 px-6 pt-2 pb-4 text-center text-sm text-muted-foreground">
+        {/* While looking, the moving skeleton says enough; only screen readers get words. */}
+        <div className={stay.progress !== null ? "sr-only" : "flex shrink-0 flex-col items-center gap-2 px-6 pt-2 pb-4 text-center text-sm text-muted-foreground"}>
           <BedDoubleIcon className="size-6 opacity-60" />
           <p role="status">
             {stay.progress !== null

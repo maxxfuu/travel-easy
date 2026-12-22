@@ -3,6 +3,8 @@ import { skipMotion } from "@/lib/motion"
 
 /** The map's first flight takes 800 ms, and opening the sidebar resizes the map, so that waits for it to land. */
 const FLIGHT_MS = 850
+/** On a slow connection it doesn't wait for the map longer than this. */
+const GIVE_UP_MS = 2500
 /** Long enough to see that it was closed. */
 const PAUSE_MS = 250
 
@@ -12,14 +14,15 @@ let arrived = false
 /**
  * The sidebar starts closed and slides open, so people see where it came from.
  * `revealed` is false while something still covers the planner; it opens once that's gone.
+ * `mapReady` is when the map appears, and starts its flight.
  */
-export function useSidebarArrival(revealed: boolean) {
+export function useSidebarArrival(revealed: boolean, mapReady: boolean) {
   const [state, setState] = useState<"arriving" | "open" | "closed">(() => (arrived || skipMotion() ? "open" : "arriving"))
   const [first] = useState(() => !arrived)
-  const mounted = useRef(0)
+  const opensAt = useRef(0)
   useEffect(() => {
-    mounted.current = performance.now()
-  }, [])
+    opensAt.current = performance.now() + (mapReady ? FLIGHT_MS : GIVE_UP_MS)
+  }, [mapReady])
 
   const setOpen = useCallback((open: boolean) => {
     arrived = true
@@ -37,7 +40,7 @@ export function useSidebarArrival(revealed: boolean) {
     const schedule = () => {
       clearTimeout(timer)
       if (document.hidden) return
-      timer = window.setTimeout(() => setOpen(true), Math.max(PAUSE_MS, mounted.current + FLIGHT_MS - performance.now()))
+      timer = window.setTimeout(() => setOpen(true), Math.max(PAUSE_MS, opensAt.current - performance.now()))
     }
     schedule()
     document.addEventListener("visibilitychange", schedule)
@@ -45,7 +48,7 @@ export function useSidebarArrival(revealed: boolean) {
       clearTimeout(timer)
       document.removeEventListener("visibilitychange", schedule)
     }
-  }, [arriving, revealed, setOpen])
+  }, [arriving, revealed, mapReady, setOpen])
 
   return { open: state === "open", setOpen, arriving, /** Whether this is the visit's first planner. */ first }
 }

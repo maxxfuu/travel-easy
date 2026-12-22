@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import type { Itineraries } from "@/components/advanced-menu"
 import { AppSidebar, type View } from "@/components/app-sidebar"
@@ -10,9 +10,7 @@ import { CAROUSEL_HEIGHT } from "@/components/map-carousel"
 import { APIProvider } from "@vis.gl/react-google-maps"
 import { GoogleSearchPanel } from "@/components/google-search-panel"
 import { OsmSearchPanel } from "@/components/osm-search-panel"
-import { GoogleTravelMap } from "@/components/google-travel-map"
 import { StayCarousel } from "@/components/stay-carousel"
-import { TravelMap } from "@/components/travel-map"
 import { NotesDialog } from "@/components/notes-dialog"
 import { MapSidebarTrigger } from "@/components/map-sidebar-trigger"
 import { LanguageToggle } from "@/components/language-toggle"
@@ -44,6 +42,20 @@ import { useTravelStore } from "@/lib/store"
 import { errorText } from "@/lib/api"
 import { CATEGORY_COLORS, type Candidate, type Category, type Day, type Place } from "@/lib/types"
 import { categoryName, count, dayName, searchLanguage, t, useLang } from "@/lib/i18n"
+
+// The map is most of the code. It's fetched at once, but nothing else waits for it.
+const mapCode = useGoogle
+  ? import("@/components/google-travel-map").then((m) => ({ default: m.GoogleTravelMap }))
+  : import("@/components/travel-map").then((m) => ({ default: m.TravelMap }))
+// Told about by the map itself; without this it would also be logged as unhandled.
+mapCode.catch(() => {})
+const MapView = lazy(() => mapCode)
+
+/** Appears together with the map. */
+function Mounted({ onMount }: { onMount: () => void }) {
+  useEffect(onMount, [onMount])
+  return null
+}
 
 type PendingSave = { candidate: Candidate; dayIds: string[] }
 
@@ -156,7 +168,9 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
   const [searchKey, setSearchKey] = useState(0)
   // SidebarResizer takes over the width from here; this only sets where it starts.
   const [sidebarStyle] = useState(() => ({ "--sidebar-width": `${loadSidebarWidth()}px` }) as React.CSSProperties)
-  const sidebar = useSidebarArrival(revealed)
+  const [mapReady, setMapReady] = useState(false)
+  const onMapReady = useCallback(() => setMapReady(true), [])
+  const sidebar = useSidebarArrival(revealed, mapReady)
   /** Place we're asking "which meal?" about. */
   const [mealPlaceId, setMealPlaceId] = useState<string | null>(null)
   const [notesPlaceId, setNotesPlaceId] = useState<string | null>(null)
@@ -253,7 +267,6 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
 
   const lastDay = store.days.at(-1)
   const Search = useGoogle ? GoogleSearchPanel : OsmSearchPanel
-  const MapView = useGoogle ? GoogleTravelMap : TravelMap
 
   return (
     <TooltipProvider>
@@ -297,28 +310,31 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
           itineraries={itineraries}
         />
         <SidebarInset className="relative min-w-0 isolate h-svh overflow-hidden">
-          <MapView
-            places={mapPlaces}
-            categories={store.categories}
-            days={store.days}
-            route={route}
-            stopNumbers={stopNumbers}
-            selectedId={selectedId}
-            candidate={candidate}
-            fitKey={fitKey}
-            sidebarComing={sidebar.arriving}
-            bottomInset={showCarousel || region ? CAROUSEL_HEIGHT : 0}
-            region={region}
-            stayId={stay.stayId}
-            onSelectStay={(id) => {
-              setSelectedId(null)
-              stay.selectStay(id)
-            }}
-            onSelect={(id) => {
-              setSelectedId(id)
-              stay.selectStay(null)
-            }}
-          />
+          <Suspense fallback={<div className="size-full bg-muted" />}>
+            <Mounted onMount={onMapReady} />
+            <MapView
+              places={mapPlaces}
+              categories={store.categories}
+              days={store.days}
+              route={route}
+              stopNumbers={stopNumbers}
+              selectedId={selectedId}
+              candidate={candidate}
+              fitKey={fitKey}
+              sidebarComing={sidebar.arriving}
+              bottomInset={showCarousel || region ? CAROUSEL_HEIGHT : 0}
+              region={region}
+              stayId={stay.stayId}
+              onSelectStay={(id) => {
+                setSelectedId(null)
+                stay.selectStay(id)
+              }}
+              onSelect={(id) => {
+                setSelectedId(id)
+                stay.selectStay(null)
+              }}
+            />
+          </Suspense>
           {/* A place being added has the map to itself. */}
           {showCarousel && activeDay && !candidate && (
             <DayStopsCarousel
