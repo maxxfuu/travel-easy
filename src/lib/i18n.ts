@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react"
-import "./old-names"
 import { es } from "./es"
 import { zh } from "./zh"
 

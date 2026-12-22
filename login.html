@@ -21,7 +21,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     <script>
       // The theme chosen on the landing page, before first paint.
-      try { if ((localStorage.getItem("skyhop:landing-theme") ?? localStorage.getItem("travel-easy:landing-theme")) === "dark") document.documentElement.classList.add("dark") } catch {}
+      try { if (localStorage.getItem("skyhop:landing-theme") === "dark") document.documentElement.classList.add("dark") } catch {}
     </script>
   </head>
   <body>

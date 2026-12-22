@@ -22,7 +22,7 @@
     <meta name="description" content="SkyHop for Mac, Windows and Linux: your whole trip on one map." />
     <script>
       // Before first paint, so someone who chose dark never sees a white flash.
-      try { if ((localStorage.getItem("skyhop:landing-theme") ?? localStorage.getItem("travel-easy:landing-theme")) === "dark") { document.documentElement.classList.add("dark"); document.querySelector("meta[name=theme-color]").content = "#1b5583" } } catch {}
+      try { if (localStorage.getItem("skyhop:landing-theme") === "dark") { document.documentElement.classList.add("dark"); document.querySelector("meta[name=theme-color]").content = "#1b5583" } } catch {}
     </script>
   </head>
   <body>

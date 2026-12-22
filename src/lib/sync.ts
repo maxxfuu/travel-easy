@@ -1,5 +1,4 @@
 import { ApiRequestError, request } from "./api"
-import "./old-names"
 
 /** One request that changes something, as listed in docs/api.md. */
 export type Change = { method: "POST" | "PUT" | "PATCH" | "DELETE"; path: string; body?: unknown }

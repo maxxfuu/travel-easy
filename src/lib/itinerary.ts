@@ -3,7 +3,7 @@ import type { FullItinerary, Trip } from "../../shared/api"
 import type { Change } from "./sync"
 import type { Category, Day, Place, TravelLeg, TravelStep } from "./types"
 import { msg } from "./i18n"
-import { FILE_TYPES } from "./old-names"
+const FILE_TYPE = "skyhop-itinerary"
 
 /** Raise this when a change means older versions of the app can't read the file. */
 const FILE_VERSION = 1
@@ -305,7 +305,7 @@ export async function readItinerary(file: File): Promise<Itinerary> {
   } catch {
     throw notOurs
   }
-  if (!isObject(data) || !FILE_TYPES.includes(data.type as string) || typeof data.version !== "number") throw notOurs
+  if (!isObject(data) || data.type !== FILE_TYPE || typeof data.version !== "number") throw notOurs
   if (data.version > FILE_VERSION) throw new Error(msg("This file is from a newer version of SkyHop. Refresh the page and try again."))
 
   const trip = toTrip({
@@ -322,7 +322,7 @@ export async function readItinerary(file: File): Promise<Itinerary> {
 // ---- Writing a file ----
 
 export function downloadItinerary(itinerary: Itinerary) {
-  const data = { type: FILE_TYPES[0], version: FILE_VERSION, ...itinerary }
+  const data = { type: FILE_TYPE, version: FILE_VERSION, ...itinerary }
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }))
   const now = new Date()
   const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-")

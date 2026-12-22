@@ -254,9 +254,7 @@ describe("making a trip fit", () => {
     const { readItinerary, toTrip } = await load("itinerary")
     const trip = toTrip(OLD_TRIP)
     const data = { type: "skyhop-itinerary", version: 1, ...trip, display: { ...trip.display, sidebarWidth: 300 } }
-    // Files from when the app was called Travel Easy still open.
-    for (const type of ["skyhop-itinerary", "travel-easy-itinerary"])
-      expect(await readItinerary(new File([JSON.stringify({ ...data, type })], "a.json"))).toEqual({ ...trip, display: { ...trip.display, sidebarWidth: 300 } })
+    expect(await readItinerary(new File([JSON.stringify(data)], "a.json"))).toEqual({ ...trip, display: { ...trip.display, sidebarWidth: 300 } })
     await expect(readItinerary(new File(["{}"], "a.json"))).rejects.toThrow("This isn't a SkyHop itinerary.")
   })
 })
@@ -325,27 +323,6 @@ describe("the first time someone logs in", () => {
     storage.setItem("skyhop:route-bikes", "off")
   }
   const backup = () => ["skyhop:v1", "skyhop:itineraries", "skyhop:collapsed-days"].map((k) => storage.getItem(k))
-
-  test("what was saved as Travel Easy gets the new name", async () => {
-    saveOld()
-    const before = backup()
-    for (const key of Array.from({ length: storage.length }, (_, i) => storage.key(i)!)) {
-      storage.setItem(key.replace("skyhop:", "travel-easy:"), storage.getItem(key)!)
-      storage.removeItem(key)
-    }
-    storage.setItem("travel-easy:language", "es")
-    storage.setItem("skyhop:language", "zh")
-    storage.setItem("someone-elses", "x")
-    const waiting = { id: "1", method: "PATCH", path: "/me", body: { name: "New" } }
-    storage.setItem("travel-easy:outbox:u1:1", JSON.stringify(waiting))
-    const { Outbox } = await load("sync")
-    expect(backup()).toEqual(before)
-    // The newer choice stays.
-    expect(storage.getItem("skyhop:language")).toBe("zh")
-    expect(storage.getItem("someone-elses")).toBe("x")
-    expect(new Outbox("u1", { onDrop: () => {}, onSignedOut: () => {} }).pending()).toEqual([waiting])
-    expect(Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter((k) => k!.startsWith("travel-easy"))).toEqual([])
-  })
 
   test("everything moves once, and only to them", async () => {
     saveOld()

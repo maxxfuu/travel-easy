@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="/src/legal/legal.css" />
     <script>
       // Before first paint, so someone who chose dark never sees a white flash.
-      try { if ((localStorage.getItem("skyhop:landing-theme") ?? localStorage.getItem("travel-easy:landing-theme")) === "dark") document.documentElement.classList.add("dark") } catch {}
+      try { if (localStorage.getItem("skyhop:landing-theme") === "dark") document.documentElement.classList.add("dark") } catch {}
     </script>
   </head>
   <body>
