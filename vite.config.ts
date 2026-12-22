@@ -19,9 +19,10 @@ export default defineConfig(({ mode }) => ({
   worker: { format: "es" },
   build: {
     rollupOptions: {
-      // The landing page at /, and the planner at /app.
+      // The landing page at /, logging in at /login, and the planner at /app.
       input: {
         landing: path.resolve(import.meta.dirname, "index.html"),
+        login: path.resolve(import.meta.dirname, "login.html"),
         app: path.resolve(import.meta.dirname, "app.html"),
       },
     },

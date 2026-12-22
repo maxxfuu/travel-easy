@@ -22,7 +22,7 @@ npm install
 npm run dev
 ```
 
-Open `localhost:5173`, then click **Use the web version**. No account or keys needed.
+Open `localhost:5173`, then click **Use the web version** and **Continue**. No account or keys needed.
 Your trips stay in your browser.
 
 [Setup and details](docs/guide.md)

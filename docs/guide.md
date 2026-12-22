@@ -10,7 +10,7 @@ npm install
 npm run dev
 ```
 
-The landing page is at `/` (`src/landing`), and links to the planner at `/app`.
+The landing page is at `/` (`src/landing`). It leads to `/login` (`src/login`), which has no accounts behind it yet, so every button there opens the planner at `/app`.
 
 - **Search / paste** — the box at the top of the map takes place names, addresses, `lat, lng` pairs, or Google Maps links (pasting searches immediately).
 - **Categories** — create, rename, recolour and delete; filter the map and list by category with the chips.

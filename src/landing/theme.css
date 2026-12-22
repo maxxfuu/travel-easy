@@ -75,3 +75,9 @@
 @media (prefers-reduced-motion: reduce) {
   .ice .animate-cloud { animation: none; }
 }
+
+/* The login page: the form crossing from one half to the other, with the clouds following. */
+.auth-slide { transition: translate 600ms var(--ease-in-out); }
+@media (prefers-reduced-motion: reduce) {
+  .auth-slide { transition: none; }
+}
