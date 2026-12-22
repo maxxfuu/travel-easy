@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-function load(key: string): string[] {
+export function loadCollapsed(key: string): string[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "[]")
     return Array.isArray(saved) ? saved : []
@@ -11,7 +11,7 @@ function load(key: string): string[] {
 
 /** Which sidebar sections are collapsed, remembered under `key`. Ids that no longer exist are dropped on save. */
 export function useCollapsed(key: string, sections: { id: string }[]) {
-  const [collapsed, setCollapsed] = useState(() => load(key))
+  const [collapsed, setCollapsed] = useState(() => loadCollapsed(key))
   const toggle = (id: string) => {
     const next = collapsed.includes(id) ? collapsed.filter((x) => x !== id) : [...collapsed, id]
     setCollapsed(next)

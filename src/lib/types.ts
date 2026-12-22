@@ -16,6 +16,8 @@ export type Place = {
   wikidata?: string
   /** Google place ID, when the place came from Google search. */
   googlePlaceId?: string
+  /** Its own website, used to find a photo. */
+  website?: string
   categoryId: string
   /** Which meal it's for; only shown while the place is in a food category. */
   meal?: Meal
@@ -31,6 +33,8 @@ export type Candidate = {
   lng: number
   wikidata?: string
   googlePlaceId?: string
+  /** Its own website, used to find a photo. */
+  website?: string
 }
 
 export const CATEGORY_COLORS = [

@@ -29,6 +29,8 @@ The landing page is at `/landing.html` (`src/landing`), and links to the planner
   Food places without a meal tag get a best guess from their name, notes, cuisine, opening hours and country.
 - **Fares in Japan** — press **Compare fares** on a leg for the fastest, cheapest and best value trains (needs a free key, below).
 - **Distances** — select a place to see straight-line distances to every other pin.
+- **Import and export** — **Advanced**, at the bottom of the sidebar, saves the whole itinerary as a file. Importing it in another
+  browser replaces what's there and shows the same trip: places, notes, days, routes, and the tab and sections you had open.
 - Data is saved in your browser (localStorage).
 
 ## Accurate search with Google (recommended)

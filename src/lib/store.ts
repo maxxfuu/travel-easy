@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react"
 import { CATEGORY_COLORS, type Candidate, type Category, type Day, type Place, type TravelLeg } from "./types"
 
-const STORAGE_KEY = "travel-easy:v1"
+export const STORAGE_KEY = "travel-easy:v1"
 /** Saved alongside the data so each upgrade in `load` runs only once. 2 = added "Places to Eat". */
-const DATA_VERSION = 2
+export const DATA_VERSION = 2
 
-type State = {
+export type State = {
   categories: Category[]
   places: Place[]
   days: Day[]

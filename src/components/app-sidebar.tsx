@@ -6,6 +6,7 @@ import {
   SidebarHeader,
   SidebarSeparator,
 } from "@/components/ui/sidebar"
+import { AdvancedMenu } from "@/components/advanced-menu"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DaysView } from "@/components/days-view"
@@ -17,6 +18,7 @@ import { SojournView } from "@/components/sojourn-view"
 import { SidebarResizer } from "@/components/sidebar-resizer"
 import { useGoogle } from "@/lib/google"
 import type { Sojourn } from "@/hooks/use-sojourn"
+import type { Itinerary } from "@/lib/itinerary"
 import type { TravelStore } from "@/lib/store"
 import type { Candidate, Category, Day } from "@/lib/types"
 
@@ -45,6 +47,7 @@ export function AppSidebar({
   onNewDay,
   onEditDay,
   onDeleteDay,
+  onImport,
 }: {
   store: TravelStore
   sojourn: Sojourn
@@ -68,6 +71,7 @@ export function AppSidebar({
   onNewDay: () => void
   onEditDay: (d: Day) => void
   onDeleteDay: (d: Day) => void
+  onImport: (i: Itinerary) => void
 }) {
   const { categories, places, days } = store
   const Search = useGoogle ? GoogleSearchPanel : OsmSearchPanel
@@ -179,6 +183,7 @@ export function AppSidebar({
             New day
           </Button>
         )}
+        {view !== "sojourn" && <AdvancedMenu store={store} look={{ view, categoryFilter, dayFilter }} onImport={onImport} />}
       </SidebarFooter>
       <SidebarResizer />
     </Sidebar>

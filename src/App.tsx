@@ -19,17 +19,49 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useSojourn } from "@/hooks/use-sojourn"
 import { nextIsoDate } from "@/lib/geo"
+import { saveItinerary, type Itinerary, type Look } from "@/lib/itinerary"
 import { useTravelStore } from "@/lib/store"
 import { CATEGORY_COLORS, type Candidate, type Category, type Day, type Place } from "@/lib/types"
 
 type PendingSave = { candidate: Candidate; dayIds: string[] }
 
+const FIRST_LOOK: Look = { view: "places", categoryFilter: "all", dayFilter: "all" }
+
 export default function App() {
+  // Importing swaps out all the saved data, so the planner starts over from it, like a fresh page load.
+  const [session, setSession] = useState({ id: 0, look: FIRST_LOOK })
+  const importItinerary = (itinerary: Itinerary) => {
+    try {
+      saveItinerary(itinerary)
+    } catch {
+      toast.error("Couldn't import", { description: "There isn't enough space in this browser." })
+      return
+    }
+    setSession((s) => ({ id: s.id + 1, look: itinerary.display }))
+    toast.success("Itinerary imported")
+  }
+
+  const app = (
+    <>
+      <Planner key={session.id} look={session.look} onImport={importItinerary} />
+      <Toaster theme="light" position="bottom-right" />
+    </>
+  )
+  return useGoogle ? (
+    <APIProvider apiKey={GOOGLE_MAPS_API_KEY} libraries={["places", "marker"]}>
+      {app}
+    </APIProvider>
+  ) : (
+    app
+  )
+}
+
+function Planner({ look, onImport }: { look: Look; onImport: (i: Itinerary) => void }) {
   const store = useTravelStore()
   const sojourn = useSojourn(store)
-  const [view, setView] = useState<View>("places")
-  const [categoryFilter, setCategoryFilter] = useState("all")
-  const [dayFilter, setDayFilter] = useState("all")
+  const [view, setView] = useState<View>(look.view)
+  const [categoryFilter, setCategoryFilter] = useState(look.categoryFilter)
+  const [dayFilter, setDayFilter] = useState(look.dayFilter)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [candidate, setCandidate] = useState<Candidate | null>(null)
   const [searchKey, setSearchKey] = useState(0)
@@ -114,7 +146,7 @@ export default function App() {
   const lastDay = store.days.at(-1)
   const MapView = useGoogle ? GoogleTravelMap : TravelMap
 
-  const app = (
+  return (
     <TooltipProvider>
       <SidebarProvider
         style={sidebarStyle}
@@ -156,6 +188,7 @@ export default function App() {
           onNewDay={() => setDayDialog((d) => ({ open: true, editing: null, session: d.session + 1 }))}
           onEditDay={(day) => setDayDialog((d) => ({ open: true, editing: day, session: d.session + 1 }))}
           onDeleteDay={setDeletingDay}
+          onImport={onImport}
         />
         <SidebarInset className="relative min-w-0 isolate h-svh overflow-hidden">
           <MapView
@@ -284,16 +317,6 @@ export default function App() {
         description="The places on this day stay saved; only the day plan is removed."
         onConfirm={() => deletingDay && store.deleteDay(deletingDay.id)}
       />
-
-      <Toaster theme="light" position="bottom-right" />
     </TooltipProvider>
-  )
-
-  return useGoogle ? (
-    <APIProvider apiKey={GOOGLE_MAPS_API_KEY} libraries={["places", "marker"]}>
-      {app}
-    </APIProvider>
-  ) : (
-    app
   )
 }
