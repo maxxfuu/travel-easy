@@ -1,6 +1,7 @@
 import { BedDoubleIcon, BikeIcon, ChevronRightIcon, FootprintsIcon, LinkIcon, MapPinIcon, SearchIcon, StarIcon, TrainFrontIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { msg, t as say, tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { typed, useLoop } from "./loop"
 import { Caret, Cursor, Dot, Dragged, FADE, Fit, MapArt, PANEL, PICKED, Pin, PlayButton, RouteLine, Spinner, Status, Sub, Time } from "./parts"
@@ -19,7 +20,7 @@ function Feature({ title, text, length, still, label, children }: { title: strin
         <CardTitle>{title}</CardTitle>
         <CardDescription className="mt-0.5 text-[13px]/5">{text}</CardDescription>
         <CardAction>
-          <PlayButton className="text-muted-foreground" playing={playing} onClick={toggle} what={`“${title}” animation`} />
+          <PlayButton className="text-muted-foreground" playing={playing} onClick={toggle} what={title} />
         </CardAction>
       </CardHeader>
     </Card>
@@ -33,9 +34,9 @@ const Tile = ({ Icon }: { Icon: typeof SearchIcon }) => (
 )
 
 const QUERIES = [
-  { text: "nishiki market", Icon: SearchIcon, name: "Nishiki Market", detail: "Food market · Kyoto, Japan", x: 104, y: 206 },
-  { text: "34.9949, 135.7850", Icon: MapPinIcon, name: "Kiyomizu-dera", detail: "From coordinates", x: 384, y: 192 },
-  { text: "maps.google.com/…/Fushimi+Inari", Icon: LinkIcon, name: "Fushimi Inari", detail: "From a Google Maps link", x: 236, y: 236 },
+  { text: "nishiki market", Icon: SearchIcon, name: "Nishiki Market", detail: msg("Food market · Kyoto, Japan"), x: 104, y: 206 },
+  { text: "34.9949, 135.7850", Icon: MapPinIcon, name: "Kiyomizu-dera", detail: msg("From coordinates"), x: 384, y: 192 },
+  { text: "maps.google.com/…/Fushimi+Inari", Icon: LinkIcon, name: "Fushimi Inari", detail: msg("From a Google Maps link"), x: 236, y: 236 },
 ]
 /** How long each search takes, and when in it the place is added. */
 const SEARCH = 3600
@@ -44,9 +45,9 @@ const ADD = 2450
 export function FindCard() {
   return (
     <Feature
-      title="Search or paste"
-      text="A name, address, coordinates or Google Maps link."
-      label="Places found by name, coordinates and a map link, each added as a pin on the map"
+      title={say("Search or paste")}
+      text={say("A name, address, coordinates or Google Maps link.")}
+      label={say("Places found by name, coordinates and a map link, each added as a pin on the map")}
       length={SEARCH * QUERIES.length + 1000}
       still={SEARCH * 2 + 2200}
     >
@@ -81,16 +82,16 @@ export function FindCard() {
               <SearchIcon className="mr-2.5 size-4 text-muted-foreground" />
               {text}
               <Caret />
-              {!text && <span className="text-muted-foreground">Search places</span>}
+              {!text && <span className="text-muted-foreground">{say("Search places")}</span>}
             </div>
             <div data-show={done || undefined} className={cn("absolute top-[70px] left-[49px] w-[410px] rounded-xl p-2", PANEL, FADE)}>
               <div className={cn("flex items-center gap-3 rounded-lg p-2.5", PICKED)}>
                 <Tile Icon={q.Icon} />
                 <span className="font-semibold">
                   {q.name}
-                  <Sub>{q.detail}</Sub>
+                  <Sub>{tr(q.detail)}</Sub>
                 </span>
-                <Badge className={cn("ml-auto transition-[scale] duration-150 ease-out", s > ADD - 170 && "scale-[0.92]")}>Add</Badge>
+                <Badge className={cn("ml-auto transition-[scale] duration-150 ease-out", s > ADD - 170 && "scale-[0.92]")}>{say("Add")}</Badge>
               </div>
             </div>
             <Cursor x={aim ? 424 : 462} y={aim ? 101 : 232} />
@@ -107,9 +108,9 @@ const BIN = "flex min-h-[196px] flex-col gap-2 rounded-xl p-3 outline-2 -outline
 export function SortCard() {
   return (
     <Feature
-      title="Sort by dragging"
-      text="Sights, stays, restaurants, or your own categories."
-      label="A restaurant being dragged into Places to Eat"
+      title={say("Sort by dragging")}
+      text={say("Sights, stays, restaurants, or your own categories.")}
+      label={say("A restaurant being dragged into Places to Eat")}
       length={5200}
       still={4000}
     >
@@ -122,7 +123,7 @@ export function SortCard() {
             <div className="absolute inset-x-[38px] top-[42px] grid grid-cols-2 gap-7">
               <div className={BIN}>
                 <span className="flex h-6 items-center gap-2 text-xs font-medium text-muted-foreground">
-                  <Dot color="#3b82f6" /> Destinations
+                  <Dot color="#3b82f6" /> {say("Destinations")}
                 </span>
                 <span className={CHIP}>Kiyomizu-dera</span>
                 <span className={cn(CHIP, "transition-opacity duration-150", (held || moved) && "opacity-40")}>Ramen Sen</span>
@@ -130,7 +131,7 @@ export function SortCard() {
               </div>
               <div className={cn(BIN, held && "outline-foreground/25", held && t > 1700 && "bg-foreground/5 outline-foreground/80")}>
                 <span className="flex h-6 items-center gap-2 text-xs font-medium text-muted-foreground">
-                  <Dot color="#10b981" /> Places to Eat
+                  <Dot color="#10b981" /> {say("Places to Eat")}
                 </span>
                 <span className={CHIP}>Nishiki Market</span>
                 <span data-show={moved || undefined} className={cn(CHIP, FADE)}>
@@ -151,7 +152,7 @@ export function SortCard() {
 
 export function RouteCard() {
   return (
-    <Feature title="Best route" text="One click finds the order with the least travel." label="Three stops being connected by a route" length={5600} still={4000}>
+    <Feature title={say("Best route")} text={say("One click finds the order with the least travel.")} label={say("Three stops being connected by a route")} length={5600} still={4000}>
       {(t) => {
         const on = t > 1500 && t < 5300
         return (
@@ -164,11 +165,11 @@ export function RouteCard() {
             <Status show={t > 300 && t < 5300}>
               {on ? (
                 <>
-                  <b className="font-semibold text-foreground">38 min of travel</b> down from 1 h 05
+                  <b className="font-semibold text-foreground">{say("{time} of travel", { time: say("{n} min", { n: 38 }) })}</b> {say("down from {time}", { time: say("{h} h {n} min", { h: 1, n: 5 }) })}
                 </>
               ) : (
                 <>
-                  <Spinner /> Finding the best route…
+                  <Spinner /> {say("Finding the best route…")}
                 </>
               )}
             </Status>
@@ -180,17 +181,17 @@ export function RouteCard() {
 }
 
 const WAYS = [
-  { Icon: TrainFrontIcon, name: "JR Nara Line", detail: "To Inari, then walk 3 min", min: 12 },
-  { Icon: BikeIcon, name: "Bike", detail: "Rental or shared", min: 19 },
-  { Icon: FootprintsIcon, name: "Walk", detail: "About 3 km", min: 42 },
+  { Icon: TrainFrontIcon, name: "JR Nara Line", detail: msg("To Inari, then walk 3 min"), min: 12 },
+  { Icon: BikeIcon, name: "Bike", detail: msg("Rental or shared"), min: 19 },
+  { Icon: FootprintsIcon, name: "Walk", detail: msg("About 3 km"), min: 42 },
 ]
 
 export function WaysCard() {
   return (
-    <Feature title="Every way there" text="Trains, subways, buses, bikes and walking, timed." label="Train, bike and walking times between two places" length={6000} still={4000}>
+    <Feature title={say("Every way there")} text={say("Trains, subways, buses, bikes and walking, timed.")} label={say("Train, bike and walking times between two places")} length={6000} still={4000}>
       {(t) => (
         <div className={cn("absolute top-[36px] left-[49px] w-[410px] rounded-xl p-2", PANEL)}>
-          <b className="block px-2.5 py-2 font-semibold">Kyoto Station to Fushimi Inari</b>
+          <b className="block px-2.5 py-2 font-semibold">{say("{a} to {b}", { a: say("Kyoto Station"), b: "Fushimi Inari" })}</b>
           {WAYS.map(({ Icon, name, detail, min }, i) => {
             const on = t > 400 + i * 200 && t < 5700
             const best = i === 0 && t > 1900
@@ -198,8 +199,8 @@ export function WaysCard() {
               <div key={name} data-show={on || undefined} className={cn("flex items-center gap-3 rounded-lg px-2.5 py-2", FADE, best && PICKED)}>
                 <Tile Icon={Icon} />
                 <span className="w-40 font-semibold">
-                  {name}
-                  <Sub>{detail}</Sub>
+                  {tr(name)}
+                  <Sub>{tr(detail)}</Sub>
                 </span>
                 <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-foreground/10">
                   <span
@@ -210,7 +211,7 @@ export function WaysCard() {
                     style={{ transform: `scaleX(${on ? min / 42 : 0})` }}
                   />
                 </span>
-                <Time className="w-10 text-right">{min} min</Time>
+                <Time className="w-10 text-right">{say("{n} min", { n: min })}</Time>
               </div>
             )
           })}
@@ -228,7 +229,7 @@ const HOTELS = [
 
 export function StayCard() {
   return (
-    <Feature title="Where to stay" text="The best area for your trip, with hotels and live prices." label="The best area to stay drawn on the map, with three hotels and their prices" length={6800} still={4800}>
+    <Feature title={say("Where to stay")} text={say("The best area for your trip, with hotels and live prices.")} label={say("The best area to stay drawn on the map, with three hotels and their prices")} length={6800} still={4800}>
       {(t) => {
         const found = t > 1700 && t < 6400
         return (
@@ -249,12 +250,12 @@ export function StayCard() {
             <Pin x={166} y={176} />
             <Pin x={46} y={238} />
             <Status show={t > 300 && t < 1700}>
-              <Spinner /> Finding the best area to stay…
+              <Spinner /> {say("Finding the best area to stay…")}
             </Status>
             <div data-show={found || undefined} className={cn("absolute top-[27px] right-6 w-[248px] rounded-xl p-2", PANEL, FADE)}>
               <span className="block px-2 pt-1 pb-1.5 font-semibold">
                 Gion
-                <Sub>Closest to everything</Sub>
+                <Sub>{say("Closest to everything")}</Sub>
               </span>
               {HOTELS.map(({ name, rating, away, price }, i) => (
                 <div
@@ -292,9 +293,9 @@ const EACH = 2400
 export function LanguageCard() {
   return (
     <Feature
-      title="Your language"
-      text="English, 中文 or Español. One click switches it all."
-      label="The planner switching between English, Chinese and Spanish"
+      title={say("Your language")}
+      text={say("English, 中文 or Español. One click switches it all.")}
+      label={say("The planner switching between English, Chinese and Spanish")}
       length={EACH * LANGUAGES.length}
       still={EACH + 800}
     >

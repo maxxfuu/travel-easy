@@ -1,30 +1,31 @@
 import { useEffect, useRef, useSyncExternalStore } from "react"
 import { BikeIcon, CalendarDaysIcon, FootprintsIcon, LandmarkIcon, MapPinIcon, PanelLeftIcon, RotateCcwIcon, SearchIcon, TrainFrontIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { count, dateLocale, getLang, msg, t as say, tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { typed, useLoop } from "./loop"
 import { Cursor, Dot, Dragged, FADE, Fit, MapArt, PANEL, PICKED, Pin, PlayButton, RouteLine, Spinner, Status, Sub, Time } from "./parts"
 
 const SCENE = 5000
 const SCENES = [
-  { name: "Find", caption: "Search it, and it's on the map." },
-  { name: "Sort", caption: "Drag places where they belong." },
-  { name: "Plan", caption: "Give each day its stops." },
-  { name: "Route", caption: "Get the quickest way round." },
-  { name: "Go", caption: "Follow along, stop by stop." },
+  { name: msg("Find"), caption: msg("Search it, and it's on the map.") },
+  { name: msg("Sort"), caption: msg("Drag places where they belong.") },
+  { name: msg("Plan"), caption: msg("Give each day its stops.") },
+  { name: msg("Route"), caption: msg("Get the quickest way round.") },
+  { name: msg("Go"), caption: msg("Follow along, stop by stop.") },
 ]
 
 /** Positions are in the map area, which is 790 × 600. */
 const STOPS = [
-  { name: "Hotel in Kyoto", kind: "Places to Stay", color: "#f59e0b", x: 236, y: 372, time: "8:30", blurb: "Start near the station." },
-  { name: "Fushimi Inari", kind: "Destinations", color: "#3b82f6", x: 452, y: 478, time: "8:45", blurb: "Go early for quiet gates." },
-  { name: "Kiyomizu-dera", kind: "Destinations", color: "#3b82f6", x: 548, y: 236, time: "10:30", blurb: "See the wooden stage." },
-  { name: "Nishiki Market", kind: "Places to Eat", color: "#10b981", x: 292, y: 132, time: "12:15", blurb: "Graze through lunch." },
+  { name: "Hotel in Kyoto", kind: msg("Places to Stay"), color: "#f59e0b", x: 236, y: 372, time: "8:30", blurb: msg("Start near the station.") },
+  { name: "Fushimi Inari", kind: msg("Destinations"), color: "#3b82f6", x: 452, y: 478, time: "8:45", blurb: msg("Go early for quiet gates.") },
+  { name: "Kiyomizu-dera", kind: msg("Destinations"), color: "#3b82f6", x: 548, y: 236, time: "10:30", blurb: msg("See the wooden stage.") },
+  { name: "Nishiki Market", kind: msg("Places to Eat"), color: "#10b981", x: 292, y: 132, time: "12:15", blurb: msg("Graze through lunch.") },
 ]
 const LEGS = [
-  { Icon: TrainFrontIcon, text: "JR Nara Line", min: "8 min" },
-  { Icon: BikeIcon, text: "Bike", min: "22 min" },
-  { Icon: FootprintsIcon, text: "Walk", min: "24 min" },
+  { Icon: TrainFrontIcon, text: "JR Nara Line", min: 8 },
+  { Icon: BikeIcon, text: "Bike", min: 22 },
+  { Icon: FootprintsIcon, text: "Walk", min: 24 },
 ]
 const ROUTE = "M236 372C300 372 400 430 452 478C500 420 560 330 548 236C480 170 380 130 292 132"
 
@@ -51,7 +52,7 @@ export function Demo() {
   return (
     <div className="mx-auto max-w-6xl px-3 pb-16 sm:px-6 sm:pb-20" ref={ref}>
       <div className="overflow-hidden rounded-xl bg-linear-to-br from-[#0070e0] via-[#22b1ff] to-[#b9ecff] shadow-2xl ring-1 shadow-sky-950/15 ring-foreground/10 sm:rounded-2xl dark:from-[#0b3d6e] dark:via-[#1a2a38] dark:to-[#202327] dark:shadow-black">
-        <Fit width={small ? PHONE : 1200} height={690} label="Demo of SkyHop: finding places in Kyoto, sorting them, and planning the best route for a day">
+        <Fit width={small ? PHONE : 1200} height={690} label={say("Demo of SkyHop: finding places in Kyoto, sorting them, and planning the best route for a day")}>
           <div className="absolute inset-x-20 top-10 h-[600px] overflow-hidden rounded-xl bg-background shadow-2xl ring-1 shadow-sky-950/25 ring-foreground/10 max-sm:inset-x-5 dark:shadow-black">
             <div
               style={{ transform: small && onMap ? "translateX(-405px)" : undefined }}
@@ -62,16 +63,16 @@ export function Demo() {
               {scene === 1 && <Drag s={s} />}
             </div>
           </div>
-          <Caption key={scene} text={SCENES[scene].caption} s={s} />
+          <Caption key={scene} text={say(SCENES[scene].caption)} s={s} />
         </Fit>
       </div>
       <div className="mt-5 flex items-start gap-2">
-        <PlayButton className="size-8" playing={playing} onClick={toggle} what="demo" />
+        <PlayButton className="size-8" playing={playing} onClick={toggle} what={say("demo")} />
         <Button
           variant="ghost"
           size="icon"
           className="rounded-full"
-          aria-label="Restart demo"
+          aria-label={say("Restart demo")}
           onClick={() => {
             seek(0)
             play()
@@ -91,7 +92,7 @@ export function Demo() {
               <span className="block h-1 overflow-hidden rounded-full bg-primary/15">
                 <Progress key={seeks} done={i < scene ? 1 : i > scene ? 0 : s / SCENE} running={running && i === scene} />
               </span>
-              <span className="mt-1.5 block">{name}</span>
+              <span className="mt-1.5 block">{say(name)}</span>
             </button>
           ))}
         </div>
@@ -124,9 +125,10 @@ function Caption({ text, s }: { text: string; s: number }) {
       data-show={(s > 300 && s < SCENE - 250) || undefined}
       className={cn("absolute inset-x-0 bottom-5 mx-auto w-fit rounded-xl bg-neutral-950/85 px-5 py-2.5 text-lg/6 font-semibold tracking-tight whitespace-pre text-white", FADE)}
     >
-      {text.split(" ").map((w, i, all) => (
-        <span key={i} data-lit={s > 500 + i * 140 || undefined} className="opacity-45 transition-opacity duration-250 data-lit:opacity-100">
-          {i < all.length - 1 ? `${w} ` : w}
+      {/* Lit word by word, or in Chinese, which has no spaces, character by character. */}
+      {(getLang() === "zh" ? [...text] : text.split(/(?<= )/)).map((w, i) => (
+        <span key={i} data-lit={s > 500 + i * (getLang() === "zh" ? 80 : 140) || undefined} className="opacity-45 transition-opacity duration-250 data-lit:opacity-100">
+          {w}
         </span>
       ))}
     </div>
@@ -151,14 +153,14 @@ function Sidebar({ scene, s }: { scene: number; s: number }) {
         className="flex h-8 items-center gap-2 rounded-lg bg-background px-2.5 text-muted-foreground ring-1 ring-border transition-shadow duration-150 data-on:ring-3 data-on:ring-ring/50"
       >
         <SearchIcon className="size-3.5" />
-        <span className={cn(query && "text-foreground")}>{query || "Search places"}</span>
+        <span className={cn(query && "text-foreground")}>{query || say("Search places")}</span>
       </div>
       <div data-show={(searching && s > 1900) || undefined} className={cn("absolute inset-x-3 top-[82px] z-10 rounded-xl p-1.5", PANEL, FADE)}>
         <span className={cn("flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors", s > 2700 && PICKED)}>
           <LandmarkIcon className="size-4 text-primary" />
           <span className="font-semibold">
             Fushimi Inari
-            <Sub>Shrine in Kyoto, Japan</Sub>
+            <Sub>{say("Shrine in Kyoto, Japan")}</Sub>
           </span>
         </span>
       </div>
@@ -168,16 +170,19 @@ function Sidebar({ scene, s }: { scene: number; s: number }) {
           className="absolute inset-y-[3px] left-[3px] w-[calc(50%-3px)] rounded-md bg-background shadow-sm transition-[translate] duration-250 ease-drawer data-days:translate-x-full motion-reduce:transition-none dark:bg-input"
         />
         <span className="relative flex h-[25px] items-center justify-center gap-1.5">
-          <MapPinIcon className="size-3.5" /> Places
+          <MapPinIcon className="size-3.5" /> {say("Places")}
         </span>
         <span className="relative flex h-[25px] items-center justify-center gap-1.5">
-          <CalendarDaysIcon className="size-3.5" /> Days
+          <CalendarDaysIcon className="size-3.5" /> {say("Days")}
         </span>
       </div>
       {days ? (
         <div className="-mx-1">
           <b className="block px-1.5 pt-0.5 pb-1 font-semibold">
-            Day 1<Sub>Sun, Jan 10 · 4 stops</Sub>
+            {say("Day {n}", { n: 1 })}
+            <Sub>
+              {new Date(2027, 0, 10).toLocaleDateString(dateLocale(), { weekday: "short", month: "short", day: "numeric" })} · {count(STOPS.length, "stop")}
+            </Sub>
           </b>
           {STOPS.map((p, i) => {
             const leg = LEGS[i - 1]
@@ -189,14 +194,14 @@ function Sidebar({ scene, s }: { scene: number; s: number }) {
                     data-show={routed || undefined}
                     className="ml-[15px] flex items-center gap-1.5 border-l-2 border-dotted py-[3px] pr-1.5 pl-3.5 text-[11px] text-muted-foreground opacity-0 transition-opacity duration-250 data-show:opacity-100"
                   >
-                    <leg.Icon className="size-3" /> {leg.text} <span className="ml-auto tabular-nums">{leg.min}</span>
+                    <leg.Icon className="size-3" /> {tr(leg.text)} <span className="ml-auto tabular-nums">{say("{n} min", { n: leg.min })}</span>
                   </div>
                 )}
                 <div className={cn("flex items-center gap-2 rounded-lg p-1.5 transition-colors", scene === 4 && currentStop(s) === i && PICKED)}>
                   <Num n={i + 1} />
                   <span className="font-semibold">
-                    {p.name}
-                    <Sub>{p.kind}</Sub>
+                    {tr(p.name)}
+                    <Sub>{say(p.kind)}</Sub>
                   </span>
                   <Time data-show={routed || undefined} className="ml-auto opacity-0 transition-opacity duration-200 data-show:opacity-100">
                     {p.time}
@@ -208,16 +213,16 @@ function Sidebar({ scene, s }: { scene: number; s: number }) {
         </div>
       ) : (
         <div className="-mx-1 flex flex-col gap-[5px]">
-          <Group color="#3b82f6" name="Destinations">
+          <Group color="#3b82f6" name={say("Destinations")}>
             <Item name="Kiyomizu-dera" />
             {added && <Item name="Fushimi Inari" />}
             {!moved && <Item name="Nishiki Market" ghost={scene === 1 && s > 1300} />}
           </Group>
-          <Group color="#f59e0b" name="Places to Stay">
-            <Item name="Hotel in Kyoto" />
+          <Group color="#f59e0b" name={say("Places to Stay")}>
+            <Item name={say("Hotel in Kyoto")} />
           </Group>
-          <Group color="#10b981" name="Places to Eat" waiting={scene === 1 && s > 1300 && s < 3100} target={scene === 1 && s > 2200 && s < 3100}>
-            {moved ? <Item name="Nishiki Market" /> : <Sub className="h-[42px] px-1 py-[5px]">Nothing saved yet</Sub>}
+          <Group color="#10b981" name={say("Places to Eat")} waiting={scene === 1 && s > 1300 && s < 3100} target={scene === 1 && s > 2200 && s < 3100}>
+            {moved ? <Item name="Nishiki Market" /> : <Sub className="h-[42px] px-1 py-[5px]">{say("Nothing saved yet")}</Sub>}
           </Group>
         </div>
       )}
@@ -249,7 +254,7 @@ function Group({ color, name, target, waiting, children }: { color: string; name
 const Item = ({ name, ghost }: { name: string; ghost?: boolean }) => (
   <span className={cn("block px-1 py-[5px] font-semibold transition-opacity duration-150", ghost && "opacity-40")}>
     {name}
-    <Sub>Kyoto, Japan</Sub>
+    <Sub>{say("Kyoto, Japan")}</Sub>
   </span>
 )
 
@@ -260,7 +265,7 @@ function Drag({ s }: { s: number }) {
     <>
       <Dragged x={24} y={over ? 414 : 249} show={held} className="w-[200px] px-3 py-1.5 font-semibold">
         Nishiki Market
-        <Sub>Kyoto, Japan</Sub>
+        <Sub>{say("Kyoto, Japan")}</Sub>
       </Dragged>
       <Cursor x={s < 600 ? 340 : 150} y={s < 600 ? 330 : over ? 436 : 271} down={held} />
     </>
@@ -292,11 +297,11 @@ function Map({ scene, s }: { scene: number; s: number }) {
       <Status show={scene === 3 && s > 400 && s < 4500}>
         {s < 2000 ? (
           <>
-            <Spinner /> Comparing trains, bikes and walking…
+            <Spinner /> {say("Comparing trains, bikes and walking…")}
           </>
         ) : (
           <>
-            <b className="font-semibold text-foreground">54 min of travel</b> down from 1 h 31
+            <b className="font-semibold text-foreground">{say("{time} of travel", { time: say("{n} min", { n: 54 }) })}</b> {say("down from {time}", { time: say("{h} h {n} min", { h: 1, n: 31 }) })}
           </>
         )}
       </Status>
@@ -308,12 +313,12 @@ function Map({ scene, s }: { scene: number; s: number }) {
           {STOPS.map((p, i) => (
             <div key={p.name} className={cn("w-[230px] shrink-0 rounded-xl p-3 transition-shadow duration-200", PANEL, i === current && "ring-2 ring-primary")}>
               <span className="flex items-center gap-2 font-semibold">
-                <Num n={i + 1} /> {p.name} <Time className="ml-auto font-normal">{p.time}</Time>
+                <Num n={i + 1} /> {tr(p.name)} <Time className="ml-auto font-normal">{p.time}</Time>
               </span>
               <Sub className="mt-1.5 flex items-center gap-1.5">
-                <Dot color={p.color} /> {p.kind}
+                <Dot color={p.color} /> {say(p.kind)}
               </Sub>
-              <p className="mt-1 text-xs">{p.blurb}</p>
+              <p className="mt-1 text-xs">{say(p.blurb)}</p>
             </div>
           ))}
         </div>

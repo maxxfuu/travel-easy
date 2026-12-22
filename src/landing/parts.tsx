@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { PauseIcon, PlayIcon } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
 import { Button } from "@/components/ui/button"
+import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 /** Fades and lifts something in while it has `data-show`; quicker on the way out. */
@@ -56,7 +57,7 @@ export function Reveal({ delay = 0, className, children }: { delay?: number; cla
 export function PlayButton({ playing, onClick, what, className }: { playing: boolean; onClick: () => void; what: string; className?: string }) {
   const Icon = playing ? PauseIcon : PlayIcon
   return (
-    <Button variant="ghost" size="icon-xs" className={cn("rounded-full", className)} onClick={onClick} aria-label={`${playing ? "Pause" : "Play"} ${what}`}>
+    <Button variant="ghost" size="icon-xs" className={cn("rounded-full", className)} onClick={onClick} aria-label={t(playing ? "Pause “{name}”" : "Play “{name}”", { name: what })}>
       <Icon fill="currentColor" strokeWidth={0} />
     </Button>
   )
