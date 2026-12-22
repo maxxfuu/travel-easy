@@ -31,7 +31,7 @@ export function Download() {
         <ul className="mt-10 grid w-full max-w-xl divide-y text-left">
           {ORDER.map((computer) => (
             <li key={computer} className="grid items-center gap-x-10 gap-y-3 py-6 sm:grid-cols-[14.5rem_1fr]">
-              <DownloadButton computer={computer} className="w-full justify-start max-sm:justify-center" />
+              <DownloadButton computer={computer} className="w-full" />
               <div className="text-sm max-sm:text-center">
                 <p className="font-semibold">{t(NEEDS[computer].processors)}</p>
                 <p className="mt-0.5 text-muted-foreground">{t(NEEDS[computer].system)}</p>
