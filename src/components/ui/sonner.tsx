@@ -39,7 +39,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
-          // Green when it worked, orange for a warning, red when it failed.
+          // Green when it worked, orange for a warning, red when it failed, and the sky's blue for news.
+          "--info-bg": "oklch(0.94 0.045 240)",
+          "--info-border": "oklch(0.83 0.1 240)",
+          "--info-text": "oklch(0.45 0.17 255)",
           "--success-bg": "oklch(0.97 0.035 155)",
           "--success-border": "oklch(0.87 0.09 155)",
           "--success-text": "oklch(0.44 0.12 152)",
