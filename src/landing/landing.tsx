@@ -10,7 +10,7 @@ import { Reveal } from "./parts"
 import { Sky } from "./sky"
 
 /** The planner itself. */
-const APP = import.meta.env.BASE_URL
+const APP = "/app"
 const ICON = `${APP}app-icon.svg`
 const REPO = "https://github.com/maxxfuu/travel-easy"
 const THEME_KEY = "travel-easy:landing-theme"
