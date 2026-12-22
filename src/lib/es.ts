@@ -563,6 +563,8 @@ export const es: Record<keyof typeof zh, string> = {
   "That's too big to save.": "Es demasiado grande para guardarlo.",
   "There's no room for more.": "No caben más.",
 
+  "Map data": "Datos del mapa",
+
   // Landing page
   "Coming Soon!": "¡Próximamente!",
   "Save places, sort them into days, get the best route.": "Guarda lugares, organízalos por días y consigue la mejor ruta.",

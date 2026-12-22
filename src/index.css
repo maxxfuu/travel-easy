@@ -259,10 +259,6 @@
   }
 }
 
-.leaflet-container .leaflet-control-attribution {
-  background: rgb(255 255 255 / 0.8);
-}
-
 /* The search box sits in the middle of the map and takes its size from it. The map itself changes size in one
    step when the sidebar opens or closes, so this works from the sidebar's width instead and glides along with it. */
 .map-search {

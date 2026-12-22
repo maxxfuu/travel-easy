@@ -559,6 +559,8 @@ export const zh = {
   "That's too big to save.": "内容过大，无法保存。",
   "There's no room for more.": "数量已达上限。",
 
+  "Map data": "地图数据",
+
   // Landing page
   "Coming Soon!": "敬请期待！",
   "Save places, sort them into days, get the best route.": "收藏地点，安排到每一天，找到最佳路线。",

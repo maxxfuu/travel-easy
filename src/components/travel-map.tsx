@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef } from "react"
 import L from "leaflet"
-import "leaflet/dist/leaflet.css"
-import "maplibre-gl/dist/maplibre-gl.css"
 import { setWorkerUrl } from "maplibre-gl"
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"
 import { maplibreGL } from "@maplibre/maplibre-gl-leaflet"
 import { MapContainer, Marker, Polygon, Polyline, Popup, useMap, useMapEvents } from "react-leaflet"
+import { MapCredits } from "@/components/map-credits"
 import { PlacePopupContent } from "@/components/map-shared"
 import { PIN_RED, ROUTE_BLUE, pinMarkup, pinSize, type PinOptions } from "@/lib/pins"
 import { loadMapStyle, withLabels } from "@/lib/map-style"
@@ -16,6 +15,7 @@ import { sidebarRoom } from "@/lib/sidebar-width"
 import { boundsOf, type Region } from "@/lib/stay"
 import type { Candidate, Category, Day, Place } from "@/lib/types"
 import { useLang } from "@/lib/i18n"
+import "./travel-map.css"
 
 // MapLibre locates its worker relative to its own file, which bundling breaks — point it at Vite's bundled copy.
 setWorkerUrl(maplibreWorkerUrl)
@@ -26,9 +26,6 @@ const MIN_ZOOM = 2
 const MAX_ZOOM = 20
 /** How far below the middle a selected pin sits, so its photo card fits above it. */
 const PHOTO_CARD_SHIFT = 130
-
-const ATTRIBUTION =
-  '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
 
 function pinIcon(opts: PinOptions = {}) {
   const size = pinSize(opts)
@@ -59,7 +56,6 @@ function Basemap() {
       if (cancelled || !hasWebGL()) return
       layer = maplibreGL({
         style: withLabels(style),
-        attribution: ATTRIBUTION,
         // Keep loading what we zoom past, so there's always something sharp to show.
         cancelPendingTileRequestsWhileZooming: false,
       } as L.LeafletMaplibreGLOptions)
@@ -315,10 +311,12 @@ export function TravelMap({
       maxBounds={[[-85, -100000], [85, 100000]]}
       maxBoundsViscosity={1}
       zoomControl={false}
+      attributionControl={false}
       worldCopyJump
       className="size-full"
     >
       <Basemap />
+      <MapCredits />
       <ResizeWatcher />
       <SmoothWheelZoom />
       <MapClickHandler onClick={() => onSelect(null)} />

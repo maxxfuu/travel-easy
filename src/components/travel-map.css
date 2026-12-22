@@ -1,0 +1,3 @@
+/* In a layer, so the app's own map styles win even though these arrive later, with the map's code. */
+@import "leaflet/dist/leaflet.css" layer(map);
+@import "maplibre-gl/dist/maplibre-gl.css" layer(map);
