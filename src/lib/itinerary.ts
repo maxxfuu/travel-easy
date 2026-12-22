@@ -3,6 +3,7 @@ import type { FullItinerary, Trip } from "../../shared/api"
 import type { Change } from "./sync"
 import type { Category, Day, Place, TravelLeg, TravelStep } from "./types"
 import { msg } from "./i18n"
+import { FILE_TYPES } from "./old-names"
 
 /** Raise this when a change means older versions of the app can't read the file. */
 const FILE_VERSION = 1
@@ -296,7 +297,7 @@ function readList<T extends { id: string }>(value: unknown, shape: Shape<T>): T[
 
 /** Throws an error whose message can be shown to the person importing. */
 export async function readItinerary(file: File): Promise<Itinerary> {
-  const notOurs = new Error(msg("This isn't a Travel Easy itinerary."))
+  const notOurs = new Error(msg("This isn't a Skyhop itinerary."))
   if (file.size > MAX_BYTES) throw notOurs
   let data: unknown
   try {
@@ -304,8 +305,8 @@ export async function readItinerary(file: File): Promise<Itinerary> {
   } catch {
     throw notOurs
   }
-  if (!isObject(data) || data.type !== "travel-easy-itinerary" || typeof data.version !== "number") throw notOurs
-  if (data.version > FILE_VERSION) throw new Error(msg("This file is from a newer version of Travel Easy. Refresh the page and try again."))
+  if (!isObject(data) || !FILE_TYPES.includes(data.type as string) || typeof data.version !== "number") throw notOurs
+  if (data.version > FILE_VERSION) throw new Error(msg("This file is from a newer version of Skyhop. Refresh the page and try again."))
 
   const trip = toTrip({
     categories: readList(data.categories, CATEGORY),
@@ -321,13 +322,13 @@ export async function readItinerary(file: File): Promise<Itinerary> {
 // ---- Writing a file ----
 
 export function downloadItinerary(itinerary: Itinerary) {
-  const data = { type: "travel-easy-itinerary", version: FILE_VERSION, ...itinerary }
+  const data = { type: FILE_TYPES[0], version: FILE_VERSION, ...itinerary }
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }))
   const now = new Date()
   const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-")
   const link = document.createElement("a")
   link.href = url
-  link.download = `travel-easy-itinerary-${date}.json`
+  link.download = `skyhop-itinerary-${date}.json`
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }

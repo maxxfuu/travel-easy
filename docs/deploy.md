@@ -1,6 +1,6 @@
 # Going live
 
-The site is <https://travel-easy-alpha.vercel.app>. Vercel hosts the pages and the API; a [Supabase](https://supabase.com) Postgres database
+The site is <https://skyhop.now>. Vercel hosts the pages and the API; a [Supabase](https://supabase.com) Postgres database
 holds the accounts and trips. Steps 1 to 3 are needed and take about 10 minutes. The rest can wait: a button whose keys aren't set says so.
 
 Do steps 1 and 2 before the new code goes live, so its first build can set up the database.
@@ -13,7 +13,7 @@ Use **one** of these. Either way, every production build then creates or updates
 
 1. Open [Supabase in the Vercel Marketplace](https://vercel.com/marketplace/supabase), press **Install**, and **Install** again.
 2. Choose a region near the functions, which run in **Washington, D.C.** unless you changed it: **East US (North Virginia)**, `us-east-1`. Choose the **Free** plan, press **Continue**, name the database and press **Create**.
-3. In the database's page, open **Projects**, press **Connect Project** and choose **travel-easy**. Select **Production** only, since previews would otherwise write to the real data. Leave **Connection Name** empty.
+3. In the database's page, open **Projects**, press **Connect Project** and choose **skyhop**. Select **Production** only, since previews would otherwise write to the real data. Leave **Connection Name** empty.
 
 This adds `POSTGRES_URL` (used by the site) and `POSTGRES_URL_NON_POOLING` (used to update the tables), plus others the app doesn't use.
 
@@ -21,7 +21,7 @@ This adds `POSTGRES_URL` (used by the site) and `POSTGRES_URL_NON_POOLING` (used
 
 1. In the [Supabase dashboard](https://supabase.com/dashboard), make a **New project** in **East US (North Virginia)**. Let it generate the database password, and keep a copy.
 2. Press **Connect** at the top of the project and copy two addresses, putting the password in place of `[YOUR-PASSWORD]`.
-3. In Vercel, open **travel-easy**, then **Environment Variables**, and add both for **Production** only:
+3. In Vercel, open **skyhop**, then **Environment Variables**, and add both for **Production** only:
 
 | Name | Value |
 | --- | --- |
@@ -43,7 +43,7 @@ In the project's **Environment Variables**, add these for **Production**:
 | Name | Value |
 | --- | --- |
 | `BETTER_AUTH_SECRET` | What `openssl rand -base64 32` prints in the Terminal. Keep it private; changing it logs everyone out. |
-| `BETTER_AUTH_URL` | `https://travel-easy-alpha.vercel.app`, with no slash at the end. Change it if you get your own domain. |
+| `BETTER_AUTH_URL` | `https://skyhop.now`, with no slash at the end. |
 
 On the same page, make sure **Enable access to System Environment Variables** is ticked. Without it the build doesn't know it's for the real site, and doesn't make the tables.
 
@@ -60,7 +60,7 @@ If it says `Not updating the database: VERCEL_ENV is ''`, tick the box in step 2
 1. In [Google Cloud Console](https://console.cloud.google.com), choose a project and open **Google Auth Platform**. Fill in the app's name and your email, and choose **External**.
 2. Under **Audience**, press **Publish app**. The app only asks for a name, email and photo. Google may want to check the site before it shows your name and logo.
 3. Under **Clients**, press **Create client** and choose **Web application**. Add this under **Authorized redirect URIs**, exactly:
-   `https://travel-easy-alpha.vercel.app/api/auth/callback/google`
+   `https://skyhop.now/api/auth/callback/google`
 4. Copy the secret now, because Google shows it once. Add both values to Vercel as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then redeploy.
 
 Google can take from a few minutes to a few hours to accept a new address.
@@ -70,8 +70,8 @@ Google can take from a few minutes to a few hours to accept a new address.
 Needs the [Apple Developer Program](https://developer.apple.com/programs/), $99 a year. In **Certificates, Identifiers & Profiles**:
 
 1. **Identifiers**: make an **App ID** with **Sign in with Apple** turned on.
-2. **Identifiers**: make a **Services ID**. Turn on **Sign in with Apple**, press **Configure**, and pick that App ID. The domain is `travel-easy-alpha.vercel.app`
-   and the return URL is `https://travel-easy-alpha.vercel.app/api/auth/callback/apple`.
+2. **Identifiers**: make a **Services ID**. Turn on **Sign in with Apple**, press **Configure**, and pick that App ID. The domain is `skyhop.now`
+   and the return URL is `https://skyhop.now/api/auth/callback/apple`.
 3. **Keys**: make a key with **Sign in with Apple** for the same App ID. Download the `.p8` file; Apple lets you do it once.
 4. Add these to Vercel, then redeploy:
 
@@ -89,12 +89,12 @@ Apple doesn't work on `localhost`.
 Without this, someone who forgets their password can't get back in. It needs a domain you own: a `vercel.app` address can't send email.
 
 1. In [Resend](https://resend.com), add your domain under **Domains** and make an API key.
-2. Add `RESEND_API_KEY`, and `EMAIL_FROM` such as `Travel Easy <hello@your-domain.com>`, to Vercel. Then redeploy.
+2. Add `RESEND_API_KEY`, and `EMAIL_FROM` such as `Skyhop <hello@skyhop.now>`, to Vercel. Then redeploy.
 
 ## Check it
 
-- [ ] <https://travel-easy-alpha.vercel.app/api/health> shows `{"ok":true}`. An error means the database can't be reached or its tables weren't made
-- [ ] <https://travel-easy-alpha.vercel.app/api/config> shows `true` for each way of logging in you set up
+- [ ] <https://skyhop.now/api/health> shows `{"ok":true}`. An error means the database can't be reached or its tables weren't made
+- [ ] <https://skyhop.now/api/config> shows `true` for each way of logging in you set up
 - [ ] Sign up with an email, add a place, and rename the itinerary by double-clicking its name
 - [ ] Reload: it's all still there. Log in on your phone: it's there too
 - [ ] Log out and back in, then try Google and Apple if you set them up
@@ -122,7 +122,7 @@ Do this now and then, and before changing the tables. It needs `brew install lib
 
 ```bash
 export PGSSLMODE=verify-full PGSSLROOTCERT=~/Downloads/prod-ca-2021.crt
-$(brew --prefix libpq)/bin/pg_dump "postgresql://…:5432/postgres" --schema=public --data-only --format=custom --file=travel-easy.dump
+$(brew --prefix libpq)/bin/pg_dump "postgresql://…:5432/postgres" --schema=public --data-only --format=custom --file=skyhop.dump
 ```
 
 The file has everyone's emails and trips in it, so keep it private and out of the project's folder.
@@ -130,7 +130,7 @@ The file has everyone's emails and trips in it, so keep it private and out of th
 To put it into a new, empty database, first deploy with that database connected, so the build makes the tables. Then, before anyone signs up:
 
 ```bash
-$(brew --prefix libpq)/bin/pg_restore --no-owner --single-transaction --dbname="postgresql://…:5432/postgres" travel-easy.dump
+$(brew --prefix libpq)/bin/pg_restore --no-owner --single-transaction --dbname="postgresql://…:5432/postgres" skyhop.dump
 ```
 
 ## If something's wrong

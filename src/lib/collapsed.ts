@@ -3,8 +3,8 @@ import { setDisplay, useData } from "./library"
 
 /** Saved with the itinerary, which keeps the folded ones. Anything else is only remembered in this browser, by what's open. */
 const SAVED: Record<string, "collapsedCategories" | "collapsedDays" | undefined> = {
-  "travel-easy:open-categories": "collapsedCategories",
-  "travel-easy:open-days": "collapsedDays",
+  "skyhop:open-categories": "collapsedCategories",
+  "skyhop:open-days": "collapsedDays",
 }
 
 function loadOpen(key: string): string[] {

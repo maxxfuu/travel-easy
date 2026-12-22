@@ -115,7 +115,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("on real Postgres", () => {
     const who = await signUp(t)
     const { id } = await newItinerary(who, fullTrip())
     await ok(who.patch("/me/settings", { language: "zh" }))
-    const role = sql.identifier(`travel_easy_test_${name}`)
+    const role = sql.identifier(`skyhop_test_${name}`)
     await t.db.execute(sql`do $$ begin create role ${role} nologin; exception when duplicate_object or unique_violation then null; end $$`)
     await t.db.execute(sql`grant ${role} to current_user`)
     await t.db.execute(sql`grant usage on schema public to ${role}`)

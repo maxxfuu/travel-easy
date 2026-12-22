@@ -49,7 +49,7 @@ export const nameOf = ({ currentId, items }: Library) => nameOr(items.find((i) =
 /** What the sidebar is headed: the open itinerary's name, or an invitation when starting fresh. */
 export function titleOf(library: Library, isEmpty: boolean) {
   const unnamed = !library.items.find((i) => i.id === library.currentId)?.name
-  return isEmpty && unnamed ? t("Traveling easy to…") : nameOf(library)
+  return isEmpty && unnamed ? t("Hopping to…") : nameOf(library)
 }
 
 const isFirst = (categories: Trip["categories"]) =>
@@ -157,7 +157,7 @@ async function reload() {
   if (data) await load(data.settings, data.trip.id).catch(() => {})
 }
 
-const DROPPED_KEY = "travel-easy:dropped"
+const DROPPED_KEY = "skyhop:dropped"
 
 function openBox(userId: string) {
   return openOutbox(userId, {
@@ -174,7 +174,7 @@ function openBox(userId: string) {
     onTrouble: (stuck) => {
       if (!stuck) return void toast.dismiss("offline")
       const description = t(box.unsaved ? "Keep this page open: some changes don't fit in this browser's storage." : "Your changes are kept on this device and saved once you're back.")
-      toast(t("Can't reach Travel Easy"), { id: "offline", duration: Infinity, closeButton: true, description })
+      toast(t("Can't reach Skyhop"), { id: "offline", duration: Infinity, closeButton: true, description })
     },
   })
 }
@@ -206,7 +206,7 @@ async function begin() {
     await signedIn(() => sendItinerary({ id: crypto.randomUUID(), name: null }))
     listed = await readList()
   }
-  await (navigator.locks ? navigator.locks.request(`travel-easy:start:${userId}`, prepare) : prepare())
+  await (navigator.locks ? navigator.locks.request(`skyhop:start:${userId}`, prepare) : prepare())
   // The account's choice wins over this browser's.
   if (settings.language) setLang(settings.language)
   await load(settings, undefined, listed)
@@ -380,23 +380,23 @@ export function exportTrip(sidebarWidth: number) {
 // ever read, and stay as a backup.
 
 const OLD = {
-  trip: "travel-easy:v1",
-  library: "travel-easy:itineraries",
-  collapsedCategories: "travel-easy:collapsed-categories",
-  collapsedDays: "travel-easy:collapsed-days",
+  trip: "skyhop:v1",
+  library: "skyhop:itineraries",
+  collapsedCategories: "skyhop:collapsed-categories",
+  collapsedDays: "skyhop:collapsed-days",
   // Later these took over from the two above: sections start folded, so it's the open ones that were remembered.
-  openCategories: "travel-easy:open-categories",
-  openDays: "travel-easy:open-days",
-  sidebarWidth: "travel-easy:sidebar-width",
-  stayFilters: "travel-easy:stay-filters",
-  bikes: "travel-easy:route-bikes",
-  language: "travel-easy:language",
-  profile: "travel-easy:profile",
+  openCategories: "skyhop:open-categories",
+  openDays: "skyhop:open-days",
+  sidebarWidth: "skyhop:sidebar-width",
+  stayFilters: "skyhop:stay-filters",
+  bikes: "skyhop:route-bikes",
+  language: "skyhop:language",
+  profile: "skyhop:profile",
 }
 /** Whose account it all went to, once nothing is left to move. */
-export const MOVED_KEY = "travel-easy:moved"
+export const MOVED_KEY = "skyhop:moved"
 /** How far it got, if something couldn't be moved yet. */
-const MOVING_KEY = "travel-easy:moving"
+const MOVING_KEY = "skyhop:moving"
 
 type Moving = { userId: string; done: string[]; failed: string[] }
 type OldItem = { id?: unknown; name?: unknown; trip?: unknown; version?: unknown }

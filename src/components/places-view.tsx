@@ -28,7 +28,7 @@ import type { Category } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { t } from "@/lib/i18n"
 
-const OPEN_KEY = "travel-easy:open-categories"
+const OPEN_KEY = "skyhop:open-categories"
 
 export function PlacesView({
   store,

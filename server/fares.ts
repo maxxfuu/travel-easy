@@ -64,7 +64,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, key: string | u
 export function faresProxy(key: string | undefined): Plugin {
   const middleware = (req: IncomingMessage, res: ServerResponse) => void handle(req, res, key)
   return {
-    name: "travel-easy:fares",
+    name: "skyhop:fares",
     configureServer: (server) => void server.middlewares.use("/api/fares", middleware),
     configurePreviewServer: (server) => void server.middlewares.use("/api/fares", middleware),
   }

@@ -70,7 +70,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, key: string | u
 export function yelpProxy(key: string | undefined): Plugin {
   const middleware = (req: IncomingMessage, res: ServerResponse) => void handle(req, res, key)
   return {
-    name: "travel-easy:yelp",
+    name: "skyhop:yelp",
     configureServer: (server) => void server.middlewares.use("/api/yelp-photo", middleware),
     configurePreviewServer: (server) => void server.middlewares.use("/api/yelp-photo", middleware),
   }

@@ -25,7 +25,7 @@ export type PlaceInfo = {
 }
 
 const EMPTY: PlaceInfo = { image: null, description: null, tagline: null, url: null }
-const CACHE_KEY = "travel-easy:place-info:v2"
+const CACHE_KEY = "skyhop:place-info:v2"
 const API = "https://en.wikipedia.org/w/api.php"
 
 type WikiPage = {

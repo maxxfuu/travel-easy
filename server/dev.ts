@@ -11,16 +11,16 @@ type App = { fetch: (request: Request) => Response | Promise<Response> }
 type Load = <T>(file: string) => Promise<T>
 
 /** Vite starts its plugins again when a config or .env file changes, but the database must stay the same one. */
-const open: Map<string, Promise<Db>> = ((globalThis as Record<symbol, unknown>)[Symbol.for("travel-easy:databases")] ??= new Map()) as never
+const open: Map<string, Promise<Db>> = ((globalThis as Record<symbol, unknown>)[Symbol.for("skyhop:databases")] ??= new Map()) as never
 
 /** Settings that came from .env files, so that an edited one replaces them. */
-const fromFiles: Set<string> = ((globalThis as Record<symbol, unknown>)[Symbol.for("travel-easy:env")] ??= new Set()) as never
+const fromFiles: Set<string> = ((globalThis as Record<symbol, unknown>)[Symbol.for("skyhop:env")] ??= new Set()) as never
 
 /** Gives the server its own settings from .env files. What's already in the environment wins. */
 function readEnv(mode: string, dir: string) {
   for (const name of fromFiles) delete process.env[name]
   fromFiles.clear()
-  const env = loadEnv(mode, dir, ["DATABASE_URL", "BETTER_AUTH_", "GOOGLE_CLIENT_", "APPLE_", "RESEND_", "EMAIL_FROM", "TRAVEL_EASY_"])
+  const env = loadEnv(mode, dir, ["DATABASE_URL", "BETTER_AUTH_", "GOOGLE_CLIENT_", "APPLE_", "RESEND_", "EMAIL_FROM", "SKYHOP_"])
   for (const [name, value] of Object.entries(env)) {
     if (process.env[name] !== undefined) continue
     process.env[name] = value
@@ -42,7 +42,7 @@ function claim(dir: string) {
     }
     const owner = Number(readFileSync(file, "utf8"))
     if (owner > 0 && owner !== process.pid && isRunning(owner))
-      throw new Error(`${dir} is in use by another dev server (process ${owner}). Stop it, or set TRAVEL_EASY_DATA_DIR to another folder.`)
+      throw new Error(`${dir} is in use by another dev server (process ${owner}). Stop it, or set SKYHOP_DATA_DIR to another folder.`)
     // Left behind by a server that crashed.
     rmSync(file, { force: true })
   }
@@ -79,7 +79,7 @@ async function hosted(url: string, load: Load): Promise<Db> {
 function database(root: string, load: Load): Promise<Db> {
   // Not POSTGRES_URL: `vercel env pull` writes the real site's into .env.local, and trying things out here must never change it.
   const url = process.env.DATABASE_URL
-  const dir = path.resolve(root, process.env.TRAVEL_EASY_DATA_DIR || ".data")
+  const dir = path.resolve(root, process.env.SKYHOP_DATA_DIR || ".data")
   const key = url || dir
   let db = open.get(key)
   if (!db) {
@@ -146,7 +146,7 @@ export function apiServer(): Plugin {
   }
 
   return {
-    name: "travel-easy:api",
+    name: "skyhop:api",
     // The local database changes all the time, and none of it is part of the site.
     config: () => ({ server: { watch: { ignored: ["**/.data/**"] } } }),
     configResolved(config) {

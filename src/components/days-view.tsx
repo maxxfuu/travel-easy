@@ -42,7 +42,7 @@ import type { Category, Day, Place } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { count, t } from "@/lib/i18n"
 
-const OPEN_KEY = "travel-easy:open-days"
+const OPEN_KEY = "skyhop:open-days"
 
 export function DaysView({
   store,

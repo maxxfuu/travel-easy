@@ -36,7 +36,7 @@ async function readPage(start: URL): Promise<{ html: string; url: URL } | null> 
     const res = await fetch(url, {
       redirect: "manual",
       signal,
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; TravelEasy link preview)", "Accept-Language": "en", Accept: "text/html" },
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; Skyhop link preview)", "Accept-Language": "en", Accept: "text/html" },
     })
     const next = res.headers.get("location")
     if (res.status >= 300 && res.status < 400 && next) {
@@ -120,7 +120,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 export function sitePhotoProxy(): Plugin {
   const middleware = (req: IncomingMessage, res: ServerResponse) => void handle(req, res)
   return {
-    name: "travel-easy:site-photo",
+    name: "skyhop:site-photo",
     configureServer: (server) => void server.middlewares.use("/api/site-photo", middleware),
     configurePreviewServer: (server) => void server.middlewares.use("/api/site-photo", middleware),
   }

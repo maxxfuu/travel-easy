@@ -15,7 +15,7 @@ import { clearFilters, formatPrice } from "@/lib/hotels"
 import { cn } from "@/lib/utils"
 import { count as counted, t, tr } from "@/lib/i18n"
 
-const OPEN_KEY = "travel-easy:open-stays"
+const OPEN_KEY = "skyhop:open-stays"
 
 /** Areas grouped by the city they're in, in trip order. */
 function citiesOf(regions: Region[] | null) {

@@ -142,7 +142,7 @@ describe("outbox", () => {
   test("never sends as someone else who logged in", async () => {
     const send = vi.fn(async () => {})
     const { make, signedOut } = await setUp(send)
-    storage.setItem("travel-easy:user", "u2")
+    storage.setItem("skyhop:user", "u2")
     make().add(at("/a"))
     await vi.waitFor(() => expect(signedOut).toHaveBeenCalled())
     expect(send).not.toHaveBeenCalled()
@@ -253,9 +253,11 @@ describe("making a trip fit", () => {
   test("an exported file imports the same", async () => {
     const { readItinerary, toTrip } = await load("itinerary")
     const trip = toTrip(OLD_TRIP)
-    const data = { type: "travel-easy-itinerary", version: 1, ...trip, display: { ...trip.display, sidebarWidth: 300 } }
-    expect(await readItinerary(new File([JSON.stringify(data)], "a.json"))).toEqual({ ...trip, display: { ...trip.display, sidebarWidth: 300 } })
-    await expect(readItinerary(new File(["{}"], "a.json"))).rejects.toThrow("This isn't a Travel Easy itinerary.")
+    const data = { type: "skyhop-itinerary", version: 1, ...trip, display: { ...trip.display, sidebarWidth: 300 } }
+    // Files from when the app was called Travel Easy still open.
+    for (const type of ["skyhop-itinerary", "travel-easy-itinerary"])
+      expect(await readItinerary(new File([JSON.stringify({ ...data, type })], "a.json"))).toEqual({ ...trip, display: { ...trip.display, sidebarWidth: 300 } })
+    await expect(readItinerary(new File(["{}"], "a.json"))).rejects.toThrow("This isn't a Skyhop itinerary.")
   })
 })
 
@@ -306,9 +308,9 @@ describe("the first time someone logs in", () => {
 
   const saveOld = () => {
     const open = { ...OLD_TRIP, places: OLD_TRIP.places.slice(0, 1) }
-    storage.setItem("travel-easy:v1", JSON.stringify(open))
+    storage.setItem("skyhop:v1", JSON.stringify(open))
     storage.setItem(
-      "travel-easy:itineraries",
+      "skyhop:itineraries",
       JSON.stringify({
         currentId: "second",
         items: [
@@ -318,11 +320,32 @@ describe("the first time someone logs in", () => {
         ],
       }),
     )
-    storage.setItem("travel-easy:collapsed-days", '["d1"]')
-    storage.setItem("travel-easy:sidebar-width", "320")
-    storage.setItem("travel-easy:route-bikes", "off")
+    storage.setItem("skyhop:collapsed-days", '["d1"]')
+    storage.setItem("skyhop:sidebar-width", "320")
+    storage.setItem("skyhop:route-bikes", "off")
   }
-  const backup = () => ["travel-easy:v1", "travel-easy:itineraries", "travel-easy:collapsed-days"].map((k) => storage.getItem(k))
+  const backup = () => ["skyhop:v1", "skyhop:itineraries", "skyhop:collapsed-days"].map((k) => storage.getItem(k))
+
+  test("what was saved as Travel Easy gets the new name", async () => {
+    saveOld()
+    const before = backup()
+    for (const key of Array.from({ length: storage.length }, (_, i) => storage.key(i)!)) {
+      storage.setItem(key.replace("skyhop:", "travel-easy:"), storage.getItem(key)!)
+      storage.removeItem(key)
+    }
+    storage.setItem("travel-easy:language", "es")
+    storage.setItem("skyhop:language", "zh")
+    storage.setItem("someone-elses", "x")
+    const waiting = { id: "1", method: "PATCH", path: "/me", body: { name: "New" } }
+    storage.setItem("travel-easy:outbox:u1:1", JSON.stringify(waiting))
+    const { Outbox } = await load("sync")
+    expect(backup()).toEqual(before)
+    // The newer choice stays.
+    expect(storage.getItem("skyhop:language")).toBe("zh")
+    expect(storage.getItem("someone-elses")).toBe("x")
+    expect(new Outbox("u1", { onDrop: () => {}, onSignedOut: () => {} }).pending()).toEqual([waiting])
+    expect(Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter((k) => k!.startsWith("travel-easy"))).toEqual([])
+  })
 
   test("everything moves once, and only to them", async () => {
     saveOld()
@@ -338,7 +361,7 @@ describe("the first time someone logs in", () => {
     expect(posts[1].trip.days[0].placeIds).toEqual(["p1"])
     expect(patches).toEqual([{ sidebarWidth: 320, routeBikes: false }])
     expect(settings).toMatchObject({ sidebarWidth: 320, routeBikes: false })
-    expect(storage.getItem("travel-easy:moved")).toBe("u1")
+    expect(storage.getItem("skyhop:moved")).toBe("u1")
     expect(backup()).toEqual(before)
 
     await moveIn("u2", NO_SETTINGS)
@@ -347,11 +370,11 @@ describe("the first time someone logs in", () => {
   })
 
   test("from the version with folding and languages: what was open, the language, and no made-up name", async () => {
-    storage.setItem("travel-easy:v1", JSON.stringify(OLD_TRIP))
-    storage.setItem("travel-easy:itineraries", JSON.stringify({ currentId: "a", items: [{ id: "a", name: "我的行程" }] }))
-    storage.setItem("travel-easy:collapsed-categories", '["eat"]') // from before, no longer used
-    storage.setItem("travel-easy:open-categories", '["eat"]')
-    storage.setItem("travel-easy:language", "zh")
+    storage.setItem("skyhop:v1", JSON.stringify(OLD_TRIP))
+    storage.setItem("skyhop:itineraries", JSON.stringify({ currentId: "a", items: [{ id: "a", name: "我的行程" }] }))
+    storage.setItem("skyhop:collapsed-categories", '["eat"]') // from before, no longer used
+    storage.setItem("skyhop:open-categories", '["eat"]')
+    storage.setItem("skyhop:language", "zh")
     const { posts, patches } = fakeServer()
     const { moveIn } = await load("library")
     await moveIn("u1", NO_SETTINGS)
@@ -364,9 +387,9 @@ describe("the first time someone logs in", () => {
   })
 
   test("in Spanish too", async () => {
-    storage.setItem("travel-easy:v1", JSON.stringify(OLD_TRIP))
-    storage.setItem("travel-easy:itineraries", JSON.stringify({ currentId: "a", items: [{ id: "a", name: "Mi itinerario" }] }))
-    storage.setItem("travel-easy:language", "es")
+    storage.setItem("skyhop:v1", JSON.stringify(OLD_TRIP))
+    storage.setItem("skyhop:itineraries", JSON.stringify({ currentId: "a", items: [{ id: "a", name: "Mi itinerario" }] }))
+    storage.setItem("skyhop:language", "es")
     const { posts, patches } = fakeServer()
     const { moveIn } = await load("library")
     await moveIn("u1", NO_SETTINGS)
@@ -387,7 +410,7 @@ describe("the first time someone logs in", () => {
       })
       return sent
     }
-    const keep = (profile: object) => storage.setItem("travel-easy:profile", JSON.stringify(profile))
+    const keep = (profile: object) => storage.setItem("skyhop:profile", JSON.stringify(profile))
 
     test("the photo goes to the first person to log in, once", async () => {
       keep({ name: "Old name", image: PHOTO })
@@ -414,17 +437,17 @@ describe("the first time someone logs in", () => {
       const sent = account({ name: "Ann Lee", image: null }, () => status)
       const { moveIn } = await load("library")
       await moveIn("u1", NO_SETTINGS)
-      expect(storage.getItem("travel-easy:moved")).toBeNull()
+      expect(storage.getItem("skyhop:moved")).toBeNull()
       status = 400
       await moveIn("u1", NO_SETTINGS)
-      expect(storage.getItem("travel-easy:moved")).toBe("u1")
+      expect(storage.getItem("skyhop:moved")).toBe("u1")
       await moveIn("u1", NO_SETTINGS)
       expect(sent).toHaveLength(2)
     })
   })
 
   test("the account's own language wins", async () => {
-    storage.setItem("travel-easy:language", "zh")
+    storage.setItem("skyhop:language", "zh")
     const { patches } = fakeServer()
     const { moveIn } = await load("library")
     expect(await moveIn("u1", { ...NO_SETTINGS, language: "en" })).toMatchObject({ language: "en" })
@@ -442,7 +465,7 @@ describe("the first time someone logs in", () => {
     const { moveIn } = await load("library")
     await moveIn("u1", NO_SETTINGS)
     expect(posts).toHaveLength(1)
-    expect(storage.getItem("travel-easy:moved")).toBeNull()
+    expect(storage.getItem("skyhop:moved")).toBeNull()
 
     failing = false
     await moveIn("u2", NO_SETTINGS) // not theirs
@@ -450,7 +473,7 @@ describe("the first time someone logs in", () => {
     await moveIn("u1", NO_SETTINGS)
     expect(attempts).toEqual([null, "Italy", "Italy"])
     expect(posts).toHaveLength(2)
-    expect(storage.getItem("travel-easy:moved")).toBe("u1")
+    expect(storage.getItem("skyhop:moved")).toBe("u1")
   })
 
   test("offline moves nothing, and the same ids are used next time", async () => {
@@ -462,20 +485,20 @@ describe("the first time someone logs in", () => {
       throw new TypeError("Failed to fetch")
     })
     await expect(moveIn("u1", NO_SETTINGS)).rejects.toThrow("Couldn't reach")
-    expect(storage.getItem("travel-easy:moved")).toBeNull()
+    expect(storage.getItem("skyhop:moved")).toBeNull()
     const { posts } = fakeServer()
     await moveIn("u1", NO_SETTINGS)
     expect(posts[0].id).toBe(ids[0])
-    expect(storage.getItem("travel-easy:moved")).toBe("u1")
+    expect(storage.getItem("skyhop:moved")).toBe("u1")
   })
 
   test("an empty trip nobody touched isn't uploaded", async () => {
-    storage.setItem("travel-easy:v1", JSON.stringify({ version: 1, categories: FIRST_CATEGORIES.slice(0, 2), places: [] }))
+    storage.setItem("skyhop:v1", JSON.stringify({ version: 1, categories: FIRST_CATEGORIES.slice(0, 2), places: [] }))
     const { posts } = fakeServer()
     const { moveIn } = await load("library")
     await moveIn("u1", NO_SETTINGS)
     expect(posts).toEqual([])
-    expect(storage.getItem("travel-easy:moved")).toBe("u1")
+    expect(storage.getItem("skyhop:moved")).toBe("u1")
   })
 })
 
@@ -582,16 +605,16 @@ describe("with an account", () => {
   })
 
   test("the language is the account's, and a new choice is saved to it", async () => {
-    storage.setItem("travel-easy:language", "en")
+    storage.setItem("skyhop:language", "en")
     const { library, sent, done } = await open([blank("a")], "zh")
     const { getLang } = await load("i18n")
     expect(getLang()).toBe("zh")
-    expect(storage.getItem("travel-easy:language")).toBe("zh")
+    expect(storage.getItem("skyhop:language")).toBe("zh")
     expect(library.nameOf(library.getLibrary())).toBe("我的行程")
     expect(library.getLibrary().items[0].name).toBeNull()
 
     library.chooseLang("en")
-    expect(storage.getItem("travel-easy:language")).toBe("en")
+    expect(storage.getItem("skyhop:language")).toBe("en")
     expect(library.nameOf(library.getLibrary())).toBe("My itinerary")
     await done(1)
     expect(sent).toEqual([{ method: "PATCH", path: "/me/settings", body: { language: "en" } }])

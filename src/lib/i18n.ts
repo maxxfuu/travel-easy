@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react"
+import "./old-names"
 import { es } from "./es"
 import { zh } from "./zh"
 
@@ -13,7 +14,7 @@ const isAny = (name: string, message: Message) => name === message || Object.val
 /** The browser's own language, down to the country, when it's this one. */
 const browser = (l: Lang) => (navigator.language.toLowerCase().split("-")[0] === l ? navigator.language : undefined)
 
-const KEY = "travel-easy:language"
+const KEY = "skyhop:language"
 
 function saved(): Lang {
   const value = localStorage.getItem(KEY)

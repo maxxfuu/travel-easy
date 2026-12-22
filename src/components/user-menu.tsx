@@ -76,7 +76,7 @@ export function UserMenu() {
 
   const forget = () => {
     // Changes still waiting to be sent have nowhere to go now.
-    for (const key of Object.keys(localStorage)) if (key === USER_KEY || key.startsWith(`travel-easy:outbox:${user?.id}:`)) localStorage.removeItem(key)
+    for (const key of Object.keys(localStorage)) if (key === USER_KEY || key.startsWith(`skyhop:outbox:${user?.id}:`)) localStorage.removeItem(key)
     location.replace("/")
   }
 

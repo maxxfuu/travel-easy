@@ -24,7 +24,7 @@ export const es: Record<keyof typeof zh, string> = {
 
   // Names the app gives
   "My itinerary": "Mi itinerario",
-  "Traveling easy to…": "Viaja fácil a…",
+  "Hopping to…": "Saltando a…",
   "Day {n}": "Día {n}",
   "Destinations": "Destinos",
   "Places to Stay": "Alojamiento",
@@ -109,9 +109,9 @@ export const es: Record<keyof typeof zh, string> = {
   "The file replaces everything in it. It's permanent!": "El archivo reemplaza todo su contenido. ¡Es permanente!",
   "This itinerary was deleted.": "Este itinerario se eliminó.",
   "This itinerary file is damaged.": "Este archivo de itinerario está dañado.",
-  "This isn't a Travel Easy itinerary.": "Este no es un itinerario de Travel Easy.",
-  "This file is from a newer version of Travel Easy. Refresh the page and try again.":
-    "Este archivo es de una versión más reciente de Travel Easy. Recarga la página e inténtalo de nuevo.",
+  "This isn't a Skyhop itinerary.": "Este no es un itinerario de Skyhop.",
+  "This file is from a newer version of Skyhop. Refresh the page and try again.":
+    "Este archivo es de una versión más reciente de Skyhop. Recarga la página e inténtalo de nuevo.",
 
   // Places and categories
   "Places": "Lugares",
@@ -540,7 +540,7 @@ export const es: Record<keyof typeof zh, string> = {
   "Try again": "Reintentar",
   "Saving your changes…": "Guardando tus cambios…",
   "Couldn't save a change": "No se pudo guardar un cambio",
-  "Can't reach Travel Easy": "No se puede conectar con Travel Easy",
+  "Can't reach Skyhop": "No se puede conectar con Skyhop",
   "Your changes are kept on this device and saved once you're back.": "Tus cambios siguen en este dispositivo y se guardarán cuando vuelva la conexión.",
   "Keep this page open: some changes don't fit in this browser's storage.": "No cierres esta página: algunos cambios no caben en el almacenamiento de este navegador.",
   "This itinerary was deleted somewhere else": "Este itinerario se eliminó en otro lugar",
@@ -550,8 +550,8 @@ export const es: Record<keyof typeof zh, string> = {
   "Your other itineraries": "Tus otros itinerarios",
   "Couldn't move “{name}” to your account": "No se pudo pasar “{name}” a tu cuenta",
   "It's still saved in this browser, and we'll try again next time.": "Sigue guardado en este navegador; lo intentaremos de nuevo la próxima vez.",
-  "Couldn't reach Travel Easy. Check your connection and try again.": "No se pudo conectar con Travel Easy. Revisa tu conexión e inténtalo de nuevo.",
-  "Travel Easy isn't answering. Try again in a minute.": "Travel Easy no responde. Inténtalo de nuevo en un minuto.",
+  "Couldn't reach Skyhop. Check your connection and try again.": "No se pudo conectar con Skyhop. Revisa tu conexión e inténtalo de nuevo.",
+  "Skyhop isn't answering. Try again in a minute.": "Skyhop no responde. Inténtalo de nuevo en un minuto.",
   "Log in to continue.": "Inicia sesión para continuar.",
   "Something in it can't be saved.": "Contiene algo que no se puede guardar.",
   "You can't do that here.": "No puedes hacer eso aquí.",

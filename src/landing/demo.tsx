@@ -51,7 +51,7 @@ export function Demo() {
   return (
     <div className="mx-auto max-w-6xl px-3 pb-16 sm:px-6 sm:pb-20" ref={ref}>
       <div className="overflow-hidden rounded-xl bg-linear-to-br from-[#0070e0] via-[#22b1ff] to-[#b9ecff] shadow-2xl ring-1 shadow-sky-950/15 ring-foreground/10 sm:rounded-2xl dark:from-[#0b3d6e] dark:via-[#1a2a38] dark:to-[#202327] dark:shadow-black">
-        <Fit width={small ? PHONE : 1200} height={690} label="Demo of Travel Easy: finding places in Kyoto, sorting them, and planning the best route for a day">
+        <Fit width={small ? PHONE : 1200} height={690} label="Demo of Skyhop: finding places in Kyoto, sorting them, and planning the best route for a day">
           <div className="absolute inset-x-20 top-10 h-[600px] overflow-hidden rounded-xl bg-background shadow-2xl ring-1 shadow-sky-950/25 ring-foreground/10 max-sm:inset-x-5 dark:shadow-black">
             <div
               style={{ transform: small && onMap ? "translateX(-405px)" : undefined }}

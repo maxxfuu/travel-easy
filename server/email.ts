@@ -16,7 +16,7 @@ async function send(to: string, subject: string, text: string, html: string) {
 export const sendPasswordReset = (to: string, link: string) =>
   send(
     to,
-    "Reset your Travel Easy password",
+    "Reset your Skyhop password",
     `Choose a new password here:\n${link}\n\nThe link works for one hour. If you didn't ask for this, ignore this email.`,
-    `<p>Choose a new password for Travel Easy.</p><p><a href="${link}">Reset password</a></p><p>The link works for one hour. If you didn't ask for this, ignore this email.</p>`,
+    `<p>Choose a new password for Skyhop.</p><p><a href="${link}">Reset password</a></p><p>The link works for one hour. If you didn't ask for this, ignore this email.</p>`,
   )

@@ -129,7 +129,7 @@ describe("other websites", () => {
 describe("password reset", () => {
   test("doesn't say who has an account, ends other sessions and works once", async () => {
     vi.stubEnv("RESEND_API_KEY", "key")
-    vi.stubEnv("EMAIL_FROM", "Travel Easy <hello@example.com>")
+    vi.stubEnv("EMAIL_FROM", "Skyhop <hello@example.com>")
     const mail = vi.fn(async (_url: unknown, _init: RequestInit) => Response.json({ id: "1" }))
     vi.stubGlobal("fetch", mail)
     const own = await makeApp()

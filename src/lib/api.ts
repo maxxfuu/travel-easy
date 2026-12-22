@@ -23,7 +23,7 @@ const BY_CODE: Record<ErrorCode, Message> = {
   conflict: "It was changed somewhere else.",
   too_large: "That's too big to save.",
   limit_reached: "There's no room for more.",
-  unavailable: "Travel Easy isn't answering. Try again in a minute.",
+  unavailable: "Skyhop isn't answering. Try again in a minute.",
   internal: "Something went wrong on our side. Try again.",
 }
 
@@ -35,7 +35,7 @@ export function errorText(error: unknown): string {
 }
 
 const TIMEOUT_MS = 30_000
-const unreachable = () => new ApiRequestError(0, "unavailable", msg("Couldn't reach Travel Easy. Check your connection and try again."))
+const unreachable = () => new ApiRequestError(0, "unavailable", msg("Couldn't reach Skyhop. Check your connection and try again."))
 
 /** Calls an endpoint in docs/api.md. A Blob is sent as it is, anything else as JSON. */
 export async function request<T = void>(method: string, path: string, body?: unknown): Promise<T> {
@@ -60,7 +60,7 @@ export async function request<T = void>(method: string, path: string, body?: unk
     // Not from our server but something in front of it, like a hotel's Wi-Fi login page: nothing was saved.
     if (res.status === 413) throw new ApiRequestError(413, "too_large", msg("That's too big to save."))
     if (res.status === 401) throw new ApiRequestError(401, "unauthorized", msg("Log in to continue."))
-    if (res.status >= 429) throw new ApiRequestError(res.status, "unavailable", msg("Travel Easy isn't answering. Try again in a minute."))
+    if (res.status >= 429) throw new ApiRequestError(res.status, "unavailable", msg("Skyhop isn't answering. Try again in a minute."))
     throw unreachable()
   }
   if (res.ok) return json as T

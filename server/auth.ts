@@ -81,7 +81,7 @@ export function createAuth(db: Db, { production = process.env.NODE_ENV === "prod
   const [googleOptions, appleOptions] = [google(), apple()]
 
   return betterAuth({
-    appName: "Travel Easy",
+    appName: "Skyhop",
     secret,
     // In development the port can be anything, so it comes from the request.
     baseURL: production ? urls[0] : { allowedHosts: ["localhost", "localhost:*", "127.0.0.1", "127.0.0.1:*"], protocol: "http", fallback: "http://localhost:5173" },

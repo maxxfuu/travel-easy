@@ -1,4 +1,5 @@
 import { ApiRequestError, request } from "./api"
+import "./old-names"
 
 /** One request that changes something, as listed in docs/api.md. */
 export type Change = { method: "POST" | "PUT" | "PATCH" | "DELETE"; path: string; body?: unknown }
@@ -6,7 +7,7 @@ export type Change = { method: "POST" | "PUT" | "PATCH" | "DELETE"; path: string
 export type Entry = Change & { id: string }
 
 /** Whose account this browser was last opened with. */
-export const USER_KEY = "travel-easy:user"
+export const USER_KEY = "skyhop:user"
 const LATER_MS = 800
 const MAX_DELAY_MS = 60_000
 
@@ -59,7 +60,7 @@ export class Outbox {
 
   constructor(userId: string, options: Options) {
     this.userId = userId
-    this.#prefix = `travel-easy:outbox:${userId}:`
+    this.#prefix = `skyhop:outbox:${userId}:`
     this.#options = options
     this.#send = options.send ?? (({ method, path, body }) => request(method, path, body))
     this.#storage = options.storage ?? localStorage

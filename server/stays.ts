@@ -13,7 +13,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 export function staysProxy(): Plugin {
   const middleware = (req: IncomingMessage, res: ServerResponse) => void handle(req, res)
   return {
-    name: "travel-easy:stays",
+    name: "skyhop:stays",
     configureServer: (server) => void server.middlewares.use("/api/stays", middleware),
     configurePreviewServer: (server) => void server.middlewares.use("/api/stays", middleware),
   }

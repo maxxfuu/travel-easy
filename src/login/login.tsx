@@ -56,7 +56,7 @@ export function Login() {
   const panel = useRef<HTMLDivElement>(null)
   const before = useRef(mode)
   useEffect(() => {
-    document.title = `${t(TITLES[mode])} – Travel Easy`
+    document.title = `${t(TITLES[mode])} – Skyhop`
   }, [mode, lang])
   useEffect(() => {
     if (before.current === mode) return
@@ -112,7 +112,7 @@ export function Login() {
         )}
       >
         <a href="/" className="flex items-center gap-2 self-center font-semibold tracking-tight max-lg:text-white max-lg:text-shadow-sm lg:self-start">
-          <img src="/app-icon.svg" alt="" width={28} height={28} /> Travel Easy
+          <img src="/app-icon.svg" alt="" width={28} height={28} /> Skyhop
         </a>
         <div className="grid flex-1 items-center justify-items-center max-lg:pt-24">
           {(Object.keys(forms) as Mode[]).map((m) => (

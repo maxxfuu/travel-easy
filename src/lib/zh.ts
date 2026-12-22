@@ -22,7 +22,7 @@ export const zh = {
 
   // Names the app gives
   "My itinerary": "我的行程",
-  "Traveling easy to…": "轻松出发，去…",
+  "Hopping to…": "出发，去…",
   "Day {n}": "第 {n} 天",
   "Destinations": "目的地",
   "Places to Stay": "住宿",
@@ -108,8 +108,8 @@ export const zh = {
   "The file replaces everything in it. It's permanent!": "文件将替换其中的全部内容，且无法恢复！",
   "This itinerary was deleted.": "该行程已被删除。",
   "This itinerary file is damaged.": "该行程文件已损坏。",
-  "This isn't a Travel Easy itinerary.": "这不是 Travel Easy 的行程文件。",
-  "This file is from a newer version of Travel Easy. Refresh the page and try again.": "该文件来自更新版本的 Travel Easy。请刷新页面后重试。",
+  "This isn't a Skyhop itinerary.": "这不是 Skyhop 的行程文件。",
+  "This file is from a newer version of Skyhop. Refresh the page and try again.": "该文件来自更新版本的 Skyhop。请刷新页面后重试。",
 
   // Places and categories
   "Places": "地点",
@@ -536,7 +536,7 @@ export const zh = {
   "Try again": "重试",
   "Saving your changes…": "正在保存你的更改…",
   "Couldn't save a change": "有一项更改未能保存",
-  "Can't reach Travel Easy": "无法连接 Travel Easy",
+  "Can't reach Skyhop": "无法连接 Skyhop",
   "Your changes are kept on this device and saved once you're back.": "你的更改已保留在此设备上，恢复连接后会自动保存。",
   "Keep this page open: some changes don't fit in this browser's storage.": "请不要关闭此页面：浏览器存储空间不足，部分更改尚未保存。",
   "This itinerary was deleted somewhere else": "该行程已在其他地方被删除",
@@ -546,8 +546,8 @@ export const zh = {
   "Your other itineraries": "你的其他行程",
   "Couldn't move “{name}” to your account": "无法将“{name}”移至你的账号",
   "It's still saved in this browser, and we'll try again next time.": "它仍保存在此浏览器中，下次会再次尝试。",
-  "Couldn't reach Travel Easy. Check your connection and try again.": "无法连接 Travel Easy。请检查网络后重试。",
-  "Travel Easy isn't answering. Try again in a minute.": "Travel Easy 暂时没有响应，请稍后再试。",
+  "Couldn't reach Skyhop. Check your connection and try again.": "无法连接 Skyhop。请检查网络后重试。",
+  "Skyhop isn't answering. Try again in a minute.": "Skyhop 暂时没有响应，请稍后再试。",
   "Log in to continue.": "请登录后继续。",
   "Something in it can't be saved.": "其中有无法保存的内容。",
   "You can't do that here.": "无法在此进行该操作。",
