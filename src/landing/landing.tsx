@@ -101,6 +101,17 @@ export function Landing() {
             </a>
           </span>
         </div>
+        <nav aria-label="Legal and contact" className="flex flex-wrap gap-x-5 gap-y-2 sm:ml-auto">
+          <a href="/privacy" className={LINK}>
+            Privacy
+          </a>
+          <a href="/terms" className={LINK}>
+            Terms
+          </a>
+          <a href="mailto:me@maxxfuu.com" className={LINK}>
+            me@maxxfuu.com
+          </a>
+        </nav>
         </Reveal>
       </footer>
       </Flight>
