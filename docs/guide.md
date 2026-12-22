@@ -33,11 +33,22 @@ The landing page is at `/` (`src/landing`), and links to the planner at `/app`.
   browser replaces what's there and shows the same trip: places, notes, days, routes, and the tab and sections you had open.
 - Data is saved in your browser (localStorage).
 
+## Search and Stays on a hosted site
+
+Without any key these use Photon, which works on your own computer but refuses some hosted sites, including every
+`vercel.app` address. A free [Geoapify](https://myprojects.geoapify.com) key fixes both:
+
+1. Create a project there and copy its API key.
+2. Add it as `VITE_GEOAPIFY_API_KEY` in your host's environment variables (and in `.env.local` for your computer), then deploy again.
+3. The key is visible to visitors, so limit it to your site's address in Geoapify's key settings.
+
+The free plan covers 3,000 credits a day: a search request costs 1, and hotels or stations about 1 per 20 found.
+
 ## Accurate search with Google (recommended)
 
-Without a key, search uses OpenStreetMap (Photon while typing, plus Nominatim on Enter), preferring places near
+Without a Google key, search uses OpenStreetMap (Geoapify or Photon while typing, plus Nominatim on Enter), preferring places near
 what the map shows. It still misses many businesses, English names and misspellings.
-With a key, the app uses Google Places search and a Google map instead.
+With a Google key, the app uses Google Places search and a Google map instead.
 
 1. In [Google Cloud Console](https://console.cloud.google.com), create a project and add billing.
 2. Enable **Maps JavaScript API** and **Places API (New)**.
@@ -72,4 +83,4 @@ content to be kept for 24 hours at most, so photos are never saved with your tri
 (`server/yelp.ts`); hosting the built site elsewhere needs the same small proxy.
 
 Stack: Vite, React, TypeScript, Tailwind v4, shadcn/ui (sidebar), Leaflet + MapLibre with the
-[OpenFreeMap](https://openfreemap.org) dark style, and OpenStreetMap (Photon and Nominatim) for geocoding. No API keys needed.
+[OpenFreeMap](https://openfreemap.org) dark style, and OpenStreetMap (Geoapify or Photon, and Nominatim) for geocoding. No API keys needed on your own computer.

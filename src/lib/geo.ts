@@ -1,3 +1,4 @@
+import { autocomplete, photoSources, useGeoapify } from "./geoapify"
 import type { Suggestion } from "./google-search"
 import { getSearchBias, type MapView } from "./map-view"
 import type { Candidate } from "./types"
@@ -102,8 +103,13 @@ type PhotonFeature = {
 
 type Match = { key: string; candidate: Candidate }
 
+/** Photon turns some sites away (any on vercel.app, for one). After a refusal, leave it alone for a while. */
+const PHOTON_PAUSE_MS = 10 * 60_000
+let photonPausedUntil = 0
+
 /** Photon: search-as-you-type over OpenStreetMap that ranks places near `near` first. */
 async function searchPhoton(text: string, near: MapView | null, signal?: AbortSignal): Promise<Match[]> {
+  if (Date.now() < photonPausedUntil) throw new Error("Search as you type isn't available")
   const lang = (navigator.language || "en").slice(0, 2)
   const params = new URLSearchParams({ q: text, limit: "10", lang: PHOTON_LANGS.includes(lang) ? lang : "en" })
   if (near) {
@@ -111,7 +117,11 @@ async function searchPhoton(text: string, near: MapView | null, signal?: AbortSi
     params.set("lon", String(near.lng))
     params.set("zoom", String(Math.round(near.zoom)))
   }
-  const res = await fetch(`${PHOTON}?${params}`, { signal })
+  const res = await fetch(`${PHOTON}?${params}`, { signal }).catch((e) => {
+    // A refusal reaches the page as a plain network error.
+    if (!signal?.aborted && navigator.onLine) photonPausedUntil = Date.now() + PHOTON_PAUSE_MS
+    throw e
+  })
   if (!res.ok) throw new Error(`Search failed (${res.status})`)
   const { features } = (await res.json()) as { features: PhotonFeature[] }
   return features.flatMap(({ geometry, properties: p }) => {
@@ -124,6 +134,9 @@ async function searchPhoton(text: string, near: MapView | null, signal?: AbortSi
     return [{ key: `${p.osm_type}${p.osm_id}`, candidate: { name, address: address.join(", ") || name, lat, lng } }]
   })
 }
+
+/** Geoapify when there is a key. Photon needs none, but only answers some sites. */
+const searchFast = useGeoapify ? autocomplete : searchPhoton
 
 /** Nominatim: slower and stricter, but better at full addresses. Its usage policy forbids search-as-you-type. */
 async function searchNominatim(text: string, near: MapView | null, signal?: AbortSignal): Promise<Match[]> {
@@ -142,6 +155,9 @@ async function searchNominatim(text: string, near: MapView | null, signal?: Abor
   return results.map((r) => ({ key: `${r.osm_type?.[0]?.toUpperCase()}${r.osm_id}`, candidate: toCandidate(r) }))
 }
 
+/** "Fushimi Inari-taisha" and "Fushimi Inari Taisha" are the same name. */
+const plain = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "")
+
 /** Interleaves result lists, collapsing the same place found twice. */
 function merge(...lists: Match[][]): Match[] {
   const out: Match[] = []
@@ -151,7 +167,7 @@ function merge(...lists: Match[][]): Match[] {
       const same = out.find(
         (o) =>
           o.key === m.key ||
-          (o.candidate.name.toLowerCase() === m.candidate.name.toLowerCase() &&
+          (plain(o.candidate.name) === plain(m.candidate.name) &&
             distanceKm(o.candidate, m.candidate) < 0.1),
       )
       if (same) same.candidate.wikidata ??= m.candidate.wikidata
@@ -161,10 +177,12 @@ function merge(...lists: Match[][]): Match[] {
   return out
 }
 
-/** Photon results carry no Wikidata id (used for photos), so look it up once a place is picked. */
+/** Results while typing carry no Wikidata id (used for photos), so look it up once a place is picked. */
 async function withWikidata({ key, candidate }: Match): Promise<Candidate> {
   if (candidate.wikidata) return candidate
   try {
+    // OpenStreetMap's own ids are a letter and a number, like N123.
+    if (useGeoapify && !/^[NWR]\d+$/.test(key)) return { ...candidate, ...(await photoSources(key)) }
     const res = await fetch(`${NOMINATIM}/lookup?format=jsonv2&extratags=1&osm_ids=${key}`, {
       signal: AbortSignal.timeout(3000),
     })
@@ -184,11 +202,16 @@ const toSuggestion = (m: Match): Suggestion => ({
 
 /** Suggestions while typing, preferring places near what the map shows. */
 export async function suggestPlaces(query: string, signal?: AbortSignal): Promise<Suggestion[]> {
-  return merge(await searchPhoton(query.trim(), getSearchBias(), signal)).slice(0, 6).map(toSuggestion)
+  const matches = await searchFast(query.trim(), getSearchBias(), signal).catch(() => {
+    signal?.throwIfAborted()
+    // Nominatim still works, but only for searches someone asks for.
+    throw new Error("Press Enter to search.")
+  })
+  return merge(matches).slice(0, 6).map(toSuggestion)
 }
 
 async function searchByName(text: string, near: MapView | null, signal?: AbortSignal): Promise<Suggestion[]> {
-  const settled = await Promise.allSettled([searchPhoton(text, near, signal), searchNominatim(text, near, signal)])
+  const settled = await Promise.allSettled([searchFast(text, near, signal), searchNominatim(text, near, signal)])
   signal?.throwIfAborted()
   const lists = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []))
   // One engine being down is fine; both is an error.
@@ -199,7 +222,7 @@ async function searchByName(text: string, near: MapView | null, signal?: AbortSi
 /**
  * Resolve whatever the user typed or pasted into candidate places.
  * Coordinates and map links resolve directly; anything else searches
- * OpenStreetMap through Photon and Nominatim together.
+ * OpenStreetMap through Nominatim and Geoapify or Photon together.
  */
 export async function searchLocations(query: string, signal?: AbortSignal): Promise<Suggestion[]> {
   const q = query.trim()

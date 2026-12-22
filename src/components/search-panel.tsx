@@ -1,3 +1,5 @@
+import { GeoapifyCredit } from "@/components/geoapify-credit"
+import { useGeoapify } from "@/lib/geoapify"
 import { useRef, useState } from "react"
 import { ArrowLeftIcon, Loader2Icon, MapPinIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -277,7 +279,13 @@ export function SearchPanel({
               </li>
             ))}
             <li className="px-2 pt-1 pb-0.5 text-right text-[10px] text-muted-foreground">
-              {source === "google" ? "Results from Google" : "© OpenStreetMap · Enter to search deeper"}
+              {source === "google" ? (
+                "Results from Google"
+              ) : (
+                <>
+                  {useGeoapify && <GeoapifyCredit />}© OpenStreetMap · Enter to search deeper
+                </>
+              )}
             </li>
           </ul>
         )

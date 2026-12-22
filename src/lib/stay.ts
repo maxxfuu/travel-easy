@@ -1,10 +1,12 @@
 import { distanceKm, nextIsoDate } from "./geo"
+import { areaAt, type Nearby, placesNear, useGeoapify } from "./geoapify"
 import { isFoodCategory } from "./meals"
 import type { Candidate, Category, Day, Place } from "./types"
 
 /**
  * Suggests areas to stay in, from where the saved places are and when they're planned.
- * Stations, stays and area names are OpenStreetMap data, through Photon (free, no key).
+ * Stations, stays and area names are OpenStreetMap data, through Geoapify when there is a key.
+ * Photon needs none, but turns some sites away (any on vercel.app, for one).
  */
 const PHOTON = "https://photon.komoot.io/reverse"
 /** Outlines come from Valhalla, run for everyone by FOSSGIS (free, no key). */
@@ -94,30 +96,32 @@ const averageMinutes = (at: Point, places: Place[], weights: Map<string, number>
 
 type Feature = {
   geometry: { coordinates: [number, number] }
-  properties: { osm_type: string; osm_id: number; osm_value: string; name?: string; street?: string; locality?: string; district?: string; city?: string; state?: string; country?: string }
+  properties: { osm_type: string; osm_id: number; osm_value: string; website?: string; name?: string; street?: string; locality?: string; district?: string; city?: string; state?: string; country?: string }
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const answers = new Map<string, Feature[]>()
 let queue: Promise<unknown> = Promise.resolve()
 
-/** Photon is a free service that turns away bursts, so requests go one at a time, with one retry. */
-function ask(url: string, signal: AbortSignal): Promise<Feature[]> {
+async function fromPhoton(url: string, signal: AbortSignal) {
+  const res = await fetch(url, { signal })
+  if (!res.ok) throw new Error(`Photon ${res.status}`)
+  return ((await res.json()) as { features: Feature[] }).features
+}
+
+/** Free services turn away bursts, so requests go one at a time, with one retry. */
+function ask(key: string, load: (signal: AbortSignal) => Promise<Feature[]>, signal: AbortSignal): Promise<Feature[]> {
   const run = async () => {
     signal.throwIfAborted()
-    const known = answers.get(url)
+    const known = answers.get(key)
     if (known) return known
-    const get = async () => {
-      const res = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]) })
-      if (!res.ok) throw new Error(`Photon ${res.status}`)
-      return ((await res.json()) as { features: Feature[] }).features
-    }
+    const get = () => load(AbortSignal.any([signal, AbortSignal.timeout(12_000)]))
     const features = await get().catch(async () => {
       await wait(2500)
       signal.throwIfAborted()
       return get()
     })
-    answers.set(url, features)
+    answers.set(key, features)
     return features
   }
   const result = queue.then(run)
@@ -125,10 +129,54 @@ function ask(url: string, signal: AbortSignal): Promise<Feature[]> {
   return result
 }
 
-async function nearby(at: Point, km: number, tags: string[], limit: number, signal: AbortSignal): Promise<Feature[]> {
+const fromGeoapify = (p: Nearby): Feature => {
+  const raw = p.datasource?.raw
+  return {
+    geometry: { coordinates: [p.lon, p.lat] },
+    properties: {
+      osm_type: raw?.osm_type?.toUpperCase() ?? "",
+      osm_id: raw?.osm_id ?? 0,
+      osm_value: raw?.tourism ?? raw?.railway ?? "",
+      name: p.name && (raw?.["name:en"] ?? p.address_line1 ?? p.name),
+      street: p.street,
+      district: p.suburb,
+      city: p.city,
+      state: p.state,
+      country: p.country,
+      website: p.website,
+    },
+  }
+}
+
+const GEOAPIFY_KINDS: Record<string, string[]> = {
+  stations: ["public_transport.train", "public_transport.subway"],
+  stays: ["hotel", "hostel", "guest_house", "apartment", "motel"].map((t) => `accommodation.${t}`),
+}
+const PHOTON_KINDS: Record<string, string[]> = { stations: ["railway:station"], stays: STAY_TAGS }
+
+async function nearby(at: Point, km: number, kind: "stations" | "stays", limit: number, signal: AbortSignal): Promise<Feature[]> {
+  if (useGeoapify) {
+    const load = async (s: AbortSignal) => (await placesNear(at, km, GEOAPIFY_KINDS[kind], limit, s)).map(fromGeoapify)
+    return ask(`${kind} ${at.lat},${at.lng} ${km}`, load, signal)
+  }
+  return photonNear(at, km, PHOTON_KINDS[kind], limit, signal)
+}
+
+/** The neighbourhood a place is in. */
+async function areaOf(at: Point, signal: AbortSignal): Promise<{ name?: string; city?: string } | undefined> {
+  if (useGeoapify) {
+    const area = await areaAt(at, AbortSignal.any([signal, AbortSignal.timeout(12_000)]))
+    return area && { name: area.suburb ?? area.city, city: area.city }
+  }
+  const tags = ["place:suburb", "place:quarter", "place:neighbourhood", "place:village", "place:town"]
+  return (await photonNear(at, 3, tags, 1, signal))[0]?.properties
+}
+
+async function photonNear(at: Point, km: number, tags: string[], limit: number, signal: AbortSignal): Promise<Feature[]> {
   const params = new URLSearchParams({ lat: at.lat.toFixed(5), lon: at.lng.toFixed(5), radius: String(km), limit: String(limit), lang: "en" })
   for (const t of tags) params.append("osm_tag", t)
-  return ask(`${PHOTON}?${params}`, signal)
+  const url = `${PHOTON}?${params}`
+  return ask(url, (s) => fromPhoton(url, s), signal)
 }
 
 const pointOf = (f: Feature): Point => ({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] })
@@ -151,7 +199,7 @@ async function findSpots(places: Place[], signal: AbortSignal): Promise<Spot[]> 
   // The searches overlap.
   const seen = new Set<number>()
   for (const at of around) {
-    for (const f of await nearby(at, 3, ["railway:station"], 50, signal)) {
+    for (const f of await nearby(at, 3, "stations", 50, signal)) {
       const { name, city, district, state, osm_id } = f.properties
       if (!name || seen.has(osm_id)) continue
       seen.add(osm_id)
@@ -163,18 +211,23 @@ async function findSpots(places: Place[], signal: AbortSignal): Promise<Spot[]> 
   }
   if (spots.length > 0) return spots
   for (const p of places.slice(0, 5)) {
-    const [area] = await nearby(p, 3, ["place:suburb", "place:quarter", "place:neighbourhood", "place:village", "place:town"], 1, signal)
-    spots.push({ lat: p.lat, lng: p.lng, name: area?.properties.name ?? p.name, city: area?.properties.city ?? "", lines: 0 })
+    const area = await areaOf(p, signal)
+    spots.push({ lat: p.lat, lng: p.lng, name: area?.name ?? p.name, city: area?.city ?? "", lines: 0 })
   }
   return spots
 }
 
 const OSM_LISTS: Record<string, string> = { N: "nodes", W: "ways" }
 
-/** Adds websites, which Photon leaves out, and puts stays that have one first: those can show a real photo. */
+/** Adds websites where the search left them out, and puts stays that have one first: those can show a real photo. */
 async function withWebsites(stays: Stay[], signal: AbortSignal): Promise<Stay[]> {
   const sites = new Map<string, string>()
-  await Promise.all(
+  const add = (id: string, site?: string) => {
+    const url = site && URL.parse(site.includes("://") ? site : `https://${site}`)
+    if (url && /^https?:$/.test(url.protocol)) sites.set(id, url.href)
+  }
+  for (const s of stays) add(s.id, s.website)
+  if (!useGeoapify) await Promise.all(
     Object.entries(OSM_LISTS).map(async ([type, list]) => {
       const ids = stays.filter((s) => s.id[0] === type).map((s) => s.id.slice(1))
       if (ids.length === 0) return
@@ -184,9 +237,7 @@ async function withWebsites(stays: Stay[], signal: AbortSignal): Promise<Stay[]>
       if (!res.ok) return
       const { elements } = (await res.json()) as { elements: { id: number; tags?: Record<string, string> }[] }
       for (const { id, tags } of elements) {
-        const site = tags?.website ?? tags?.["contact:website"] ?? tags?.url
-        const url = site && URL.parse(site.includes("://") ? site : `https://${site}`)
-        if (url && /^https?:$/.test(url.protocol)) sites.set(`${type}${id}`, url.href)
+        add(`${type}${id}`, tags?.website ?? tags?.["contact:website"] ?? tags?.url)
       }
     }),
   ).catch(() => signal.throwIfAborted()) // photos are a bonus
@@ -196,13 +247,13 @@ async function withWebsites(stays: Stay[], signal: AbortSignal): Promise<Stay[]>
 
 async function findStays(spot: Spot, signal: AbortSignal): Promise<Stay[]> {
   const seen = new Set<string>()
-  return (await nearby(spot, REGION_KM, STAY_TAGS, 50, signal)).flatMap((f) => {
-    const { name, street, locality, district, city, country, osm_type, osm_id, osm_value } = f.properties
+  return (await nearby(spot, REGION_KM, "stays", 50, signal)).flatMap((f) => {
+    const { name, street, locality, district, city, country, osm_type, osm_id, osm_value, website } = f.properties
     if (!name || seen.has(plain(name))) return []
     seen.add(plain(name))
     const p = pointOf(f)
     const address = [...new Set([street, locality, district, city, country].filter(Boolean))].join(", ")
-    return [{ ...p, id: `${osm_type}${osm_id}`, name, address, kind: STAY_KIND[osm_value] ?? "Stay", km: distanceKm(spot, p) }]
+    return [{ ...p, id: `${osm_type}${osm_id}`, name, address, kind: STAY_KIND[osm_value] ?? "Stay", km: distanceKm(spot, p), website }]
   })
 }
 

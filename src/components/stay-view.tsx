@@ -1,3 +1,5 @@
+import { GeoapifyCredit } from "@/components/geoapify-credit"
+import { useGeoapify } from "@/lib/geoapify"
 import { BedDoubleIcon, Loader2Icon, SparklesIcon } from "lucide-react"
 import { CollapseChevron, CollapsibleContent } from "@/components/collapsible-section"
 import { FilterChip, FilterChips } from "@/components/filter-chip"
@@ -138,6 +140,11 @@ export function StayFooter({ places, stay }: { places: Place[]; stay: StayState 
         {busy ? <Loader2Icon className="animate-spin" /> : <SparklesIcon />}
         {regions && !busy ? "Suggest again" : "Suggest where to stay"}
       </Button>
+      {useGeoapify && regions && (
+        <p className="text-center text-[10px] text-muted-foreground">
+          <GeoapifyCredit />© OpenStreetMap
+        </p>
+      )}
     </>
   )
 }
