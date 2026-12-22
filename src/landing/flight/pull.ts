@@ -20,7 +20,7 @@ const atBottom = () => {
 
 /**
  * Turns pushing on past the bottom of the page into `lift`, how far the page has been raised, and `flight`, how far
- * the plane has got. Both run 0 to 1. Left alone, the page settles back down.
+ * the plane has got. Both run 0 to 1. Once lifted, the page stays where it was left until they scroll on or back.
  */
 export function usePull() {
   const lift = useSpring(0, { stiffness: 170, damping: 26 })
@@ -53,8 +53,8 @@ export function usePull() {
     }
     const settle = () => {
       clearTimeout(timer)
-      // Longer at the end, to enjoy the moon.
-      timer = window.setTimeout(close, effort >= SECRET + FULL ? 1500 : effort > SECRET ? 700 : 500)
+      // Only getting past the bottom takes one go. After that nothing hurries them.
+      if (effort <= SECRET) timer = window.setTimeout(close, 500)
     }
 
     // Coasting into the bottom doesn't count: it takes a fresh swipe, seen as a pause or a sudden jump in speed.
@@ -137,12 +137,17 @@ export function usePull() {
     const check = () => {
       if (atBottom() !== listening) (listening ? detach : attach)()
     }
+    const resize = () => {
+      // The page got longer or shorter: stay at its end, as moving off it would close the view.
+      if (listening && effort > SECRET) scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })
+      check()
+    }
     check()
     addEventListener("scroll", check, { passive: true })
-    addEventListener("resize", check)
+    addEventListener("resize", resize)
     return () => {
       removeEventListener("scroll", check)
-      removeEventListener("resize", check)
+      removeEventListener("resize", resize)
       if (listening) detach()
     }
   }, [lift, flight])
