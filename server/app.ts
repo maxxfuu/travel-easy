@@ -5,6 +5,7 @@ import { LIMITS, type ApiError, type Config } from "../shared/api.js"
 import { user } from "./db/schema.js"
 import { ApiFailure, forLog, type Deps, type Env } from "./http.js"
 import { authConfig } from "./auth.js"
+import { startMacSignIn } from "./mac.js"
 import { requireUser, sameOrigin } from "./session.js"
 import { lookups } from "./routes/lookups.js"
 import { itineraries } from "./routes/itineraries.js"
@@ -31,6 +32,7 @@ export function createApp({ db, auth }: Deps) {
     return c.json({ ok: true })
   })
   app.get("/config", (c) => c.json(authConfig() satisfies Config))
+  app.get("/auth/mac/start", startMacSignIn)
   app.on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
 
   app.use("/me/*", sameOrigin, requireUser)

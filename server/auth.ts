@@ -7,6 +7,7 @@ import type { Db } from "./db/client.js"
 import * as schema from "./db/schema.js"
 import { canSendEmail, sendPasswordReset } from "./email.js"
 import { forLog } from "./http.js"
+import { macSignIn } from "./mac.js"
 
 const DAY = 60 * 60 * 24
 
@@ -41,7 +42,7 @@ const apple = () => {
 }
 
 /** Which ways of signing in are set up on this server. */
-export const authConfig = (): Config => ({ google: google() !== null, apple: apple() !== null, passwordReset: canSendEmail() })
+export const authConfig = (): Config => ({ google: google() !== null, apple: apple() !== null, passwordReset: canSendEmail(), macApp: true })
 
 /** The addresses Vercel gives this deployment, the one people use first. */
 function hostedUrls() {
@@ -118,6 +119,7 @@ export function createAuth(db: Db, { production = process.env.NODE_ENV === "prod
         await db.delete(schema.verification).where(and(eq(schema.verification.value, user.id), like(schema.verification.identifier, "reset-password:%")))
       },
     },
+    plugins: [macSignIn()],
     socialProviders: { ...(googleOptions && { google: googleOptions }), ...(appleOptions && { apple: appleOptions }) },
     account: {
       accountLinking: {
