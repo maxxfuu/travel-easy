@@ -50,11 +50,8 @@ export function Landing() {
     document.title = `SkyHop – ${t("Plan your whole trip on one map")}`
   }, [lang])
   useEffect(() => {
-    // A link to a section, from before the menu left the address alone.
-    if (!location.hash) return
-    const section = document.getElementById(location.hash.slice(1))
-    history.replaceState(history.state, "", location.pathname + location.search)
-    section?.scrollIntoView({ behavior: "instant" })
+    // Nothing here has an address of its own.
+    if (location.hash) history.replaceState(history.state, "", location.pathname + location.search)
   }, [])
   return (
     <div className="relative isolate min-h-dvh overflow-x-clip bg-background">
@@ -74,7 +71,7 @@ export function Landing() {
         </Reveal>
 
         <Separator className="mx-auto max-w-5xl" />
-        <section id="features" className={cn(SECTION, "outline-none")}>
+        <section data-part="features" className={cn(SECTION, "outline-none")}>
           <Reveal>
             <h2 className="text-lg font-semibold tracking-tight">{t("Plan it in minutes")}</h2>
           </Reveal>
@@ -88,7 +85,7 @@ export function Landing() {
         </section>
 
         <Separator className="mx-auto max-w-5xl" />
-        <section id="controls" className={cn(SECTION, "outline-none grid gap-8 sm:grid-cols-[12rem_1fr]")}>
+        <section data-part="controls" className={cn(SECTION, "outline-none grid gap-8 sm:grid-cols-[12rem_1fr]")}>
           <Reveal>
             <h2 className="text-lg font-semibold tracking-tight">{t("Controls")}</h2>
           </Reveal>
@@ -208,18 +205,14 @@ function Actions() {
   )
 }
 
-/** Goes to a part of the page and leaves the address as it is. */
-function scrollToSection(e: React.MouseEvent<HTMLAnchorElement>) {
-  // Opening it in a new tab still works.
-  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-  e.preventDefault()
-  const id = e.currentTarget.hash.slice(1)
-  const section = document.getElementById(id)
-  if (!section) return scrollTo({ top: 0 })
-  section.scrollIntoView()
-  // As a followed link would, so the keyboard carries on from there.
-  section.tabIndex = -1
-  section.focus({ preventScroll: true })
+/** Scrolls to a part of the page, or to the top. These aren't links, so the address stays as it is. */
+function scrollToPart(name?: "features" | "controls") {
+  const part = name && document.querySelector<HTMLElement>(`[data-part=${name}]`)
+  if (!part) return scrollTo({ top: 0 })
+  part.scrollIntoView()
+  // So the keyboard carries on from there.
+  part.tabIndex = -1
+  part.focus({ preventScroll: true })
 }
 
 function Nav() {
@@ -237,15 +230,15 @@ function Nav() {
     {/* No blur on touch screens: redrawing it for every scrolled frame makes the bar flicker. */}
     <div className="sticky top-0 z-40 mx-auto will-change-transform max-w-5xl px-3 pt-2 sm:px-6">
       <nav aria-label={t("Main")} className="flex items-center gap-5 rounded-full border bg-background/75 py-1.5 pr-1.5 pl-3.5 text-sm text-muted-foreground shadow-sm backdrop-blur-lg pointer-coarse:bg-background/95 pointer-coarse:backdrop-blur-none">
-        <a href="#top" onClick={scrollToSection} className="mr-auto flex items-center gap-2 font-semibold tracking-tight whitespace-nowrap text-foreground">
+        <button type="button" onClick={() => scrollToPart()} className="mr-auto flex items-center gap-2 font-semibold tracking-tight whitespace-nowrap text-foreground">
           <img src={ICON} alt="" width={20} height={20} /> SkyHop
-        </a>
-        <a href="#features" onClick={scrollToSection} className={cn(LINK, "max-sm:hidden")}>
+        </button>
+        <button type="button" onClick={() => scrollToPart("features")} className={cn(LINK, "max-sm:hidden")}>
           {t("Features")}
-        </a>
-        <a href="#controls" onClick={scrollToSection} className={cn(LINK, "max-sm:hidden")}>
+        </button>
+        <button type="button" onClick={() => scrollToPart("controls")} className={cn(LINK, "max-sm:hidden")}>
           {t("Controls")}
-        </a>
+        </button>
         <a href={REPO} target="_blank" rel="noreferrer" className={cn(LINK, "max-sm:hidden")}>
           GitHub
         </a>
