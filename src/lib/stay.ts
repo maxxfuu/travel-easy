@@ -7,8 +7,12 @@ import type { Candidate, Category, Day, Place } from "./types"
  * Stations, stays and area names are OpenStreetMap data, through Photon (free, no key).
  */
 const PHOTON = "https://photon.komoot.io/reverse"
-/** How far around its centre an area reaches: about a 12 minute walk. */
-export const REGION_KM = 0.9
+/** Outlines come from Valhalla, run for everyone by FOSSGIS (free, no key). */
+const ISOCHRONE = "https://valhalla1.openstreetmap.de/isochrone"
+/** An area is everywhere this many minutes' walk from its station reaches. */
+const WALK_MINUTES = 12
+/** The furthest that can be in a straight line. */
+const REGION_KM = 0.95
 const WALKABLE_KM = 1.2
 /** Places further apart than this need separate stays, e.g. Tokyo and Kyoto. */
 const SAME_BASE_KM = 25
@@ -16,6 +20,8 @@ const PER_BASE = 3
 const MAX_BASES = 6
 /** An area with fewer places to stay than this isn't worth suggesting. */
 const MIN_STAYS = 3
+/** Cards per area. */
+const MAX_STAYS = 24
 const STAY_TAGS = ["hotel", "hostel", "guest_house", "apartment", "motel"].map((t) => `tourism:${t}`)
 const STAY_KIND: Record<string, string> = { hotel: "Hotel", hostel: "Hostel", guest_house: "Guest house", apartment: "Apartment", motel: "Motel" }
 
@@ -25,11 +31,17 @@ export type Stay = Candidate & { id: string; kind: string; /** From the middle o
 
 export type Region = Point & {
   id: string
+  /** Shared by the areas suggested for the same city. */
+  base: string
   name: string
   city: string
+  /** Average trip to the places in the same city. */
+  minutes: number
   /** What it's better at than the other suggestions for the same city. */
   headline: string
   reasons: string[]
+  /** The edge of the area, following the real streets. */
+  outline: Point[]
   stays: Stay[]
   checkIn?: string
   checkOut?: string
@@ -157,6 +169,31 @@ async function findSpots(places: Place[], signal: AbortSignal): Promise<Spot[]> 
   return spots
 }
 
+const OSM_LISTS: Record<string, string> = { N: "nodes", W: "ways" }
+
+/** Adds websites, which Photon leaves out, and puts stays that have one first: those can show a real photo. */
+async function withWebsites(stays: Stay[], signal: AbortSignal): Promise<Stay[]> {
+  const sites = new Map<string, string>()
+  await Promise.all(
+    Object.entries(OSM_LISTS).map(async ([type, list]) => {
+      const ids = stays.filter((s) => s.id[0] === type).map((s) => s.id.slice(1))
+      if (ids.length === 0) return
+      const res = await fetch(`https://api.openstreetmap.org/api/0.6/${list}.json?${list}=${ids.join(",")}`, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+      })
+      if (!res.ok) return
+      const { elements } = (await res.json()) as { elements: { id: number; tags?: Record<string, string> }[] }
+      for (const { id, tags } of elements) {
+        const site = tags?.website ?? tags?.["contact:website"] ?? tags?.url
+        const url = site && URL.parse(site.includes("://") ? site : `https://${site}`)
+        if (url && /^https?:$/.test(url.protocol)) sites.set(`${type}${id}`, url.href)
+      }
+    }),
+  ).catch(() => signal.throwIfAborted()) // photos are a bonus
+  const all = stays.map((s) => ({ ...s, website: sites.get(s.id) }))
+  return [...all.filter((s) => s.website), ...all.filter((s) => !s.website)].slice(0, MAX_STAYS)
+}
+
 async function findStays(spot: Spot, signal: AbortSignal): Promise<Stay[]> {
   const seen = new Set<string>()
   return (await nearby(spot, REGION_KM, STAY_TAGS, 50, signal)).flatMap((f) => {
@@ -168,6 +205,63 @@ async function findStays(spot: Spot, signal: AbortSignal): Promise<Stay[]> {
     return [{ ...p, id: `${osm_type}${osm_id}`, name, address, kind: STAY_KIND[osm_value] ?? "Stay", km: distanceKm(spot, p) }]
   })
 }
+
+/** Smallest shape around the points, for when the outline service is down. */
+function hull(points: Point[]): Point[] {
+  const sorted = [...points].sort((a, b) => a.lng - b.lng || a.lat - b.lat)
+  const half = (list: Point[]) => {
+    const out: Point[] = []
+    for (const p of list) {
+      for (;;) {
+        const [a, b] = out.slice(-2)
+        if (!b || (b.lng - a.lng) * (p.lat - a.lat) - (b.lat - a.lat) * (p.lng - a.lng) > 0) break
+        out.pop()
+      }
+      out.push(p)
+    }
+    return out.slice(0, -1)
+  }
+  return [...half(sorted), ...half(sorted.reverse())]
+}
+
+/** Everywhere within a short walk of the station: an odd shape, as rivers, railways and long blocks get in the way. */
+async function findOutline(spot: Spot, signal: AbortSignal): Promise<Point[] | null> {
+  const json = JSON.stringify({
+    locations: [{ lat: spot.lat, lon: spot.lng }],
+    costing: "pedestrian",
+    contours: [{ time: WALK_MINUTES }],
+    polygons: true,
+    denoise: 1,
+    generalize: 15,
+  })
+  try {
+    const res = await fetch(`${ISOCHRONE}?${new URLSearchParams({ json })}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) })
+    if (!res.ok) return null
+    const { features } = (await res.json()) as { features: { geometry: { type: string; coordinates: [number, number][][] } }[] }
+    const shape = features.find((f) => f.geometry.type === "Polygon")
+    return shape ? shape.geometry.coordinates[0].map(([lng, lat]) => ({ lat, lng })) : null
+  } catch {
+    signal.throwIfAborted()
+    return null
+  }
+}
+
+export function isInside(p: Point, outline: Point[]) {
+  let inside = false
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const a = outline[i]
+    const b = outline[j]
+    if (a.lat > p.lat !== b.lat > p.lat && p.lng < ((b.lng - a.lng) * (p.lat - a.lat)) / (b.lat - a.lat) + a.lng) inside = !inside
+  }
+  return inside
+}
+
+export const boundsOf = (points: Point[]) => ({
+  north: Math.max(...points.map((p) => p.lat)),
+  south: Math.min(...points.map((p) => p.lat)),
+  east: Math.max(...points.map((p) => p.lng)),
+  west: Math.min(...points.map((p) => p.lng)),
+})
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -208,7 +302,7 @@ export async function suggestRegions(
       .map((spot) => ({ spot, minutes: minutes(spot) }))
       // Each extra line saves about a minute of changing trains, up to a point.
       .sort((a, b) => a.minutes - Math.min(a.spot.lines, 4) - (b.minutes - Math.min(b.spot.lines, 4)))
-    const chosen: { spot: Spot; minutes: number; stays: Stay[] }[] = []
+    const chosen: { spot: Spot; minutes: number; stays: Stay[]; outline: Point[] }[] = []
     // Usually one round; another only when an area turns out to have too few stays.
     for (let round = 0; chosen.length < PER_BASE && round < 3; round++) {
       const picks: typeof ranked = []
@@ -221,13 +315,19 @@ export async function suggestRegions(
       if (picks.length === 0) break
       onProgress(`Finding places to stay around ${picks.map((p) => p.spot.name).join(", ")}…`)
       const stays = await Promise.all(picks.map((p) => findStays(p.spot, signal)))
-      picks.forEach((p, i) => stays[i].length >= MIN_STAYS && chosen.push({ ...p, stays: stays[i] }))
+      for (const [i, p] of picks.entries()) {
+        if (stays[i].length < MIN_STAYS) continue
+        const outline = await findOutline(p.spot, signal)
+        const inside = outline ? stays[i].filter((s) => isInside(s, outline)) : stays[i]
+        if (inside.length >= MIN_STAYS) chosen.push({ ...p, stays: inside, outline: outline ?? hull(stays[i]) })
+      }
     }
 
-    const facts = chosen.map((c) => {
+    const listed = await Promise.all(chosen.map((c) => withWebsites(c.stays, signal)))
+    const facts = chosen.map((c, i) => {
       const near = base.map((p) => ({ p, km: distanceKm(c.spot, p) })).sort((a, b) => a.km - b.km)
       const walkable = near.filter((n) => n.km <= WALKABLE_KM)
-      return { ...c, near, walkable, food: walkable.filter((n) => isFood(n.p)) }
+      return { ...c, listed: listed[i], near, walkable, food: walkable.filter((n) => isFood(n.p)) }
     })
     /** Strictly better than every other suggestion here. */
     const leads = (f: (typeof facts)[number], score: (x: (typeof facts)[number]) => number) =>
@@ -267,7 +367,10 @@ export async function suggestRegions(
         city: f.spot.city,
         headline,
         reasons,
-        stays: f.stays,
+        base: base[0].id,
+        minutes: Math.max(1, Math.round(f.minutes)),
+        outline: f.outline,
+        stays: f.listed,
         ...datesFor(base, days),
       })
     }
@@ -285,13 +388,12 @@ const areaName = (r: Region) => [r.name, r.city].filter((s, i, a) => s && a.inde
 
 /** Airbnb has no public listings data, so this opens its own search on exactly this area. */
 export function airbnbUrl(r: Region) {
-  const dLat = REGION_KM / 111
-  const dLng = dLat / Math.cos((r.lat * Math.PI) / 180)
+  const { north, south, east, west } = boundsOf(r.outline)
   const params = new URLSearchParams({
-    ne_lat: (r.lat + dLat).toFixed(5),
-    ne_lng: (r.lng + dLng).toFixed(5),
-    sw_lat: (r.lat - dLat).toFixed(5),
-    sw_lng: (r.lng - dLng).toFixed(5),
+    ne_lat: north.toFixed(5),
+    ne_lng: east.toFixed(5),
+    sw_lat: south.toFixed(5),
+    sw_lng: west.toFixed(5),
     zoom: "15",
     search_by_map: "true",
   })

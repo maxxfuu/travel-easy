@@ -229,6 +229,20 @@
   line-height: 1.4;
 }
 
+/* The photo runs to the card's edges, with the close button on top of it. */
+.leaflet-container [data-popup-photo] {
+  margin: -12px -14px 10px;
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+}
+
+.leaflet-container .leaflet-popup:has([data-popup-photo]) a.leaflet-popup-close-button {
+  top: 8px;
+  right: 8px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+}
+
 .leaflet-container .leaflet-popup-content a {
   color: #1a73e8;
 }

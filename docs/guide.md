@@ -17,7 +17,7 @@ The landing page is at `/landing.html` (`src/landing`), and links to the planner
 - **Drag and drop** — drag a place onto another category in the sidebar to move it.
 - **Photos** — from Wikipedia and Wikimedia Commons, plus Google Maps photos (restaurants, shops) with a Google key.
 - **Notes** — write anything about a place from its ⋯ menu.
-- **Stays** — suggests the best areas to stay for your saved places and days, says why, and highlights each on the map with its
+- **Stays** — suggests the best areas to stay for your saved places and days, says why, and outlines each on the map (everywhere within a 12 minute walk of its station) with its
   hotels, hostels and guest houses (OpenStreetMap). Airbnb opens on the same area and dates, and Google Hotels compares prices.
 - **What to order** — food places on the day cards show a dish to try with an example photo of it. The dish comes from your notes,
   then the one most mentioned in Google reviews (with a Google key), then the restaurant's name or OpenStreetMap cuisine.

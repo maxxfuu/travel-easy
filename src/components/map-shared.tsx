@@ -1,21 +1,23 @@
-import { mealLabel } from "@/lib/meals"
+import { PopupPhoto } from "@/components/popup-photo"
+import { isFoodCategory, mealLabel } from "@/lib/meals"
 import type { Category, Day, Place } from "@/lib/types"
 
-/** The details shown when a pin is selected. */
-export function PlacePopupContent({ place, category, days }: { place: Place; category?: Category; days: Day[] }) {
+/** The details shown when a pin is selected. `photo` is off where cards along the bottom already show one. */
+export function PlacePopupContent({ place, category, days, photo }: { place: Place; category?: Category; days: Day[]; photo: boolean }) {
   const onDays = days.filter((d) => d.placeIds.includes(place.id))
   const mapsUrl = place.googlePlaceId
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name)}&query_place_id=${place.googlePlaceId}`
     : `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`
   return (
-    <div className="max-w-64 space-y-1 font-sans">
+    <div className={photo ? "w-64 space-y-1 font-sans" : "max-w-64 space-y-1 font-sans"}>
+      {photo && <PopupPhoto place={place} isFood={isFoodCategory(category)} />}
       <div className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide uppercase" style={{ color: category?.color }}>
         <span className="size-2 rounded-full" style={{ background: category?.color }} />
         {[category?.name, mealLabel(place, category)].filter(Boolean).join(" · ")}
       </div>
       <div className="text-sm font-semibold text-foreground">{place.name}</div>
       <div className="text-xs text-muted-foreground">{place.address}</div>
-      {place.notes && <div className="max-h-32 overflow-y-auto text-xs whitespace-pre-wrap text-foreground">{place.notes}</div>}
+      {place.notes && <div className={`${photo ? "max-h-20" : "max-h-32"} overflow-y-auto text-xs whitespace-pre-wrap text-foreground`}>{place.notes}</div>}
       {onDays.length > 0 && (
         <div className="flex flex-wrap gap-1 pt-0.5">
           {onDays.map((d) => (

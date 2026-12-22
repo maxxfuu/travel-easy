@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react"
-import { basisOf, suggestRegions, type Region } from "@/lib/sojourn"
+import { basisOf, suggestRegions, type Region } from "@/lib/stay"
 import type { TravelStore } from "@/lib/store"
 
 /** Suggested areas to stay, kept while the app is open so switching tabs doesn't look them up again. */
-export function useSojourn({ places, days, categories }: TravelStore) {
+export function useStay({ places, days, categories }: TravelStore) {
   const [regions, setRegions] = useState<Region[] | null>(null)
   const [regionId, setRegionId] = useState<string | null>(null)
   const [stayId, setStayId] = useState<string | null>(null)
@@ -51,4 +51,4 @@ export function useSojourn({ places, days, categories }: TravelStore) {
   }
 }
 
-export type Sojourn = ReturnType<typeof useSojourn>
+export type StayState = ReturnType<typeof useStay>

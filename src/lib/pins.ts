@@ -2,15 +2,15 @@ export const PIN_RED = "#ea4335"
 export const PIN_RED_DARK = "#b31412"
 export const ROUTE_BLUE = "#1a73e8"
 
-export type PinOptions = { selected?: boolean; pending?: boolean; label?: number }
+export type PinOptions = { selected?: boolean; pending?: boolean; /** A suggested place to stay. */ stay?: boolean; label?: number }
 
 export const pinSize = (opts: PinOptions) => (opts.selected ? 42 : 34)
 
 /** SVG markup for a Google-style red pin; shows a stop number in the head when given one. */
 export function pinMarkup(opts: PinOptions = {}) {
   const size = pinSize(opts)
-  const fill = opts.pending ? "#5f6368" : PIN_RED
-  const stroke = opts.pending ? "#3c4043" : PIN_RED_DARK
+  const fill = opts.pending ? "#5f6368" : opts.stay ? ROUTE_BLUE : PIN_RED
+  const stroke = opts.pending ? "#3c4043" : opts.stay ? "#0b4ea2" : PIN_RED_DARK
   const head =
     opts.label !== undefined
       ? `<text x="12" y="13.4" text-anchor="middle" font-size="${opts.label > 9 ? 6.5 : 8}" font-weight="700" fill="#fff" font-family="system-ui, sans-serif">${opts.label}</text>`

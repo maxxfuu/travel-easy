@@ -32,7 +32,7 @@ const id: Check = (v) => typeof v === "string" && v !== ""
 const number: Check = (v) => Number.isFinite(v)
 const within = (max: number): Check => (v) => typeof v === "number" && Math.abs(v) <= max
 const oneOf = (...options: string[]): Check => (v) => options.includes(v as string)
-const optional = (check: Check): Check => (v) => v === undefined || check(v)
+const optional = (check: Check): Check => (v) => v === undefined || v === null || check(v)
 const list = (check: Check): Check => (v) => Array.isArray(v) && v.every(check)
 const matches = (pattern: RegExp): Check => (v) => typeof v === "string" && pattern.test(v)
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
@@ -87,7 +87,7 @@ const DAY: Shape<Day> = {
 function readList<T extends { id: string }>(value: unknown, shape: Shape<T>): T[] {
   if (!list(shaped(shape))(value)) throw new Error("This itinerary file is damaged.")
   const items = (value as Record<string, unknown>[]).map(
-    (item) => Object.fromEntries(Object.keys(shape).filter((k) => item[k] !== undefined).map((k) => [k, item[k]])) as T,
+    (item) => Object.fromEntries(Object.keys(shape).filter((k) => item[k] !== undefined && item[k] !== null).map((k) => [k, item[k]])) as T,
   )
   if (new Set(items.map((i) => i.id)).size !== items.length) throw new Error("This itinerary file is damaged.")
   return items

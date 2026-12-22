@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { motion, useReducedMotion, useScroll, useTransform, type MotionValue } from "motion/react"
 import { cn } from "@/lib/utils"
 import big from "./clouds/cloud-1.webp"
@@ -28,24 +29,37 @@ export function Sky() {
       className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[30rem] overflow-hidden bg-linear-to-b from-[#2ba3fb] via-[#7fcbff] to-[#d9f1ff] mask-[radial-gradient(130%_100%_at_50%_0%,#000_38%,rgb(0_0_0/0.82)_54%,rgb(0_0_0/0.45)_72%,rgb(0_0_0/0.14)_87%,transparent)] dark:from-[#1b5583] dark:via-[#1d3a52] dark:to-[#16181b]"
     >
       {CLOUDS.map((cloud, i) => (
-        <Cloud key={i} {...cloud} scrollY={scrollY} still={still} />
+        <Cloud key={i} {...cloud} delay={i * 0.09} scrollY={scrollY} still={still} />
       ))}
     </motion.div>
   )
 }
 
-function Cloud({ src, className, part, rise, drift, scrollY, still }: (typeof CLOUDS)[number] & { scrollY: MotionValue<number>; still: boolean }) {
+function Cloud({ src, className, part, rise, drift, delay, scrollY, still }: (typeof CLOUDS)[number] & { delay: number; scrollY: MotionValue<number>; still: boolean }) {
   const x = useTransform(scrollY, [0, GONE], [0, still ? 0 : part])
   const y = useTransform(scrollY, [0, GONE], [0, still ? 0 : rise])
+  const [loaded, setLoaded] = useState(false)
+  // Starts out of sight past the edge it later parts towards. A percentage is of the sky's width.
+  const away = still ? "none" : `translateX(${Math.sign(part) * 75}%)`
+  const home = still ? "none" : "translateX(0%)"
   return (
     <motion.div style={{ x, y }} className="absolute inset-0">
-      <img
-        src={src}
-        alt=""
-        draggable={false}
-        style={{ animationDuration: `${drift}s` }}
-        className={cn("absolute max-w-none animate-cloud dark:opacity-60 dark:brightness-50 dark:saturate-150", className)}
-      />
+      <motion.div
+        className="absolute inset-0"
+        initial={{ opacity: still ? 0 : 1, transform: away }}
+        animate={loaded ? { opacity: 1, transform: home } : undefined}
+        // The short wait lets the page finish its first, busiest moment, which would hide the start.
+        transition={{ duration: still ? 0.4 : 2.4, delay: still ? 0 : 0.25 + delay, ease: [0.25, 0.6, 0.3, 1] }}
+      >
+        <img
+          src={src}
+          alt=""
+          onLoad={() => setLoaded(true)}
+          draggable={false}
+          style={{ animationDuration: `${drift}s` }}
+          className={cn("absolute max-w-none animate-cloud dark:opacity-60 dark:brightness-50 dark:saturate-150", className)}
+        />
+      </motion.div>
     </motion.div>
   )
 }

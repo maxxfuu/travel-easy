@@ -4,10 +4,11 @@ import { AppSidebar, type View } from "@/components/app-sidebar"
 import { CategoryDialog } from "@/components/category-dialog"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DayDialog } from "@/components/day-dialog"
-import { CAROUSEL_HEIGHT, DayStopsCarousel } from "@/components/day-stops-carousel"
+import { DayStopsCarousel } from "@/components/day-stops-carousel"
+import { CAROUSEL_HEIGHT } from "@/components/map-carousel"
 import { APIProvider } from "@vis.gl/react-google-maps"
 import { GoogleTravelMap } from "@/components/google-travel-map"
-import { SOJOURN_HEIGHT, SojournCarousel } from "@/components/sojourn-carousel"
+import { StayCarousel } from "@/components/stay-carousel"
 import { TravelMap } from "@/components/travel-map"
 import { NotesDialog } from "@/components/notes-dialog"
 import { MealDialog } from "@/components/meal-dialog"
@@ -17,7 +18,7 @@ import { GOOGLE_MAPS_API_KEY, useGoogle } from "@/lib/google"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { useSojourn } from "@/hooks/use-sojourn"
+import { useStay } from "@/hooks/use-stay"
 import { nextIsoDate } from "@/lib/geo"
 import { saveItinerary, type Itinerary, type Look } from "@/lib/itinerary"
 import { useTravelStore } from "@/lib/store"
@@ -58,7 +59,7 @@ export default function App() {
 
 function Planner({ look, onImport }: { look: Look; onImport: (i: Itinerary) => void }) {
   const store = useTravelStore()
-  const sojourn = useSojourn(store)
+  const stay = useStay(store)
   const [view, setView] = useState<View>(look.view)
   const [categoryFilter, setCategoryFilter] = useState(look.categoryFilter)
   const [dayFilter, setDayFilter] = useState(look.dayFilter)
@@ -113,7 +114,7 @@ function Planner({ look, onImport }: { look: Look; onImport: (i: Itinerary) => v
 
   const showCarousel = view === "days" && activeDay !== null && mapPlaces.length > 0
 
-  const region = view === "sojourn" ? sojourn.region : null
+  const region = view === "stay" ? stay.region : null
 
   const unusedColor =
     CATEGORY_COLORS.find((c) => !store.categories.some((cat) => cat.color === c)) ?? CATEGORY_COLORS[0]
@@ -154,7 +155,7 @@ function Planner({ look, onImport }: { look: Look; onImport: (i: Itinerary) => v
       >
         <AppSidebar
           store={store}
-          sojourn={sojourn}
+          stay={stay}
           view={view}
           onViewChange={(v) => {
             setView(v)
@@ -200,11 +201,17 @@ function Planner({ look, onImport }: { look: Look; onImport: (i: Itinerary) => v
             selectedId={selectedId}
             candidate={candidate}
             fitKey={fitKey}
-            bottomInset={showCarousel ? CAROUSEL_HEIGHT : region ? SOJOURN_HEIGHT : 0}
+            bottomInset={showCarousel || region ? CAROUSEL_HEIGHT : 0}
             region={region}
-            stayId={sojourn.stayId}
-            onSelectStay={sojourn.selectStay}
-            onSelect={setSelectedId}
+            stayId={stay.stayId}
+            onSelectStay={(id) => {
+              setSelectedId(null)
+              stay.selectStay(id)
+            }}
+            onSelect={(id) => {
+              setSelectedId(id)
+              stay.selectStay(null)
+            }}
           />
           {showCarousel && activeDay && (
             <DayStopsCarousel
@@ -216,10 +223,11 @@ function Planner({ look, onImport }: { look: Look; onImport: (i: Itinerary) => v
             />
           )}
           {region && (
-            <SojournCarousel
+            <StayCarousel
               region={region}
-              sojourn={sojourn}
+              stay={stay}
               places={store.places}
+              category={store.categories.find((c) => c.id === "stays")}
               onSave={(stay) => {
                 // The built-in "Places to Stay" can be deleted; then ask for a category instead.
                 if (store.categories.some((c) => c.id === "stays")) savePlace(stay, "stays", [])

@@ -5,14 +5,14 @@ import "maplibre-gl/dist/maplibre-gl.css"
 import { setWorkerUrl } from "maplibre-gl"
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"
 import { maplibreGL } from "@maplibre/maplibre-gl-leaflet"
-import { Circle, CircleMarker, MapContainer, Marker, Polyline, Popup, Tooltip, ZoomControl, useMap, useMapEvents } from "react-leaflet"
+import { MapContainer, Marker, Polygon, Polyline, Popup, ZoomControl, useMap, useMapEvents } from "react-leaflet"
 import { PlacePopupContent } from "@/components/map-shared"
-import { ROUTE_BLUE, pinMarkup, pinSize, type PinOptions } from "@/lib/pins"
+import { PIN_RED, ROUTE_BLUE, pinMarkup, pinSize, type PinOptions } from "@/lib/pins"
 import { loadMapStyle } from "@/lib/map-style"
 import { skipMotion } from "@/lib/motion"
 import { setMapView } from "@/lib/map-view"
 import { enableSmoothWheelZoom } from "@/lib/smooth-wheel-zoom"
-import { REGION_KM, type Region } from "@/lib/sojourn"
+import { boundsOf, type Region } from "@/lib/stay"
 import type { Candidate, Category, Day, Place } from "@/lib/types"
 
 // MapLibre locates its worker relative to its own file, which bundling breaks — point it at Vite's bundled copy.
@@ -22,6 +22,8 @@ const DEFAULT_CENTER: [number, number] = [20, 0]
 const DEFAULT_ZOOM = 2
 const MIN_ZOOM = 2
 const MAX_ZOOM = 20
+/** How far below the middle a selected pin sits, so its photo card fits above it. */
+const PHOTO_CARD_SHIFT = 130
 
 const ATTRIBUTION =
   '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
@@ -115,7 +117,7 @@ function CameraController({
   bottomInset,
 }: {
   places: Place[]
-  selected: Place | null
+  selected: { lat: number; lng: number } | null
   candidate: Candidate | null
   fitKey: string
   bottomInset: number
@@ -142,16 +144,16 @@ function CameraController({
 
   // Fly so the point sits in the middle of the area not covered by the bottom overlay.
   const flyToPoint = useCallback(
-    (lat: number, lng: number) => {
+    (lat: number, lng: number, shift = 0) => {
       const zoom = Math.max(map.getZoom(), 14)
-      const center = map.unproject(map.project([lat, lng], zoom).add([0, insetRef.current / 2]), zoom)
+      const center = map.unproject(map.project([lat, lng], zoom).add([0, insetRef.current / 2 - shift]), zoom)
       map.flyTo(center, zoom, { duration: 0.8, animate: !skipMotion() })
     },
     [map],
   )
 
   useEffect(() => {
-    if (selected) flyToPoint(selected.lat, selected.lng)
+    if (selected) flyToPoint(selected.lat, selected.lng, insetRef.current === 0 ? PHOTO_CARD_SHIFT : 0)
   }, [flyToPoint, selected])
 
   useEffect(() => {
@@ -186,7 +188,8 @@ function CameraController({
 function RegionCamera({ region, bottomInset }: { region: Region; bottomInset: number }) {
   const map = useMap()
   useEffect(() => {
-    map.flyToBounds(L.latLng(region.lat, region.lng).toBounds(REGION_KM * 2000), {
+    const { north, south, east, west } = boundsOf(region.outline)
+    map.flyToBounds([[south, west], [north, east]], {
       paddingTopLeft: [40, 50],
       paddingBottomRight: [40, 30 + bottomInset],
       duration: 0.8,
@@ -247,11 +250,12 @@ export function TravelMap({
   }, [categories])
 
   const selected = places.find((p) => p.id === selectedId) ?? null
+  const stay = region?.stays.find((s) => s.id === stayId) ?? null
   const routeLine = useMemo<L.LatLngTuple[]>(() => (route ?? []).map((p) => [p.lat, p.lng]), [route])
 
   const popup = (p: Place) => (
     <Popup>
-      <PlacePopupContent place={p} category={categoryOf(p)} days={days} />
+      <PlacePopupContent place={p} category={categoryOf(p)} days={days} photo={bottomInset === 0} />
     </Popup>
   )
 
@@ -274,29 +278,26 @@ export function TravelMap({
       <ResizeWatcher />
       <SmoothWheelZoom />
       <MapClickHandler onClick={() => onSelect(null)} />
-      <CameraController places={places} selected={selected} candidate={candidate} fitKey={fitKey} bottomInset={bottomInset} />
+      <CameraController places={places} selected={selected ?? stay} candidate={candidate} fitKey={fitKey} bottomInset={bottomInset} />
 
       {region && (
         <>
           <RegionCamera region={region} bottomInset={bottomInset} />
-          <Circle
+          <Polygon
             key={region.id}
-            center={[region.lat, region.lng]}
-            radius={REGION_KM * 1000}
+            positions={region.outline}
             interactive={false}
-            pathOptions={{ color: ROUTE_BLUE, weight: 2, fillColor: ROUTE_BLUE, fillOpacity: 0.12 }}
+            pathOptions={{ color: PIN_RED, weight: 4, dashArray: "1 8", lineCap: "round", fillColor: PIN_RED, fillOpacity: 0.14 }}
           />
-          {region.stays.map((s) => (
-            <CircleMarker
+          {region.stays.map((s, i) => (
+            <Marker
               key={s.id}
-              center={[s.lat, s.lng]}
-              radius={s.id === stayId ? 9 : 6}
-              pathOptions={{ color: "#fff", weight: 2, fillColor: ROUTE_BLUE, fillOpacity: 1 }}
-              bubblingMouseEvents={false}
+              position={[s.lat, s.lng]}
+              icon={pinIcon({ stay: true, selected: s.id === stayId, label: i + 1 })}
+              title={s.name}
+              zIndexOffset={s.id === stayId ? 1000 : 0}
               eventHandlers={{ click: () => onSelectStay(s.id) }}
-            >
-              <Tooltip direction="top">{s.name}</Tooltip>
-            </CircleMarker>
+            />
           ))}
         </>
       )}

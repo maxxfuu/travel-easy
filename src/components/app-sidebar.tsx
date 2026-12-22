@@ -14,19 +14,19 @@ import { FilterChip, FilterChips } from "@/components/filter-chip"
 import { PlacesView } from "@/components/places-view"
 import { GoogleSearchPanel } from "@/components/google-search-panel"
 import { OsmSearchPanel } from "@/components/osm-search-panel"
-import { SojournView } from "@/components/sojourn-view"
+import { StayChips, StayFooter, StayView } from "@/components/stay-view"
 import { SidebarResizer } from "@/components/sidebar-resizer"
 import { useGoogle } from "@/lib/google"
-import type { Sojourn } from "@/hooks/use-sojourn"
+import type { StayState } from "@/hooks/use-stay"
 import type { Itinerary } from "@/lib/itinerary"
 import type { TravelStore } from "@/lib/store"
 import type { Candidate, Category, Day } from "@/lib/types"
 
-export type View = "places" | "days" | "sojourn"
+export type View = "places" | "days" | "stay"
 
 export function AppSidebar({
   store,
-  sojourn,
+  stay,
   view,
   onViewChange,
   categoryFilter,
@@ -50,7 +50,7 @@ export function AppSidebar({
   onImport,
 }: {
   store: TravelStore
-  sojourn: Sojourn
+  stay: StayState
   view: View
   onViewChange: (v: View) => void
   categoryFilter: string
@@ -99,7 +99,7 @@ export function AppSidebar({
               <CalendarDaysIcon />
               Days
             </TabsTrigger>
-            <TabsTrigger value="sojourn" className="min-w-0 gap-1 px-1">
+            <TabsTrigger value="stay" className="min-w-0 gap-1 px-1">
               <BedDoubleIcon />
               Stays
             </TabsTrigger>
@@ -126,8 +126,9 @@ export function AppSidebar({
             </FilterChip>
           ))}
         </FilterChips>
+      ) : view === "stay" ? (
+        <StayChips stay={stay} />
       ) : (
-        view === "days" &&
         days.length > 0 && (
           <FilterChips label="Show day on map">
             <FilterChip active={dayFilter === "all"} onClick={() => onDayFilterChange("all")}>
@@ -154,8 +155,8 @@ export function AppSidebar({
             onEditCategory={onEditCategory}
             onDeleteCategory={onDeleteCategory}
           />
-        ) : view === "sojourn" ? (
-          <SojournView places={places} sojourn={sojourn} />
+        ) : view === "stay" ? (
+          <StayView places={places} stay={stay} />
         ) : (
           <DaysView
             store={store}
@@ -171,19 +172,21 @@ export function AppSidebar({
         )}
       </SidebarContent>
 
-      <SidebarFooter className={view === "sojourn" ? "hidden" : "p-3"}>
+      <SidebarFooter className="p-3">
         {view === "places" ? (
           <Button variant="outline" className="w-full" onClick={() => onNewCategory()}>
             <PlusIcon />
             New category
           </Button>
+        ) : view === "stay" ? (
+          <StayFooter places={places} stay={stay} />
         ) : (
           <Button variant="outline" className="w-full" onClick={onNewDay}>
             <PlusIcon />
             New day
           </Button>
         )}
-        {view !== "sojourn" && <AdvancedMenu store={store} look={{ view, categoryFilter, dayFilter }} onImport={onImport} />}
+        {view !== "stay" && <AdvancedMenu store={store} look={{ view, categoryFilter, dayFilter }} onImport={onImport} />}
       </SidebarFooter>
       <SidebarResizer />
     </Sidebar>

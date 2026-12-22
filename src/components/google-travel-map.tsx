@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef } from "react"
 import {
   AdvancedMarker,
-  Circle,
   InfoWindow,
   Map,
+  Polygon,
   Polyline,
   useAdvancedMarkerRef,
   useMap,
 } from "@vis.gl/react-google-maps"
 import { PlacePopupContent } from "@/components/map-shared"
-import { ROUTE_BLUE, pinMarkup, type PinOptions } from "@/lib/pins"
+import { PIN_RED, ROUTE_BLUE, pinMarkup, type PinOptions } from "@/lib/pins"
 import { GOOGLE_MAPS_MAP_ID } from "@/lib/google"
-import { REGION_KM, type Region } from "@/lib/sojourn"
+import { boundsOf, type Region } from "@/lib/stay"
 import type { Candidate, Category, Day, Place } from "@/lib/types"
 
 const MAX_FIT_ZOOM = 15
@@ -31,7 +31,7 @@ function CameraController({
   bottomInset,
 }: {
   places: Place[]
-  selected: Place | null
+  selected: { lat: number; lng: number } | null
   candidate: Candidate | null
   fitKey: string
   bottomInset: number
@@ -96,12 +96,7 @@ function RegionCamera({ region, bottomInset }: { region: Region; bottomInset: nu
   const map = useMap()
   useEffect(() => {
     if (!map) return
-    const dLat = REGION_KM / 111
-    const dLng = dLat / Math.cos((region.lat * Math.PI) / 180)
-    map.fitBounds(
-      { north: region.lat + dLat, south: region.lat - dLat, east: region.lng + dLng, west: region.lng - dLng },
-      { top: 50, left: 40, right: 40, bottom: 30 + bottomInset },
-    )
+    map.fitBounds(boundsOf(region.outline), { top: 50, left: 40, right: 40, bottom: 30 + bottomInset })
   }, [map, region, bottomInset])
   return null
 }
@@ -111,12 +106,14 @@ function SelectedMarker({
   label,
   category,
   days,
+  photo,
   onClose,
 }: {
   place: Place
   label?: number
   category?: Category
   days: Day[]
+  photo: boolean
   onClose: () => void
 }) {
   const [ref, marker] = useAdvancedMarkerRef()
@@ -127,7 +124,7 @@ function SelectedMarker({
       </AdvancedMarker>
       {marker && (
         <InfoWindow anchor={marker} onCloseClick={onClose} headerDisabled>
-          <PlacePopupContent place={place} category={category} days={days} />
+          <PlacePopupContent place={place} category={category} days={days} photo={photo} />
         </InfoWindow>
       )}
     </>
@@ -170,6 +167,7 @@ export function GoogleTravelMap({
     return (p: Place) => m.get(p.categoryId)
   }, [categories])
   const selected = places.find((p) => p.id === selectedId) ?? null
+  const stay = region?.stays.find((s) => s.id === stayId) ?? null
   const path = useMemo(() => (route ?? []).map((p) => ({ lat: p.lat, lng: p.lng })), [route])
 
   return (
@@ -188,7 +186,7 @@ export function GoogleTravelMap({
     >
       <CameraController
         places={places}
-        selected={selected}
+        selected={selected ?? stay}
         candidate={candidate}
         fitKey={fitKey}
         bottomInset={bottomInset}
@@ -197,18 +195,22 @@ export function GoogleTravelMap({
       {region && (
         <>
           <RegionCamera region={region} bottomInset={bottomInset} />
-          <Circle
-            center={{ lat: region.lat, lng: region.lng }}
-            radius={REGION_KM * 1000}
+          <Polygon paths={region.outline} clickable={false} strokeOpacity={0} fillColor={PIN_RED} fillOpacity={0.14} />
+          <Polyline
+            path={region.outline}
             clickable={false}
-            strokeColor={ROUTE_BLUE}
-            strokeWeight={2}
-            fillColor={ROUTE_BLUE}
-            fillOpacity={0.12}
+            strokeOpacity={0}
+            icons={[
+              {
+                icon: { path: google.maps.SymbolPath.CIRCLE, scale: 2, fillColor: PIN_RED, fillOpacity: 1, strokeOpacity: 0 },
+                offset: "0",
+                repeat: "8px",
+              },
+            ]}
           />
-          {region.stays.map((s) => (
-            <AdvancedMarker key={s.id} position={{ lat: s.lat, lng: s.lng }} title={s.name} onClick={() => onSelectStay(s.id)} zIndex={s.id === stayId ? 500 : 0}>
-              <div className={`translate-y-1/2 rounded-full border-2 border-white bg-[#1a73e8] ${s.id === stayId ? "size-5" : "size-3.5"}`} />
+          {region.stays.map((s, i) => (
+            <AdvancedMarker key={s.id} position={{ lat: s.lat, lng: s.lng }} title={s.name} onClick={() => onSelectStay(s.id)} zIndex={s.id === stayId ? 1000 : 0}>
+              <Pin stay selected={s.id === stayId} label={i + 1} />
             </AdvancedMarker>
           ))}
         </>
@@ -246,6 +248,7 @@ export function GoogleTravelMap({
           label={stopNumbers?.get(selected.id)}
           category={categoryOf(selected)}
           days={days}
+          photo={bottomInset === 0}
           onClose={() => onSelect(null)}
         />
       )}

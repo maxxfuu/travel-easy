@@ -11,6 +11,8 @@ type Place = Candidate
 /** Photo + short description for a place: Wikipedia first, then Wikimedia Commons, then Google (if configured). */
 export type PlaceInfo = {
   image: string | null
+  /** The photo is of the surroundings, not the place, and must be labelled that way. */
+  nearby?: boolean
   /** Who to credit for the photo, when the source asks for it. */
   credit?: string
   /** The business's Yelp page, when the photo is Yelp's: it must be linked with their logo. */
@@ -130,18 +132,29 @@ async function fetchWikipedia(place: Place, signal: AbortSignal): Promise<PlaceI
 
 type CommonsFile = {
   title: string
+  coordinates?: { lat: number; lon: number }[]
   imageinfo?: {
+    width?: number
+    height?: number
     thumburl?: string
     mime?: string
     extmetadata?: { Artist?: { value: string }; LicenseShortName?: { value: string } }
   }[]
 }
 
-/** A freely licensed photo taken at the pin whose title names the place. */
-async function fetchCommonsPhoto(place: Place, signal: AbortSignal): Promise<Pick<PlaceInfo, "image" | "credit"> | null> {
+/** Only titles that sound like a view of the streets: anything can be photographed near a hotel. */
+const A_VIEW = /\b(streets?|avenue|d[oō]ri|station|building|tower|view|skyline|crossing|intersection|bridge|canal|river|park|garden|temple|shrine|market|shopping|district|night|hotel|cityscape|downtown|plaza|square)\b|通|駅|橋|商店街|ビル|夜景|交差点|街|神社|寺/i
+const NOT_A_VIEW = /\b(map|plan|logo|sign|signage|plaque|poster|menu|diagram|manhole|statue|portrait|ticket|train|series|interior|platform|taxi|bus|car|toilet|gate|flowers?)\b|地図|看板|案内|電車|改札|ホーム/i
+
+/** A freely licensed photo taken at the pin whose title names the place; with `nearby`, otherwise one from the same streets. */
+async function fetchCommonsPhoto(
+  place: Place,
+  signal: AbortSignal,
+  nearby = false,
+): Promise<Pick<PlaceInfo, "image" | "credit" | "nearby"> | null> {
   const name = normalize(place.name)
   // Very short names would match unrelated titles.
-  if (name.length < 5) return null
+  if (name.length < 5 && !nearby) return null
   const params = new URLSearchParams({
     action: "query",
     generator: "geosearch",
@@ -149,8 +162,9 @@ async function fetchCommonsPhoto(place: Place, signal: AbortSignal): Promise<Pic
     ggsradius: "500",
     ggslimit: "100",
     ggscoord: `${place.lat}|${place.lng}`,
-    prop: "imageinfo",
-    iiprop: "url|mime|extmetadata",
+    prop: "imageinfo|coordinates",
+    colimit: "100",
+    iiprop: "url|mime|size|extmetadata",
     iiurlwidth: "576",
     iiextmetadatafilter: "Artist|LicenseShortName",
     format: "json",
@@ -160,24 +174,58 @@ async function fetchCommonsPhoto(place: Place, signal: AbortSignal): Promise<Pic
   const res = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`, { signal })
   if (!res.ok) throw new Error(`Commons ${res.status}`)
   const data = (await res.json()) as { query?: { pages?: CommonsFile[] } }
-  for (const { title, imageinfo } of data.query?.pages ?? []) {
-    const info = imageinfo?.[0]
-    if (info?.mime !== "image/jpeg" || !info.thumburl) continue
-    if (!` ${normalize(title)} `.includes(` ${name} `)) continue
+  const photos = (data.query?.pages ?? []).filter((p) => p.imageinfo?.[0].mime === "image/jpeg" && p.imageinfo[0].thumburl)
+  const toPhoto = ({ imageinfo }: CommonsFile) => {
+    const info = imageinfo![0]
     // The artist field is HTML; keep only its text.
     const artist = new DOMParser().parseFromString(info.extmetadata?.Artist?.value ?? "", "text/html").body.textContent?.trim()
     const credit = [artist, info.extmetadata?.LicenseShortName?.value, "Wikimedia Commons"].filter(Boolean).join(" · ")
-    return { image: info.thumburl, credit }
+    return { image: info.thumburl!, credit }
   }
-  return null
+  const named = name.length >= 5 && photos.find((p) => ` ${normalize(p.title)} `.includes(` ${name} `))
+  if (named) return toPhoto(named)
+  if (!nearby) return null
+  const away = (p: CommonsFile) => {
+    const c = p.coordinates?.[0]
+    return c ? distanceKm(place, { lat: c.lat, lng: c.lon }) : Infinity
+  }
+  const views = photos
+    .filter((p) => (p.imageinfo![0].width ?? 0) > (p.imageinfo![0].height ?? 0) * 1.2 && A_VIEW.test(p.title) && !NOT_A_VIEW.test(p.title))
+    .sort((a, b) => away(a) - away(b))
+    .slice(0, 6)
+  // Neighbours share the same closest photos, so spread them out by name.
+  const pick = views[[...place.name].reduce((n, c) => n + c.codePointAt(0)!, 0) % (views.length || 1)]
+  return pick ? { ...toPhoto(pick), nearby: true } : null
+}
+
+/** The photo a place's own website uses for link previews, through /api/site-photo (see server/site-photo.ts). */
+async function fetchSiteInfo(website: string, signal: AbortSignal): Promise<PlaceInfo | null> {
+  const res = await fetch(`/api/site-photo?${new URLSearchParams({ url: website })}`, { signal })
+  if (!res.ok || !res.headers.get("content-type")?.includes("json")) return null
+  const { image, description } = (await res.json()) as { image: string | null; description: string | null }
+  if (!image) return null
+  // The app is in English, and hotel sites often aren't.
+  const readable = description && /^[\u0020-\u024f\u2010-\u2122\s]+$/.test(description) ? description : null
+  return { image, credit: new URL(website).hostname.replace(/^www\./, ""), description: readable, tagline: null, url: website }
 }
 
 /** `cacheable` is false for Google photos (their links expire) and when a source failed, so it's tried again. */
-async function fetchPlaceInfo(place: Place, signal: AbortSignal): Promise<{ info: PlaceInfo; cacheable: boolean }> {
+async function fetchPlaceInfo(place: Place, signal: AbortSignal, nearby = false): Promise<{ info: PlaceInfo; cacheable: boolean }> {
+  if (place.website) {
+    const site = await fetchSiteInfo(place.website, signal).catch(() => {
+      signal.throwIfAborted()
+      return null
+    })
+    if (site) return { info: site, cacheable: true }
+    // The site may only have been slow, so what's found instead isn't kept for good.
+    return { ...(await fetchPlaceInfo({ ...place, website: undefined }, signal, nearby)), cacheable: false }
+  }
   const info = await fetchWikipedia(place, signal)
   if (info.image) return { info, cacheable: true }
   let cacheable = true
-  const sources = useGoogle ? [fetchCommonsPhoto, findGooglePhoto] : [fetchCommonsPhoto]
+  // With Google there's nearly always a photo of the place itself.
+  const commons = (p: Place, s: AbortSignal) => fetchCommonsPhoto(p, s, nearby && !useGoogle)
+  const sources = useGoogle ? [commons, findGooglePhoto] : [commons]
   for (const source of sources) {
     try {
       const photo = await source(place, signal)
@@ -225,11 +273,11 @@ function readCache(): Record<string, PlaceInfo> {
 }
 
 /** Cache by name + rounded position, so renaming a place looks it up again. */
-const cacheKey = (p: Place) => `${p.name}@${p.lat.toFixed(4)},${p.lng.toFixed(4)}${p.wikidata ? `#${p.wikidata}` : ""}`
+const cacheKey = (p: Place) => `${p.name}@${p.lat.toFixed(4)},${p.lng.toFixed(4)}${p.wikidata ? `#${p.wikidata}` : ""}${p.website ? "#site" : ""}`
 
 /** Looks up (and caches) a photo and description for a place. `undefined` while loading. */
-export function usePlaceInfo(place: Place, { restaurant = false } = {}): PlaceInfo | undefined {
-  const key = cacheKey(place) + (restaurant ? "#restaurant" : "")
+export function usePlaceInfo(place: Place, { restaurant = false, enabled = true, nearby = false } = {}): PlaceInfo | undefined {
+  const key = cacheKey(place) + (restaurant ? "#restaurant" : "") + (nearby ? "#nearby" : "")
   const [state, setState] = useState<{ key: string; info: PlaceInfo | undefined }>(() => ({
     key,
     info: readSession(key) ?? readCache()[key],
@@ -237,10 +285,10 @@ export function usePlaceInfo(place: Place, { restaurant = false } = {}): PlaceIn
   const info = state.key === key ? state.info : (readSession(key) ?? readCache()[key])
 
   useEffect(() => {
-    if (readSession(key) || readCache()[key]) return
+    if (!enabled || readSession(key) || readCache()[key]) return
     const ctrl = new AbortController()
-    const lookUp = restaurant ? fetchRestaurantInfo : fetchPlaceInfo
-    lookUp(place, ctrl.signal)
+    const lookUp = restaurant ? fetchRestaurantInfo(place, ctrl.signal) : fetchPlaceInfo(place, ctrl.signal, nearby)
+    lookUp
       .then(({ info: result, cacheable }) => {
         if (cacheable) {
           const cache = readCache()
@@ -257,7 +305,7 @@ export function usePlaceInfo(place: Place, { restaurant = false } = {}): PlaceIn
     return () => ctrl.abort()
     // `restaurant` and the `place` fields that matter are all in `key`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
+  }, [key, enabled])
 
   return info
 }
