@@ -31,6 +31,7 @@ The landing page is at `/` (`src/landing`). It leads to `/login` (`src/login`), 
 - **Distances** — select a place to see straight-line distances to every other pin.
 - **Import and export** — **Advanced**, at the bottom of the sidebar, saves the whole itinerary as a file. Importing it in another
   browser replaces what's there and shows the same trip: places, notes, days, routes, and the tab and sections you had open.
+- **Several itineraries** — **Advanced** also starts a new itinerary, switches between the ones you have, and renames or deletes the open one. Double-click its name at the top to rename it too.
 - Data is saved in your browser (localStorage).
 
 ## Hotel prices

@@ -8,7 +8,8 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { AdvancedMenu } from "@/components/advanced-menu"
+import { AdvancedMenu, type Itineraries } from "@/components/advanced-menu"
+import { ItineraryTitle } from "@/components/itinerary-title"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DaysView } from "@/components/days-view"
@@ -19,7 +20,6 @@ import { SidebarResizer } from "@/components/sidebar-resizer"
 import { StayFilters } from "@/components/stay-filters"
 import { focusOther } from "@/components/map-sidebar-trigger"
 import type { StayState } from "@/hooks/use-stay"
-import type { Itinerary } from "@/lib/itinerary"
 import type { Stay } from "@/lib/stay"
 import type { TravelStore } from "@/lib/store"
 import type { Category, Day } from "@/lib/types"
@@ -51,7 +51,7 @@ export function AppSidebar({
   onNewDay,
   onEditDay,
   onDeleteDay,
-  onImport,
+  itineraries,
 }: {
   store: TravelStore
   stay: StayState
@@ -72,7 +72,7 @@ export function AppSidebar({
   onNewDay: () => void
   onEditDay: (d: Day) => void
   onDeleteDay: (d: Day) => void
-  onImport: (i: Itinerary) => void
+  itineraries: Itineraries
 }) {
   const { categories, places, days } = store
   // On phones the sidebar covers the map, so step aside once there's something to see there.
@@ -96,7 +96,7 @@ export function AppSidebar({
       <SidebarHeader className="@container gap-3 p-3">
         <div className="flex items-center gap-2 text-lg font-semibold tracking-tight">
           <img src="/app-icon.svg" alt="" width={28} height={28} className="shrink-0" />
-          Travel Easy
+          <ItineraryTitle library={itineraries.library} isEmpty={places.length === 0 && days.length === 0} onRename={itineraries.onRename} />
         </div>
         <div className="flex items-center gap-1.5">
           <Tabs className="min-w-0 flex-1" value={view} onValueChange={(v) => onViewChange(v as View)}>
@@ -201,7 +201,7 @@ export function AppSidebar({
             New day
           </Button>
         )}
-        <AdvancedMenu store={store} look={{ view, categoryFilter, dayFilter }} onImport={onImport} />
+        <AdvancedMenu store={store} look={{ view, categoryFilter, dayFilter }} itineraries={itineraries} />
       </SidebarFooter>
       <SidebarResizer />
     </Sidebar>

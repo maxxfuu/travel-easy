@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
+import type { Itineraries } from "@/components/advanced-menu"
 import { AppSidebar, type View } from "@/components/app-sidebar"
 import { CategoryDialog } from "@/components/category-dialog"
 import { ConfirmDialog } from "@/components/confirm-dialog"
@@ -23,6 +24,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useStay } from "@/hooks/use-stay"
 import { nextIsoDate } from "@/lib/geo"
+import { createItinerary, deleteItinerary, LIBRARY_KEY, loadLibrary, renameItinerary, switchItinerary } from "@/lib/library"
 import { nightsOf, type Stay } from "@/lib/stay"
 import { saveItinerary, type Itinerary, type Look } from "@/lib/itinerary"
 import { useTravelStore } from "@/lib/store"
@@ -33,7 +35,8 @@ type PendingSave = { candidate: Candidate; dayIds: string[] }
 const FIRST_LOOK: Look = { view: "places", categoryFilter: "all", dayFilter: "all" }
 
 export default function App() {
-  // Importing swaps out all the saved data, so the planner starts over from it, like a fresh page load.
+  const [library, setLibrary] = useState(loadLibrary)
+  // Importing or changing itinerary swaps out all the saved data, so the planner starts over from it, like a fresh page load.
   const [session, setSession] = useState({ id: 0, look: FIRST_LOOK })
   const importItinerary = (itinerary: Itinerary) => {
     try {
@@ -46,9 +49,44 @@ export default function App() {
     toast.success("Itinerary imported")
   }
 
+  /** Runs a change of itinerary, then shows the one it opened. */
+  const change = (run: () => ReturnType<typeof switchItinerary>, done: (name: string) => string) => {
+    try {
+      const { library, look } = run()
+      setLibrary(library)
+      setSession((s) => ({ id: s.id + 1, look }))
+      toast.success(done(library.items.find((i) => i.id === library.currentId)!.name))
+    } catch (e) {
+      const full = e instanceof DOMException
+      toast.error("Couldn't open the itinerary", { description: full ? "There isn't enough space in this browser." : (e as Error).message })
+    }
+  }
+
+  const itineraries: Itineraries = {
+    library,
+    onImport: importItinerary,
+    onSwitch: (id, current) => change(() => switchItinerary(id, current), (name) => `Opened “${name}”`),
+    onCreate: (name, current) => change(() => createItinerary(name, current), () => `Created “${name}”`),
+    onRename: (name) => setLibrary(renameItinerary(name)),
+    onDelete: (current) => change(() => deleteItinerary(current), (name) => `Deleted. Opened “${name}”`),
+  }
+
+  // Another tab changed itinerary: follow it, or this tab would save its trip over the one now open.
+  const currentId = library.currentId
+  useEffect(() => {
+    const follow = (e: StorageEvent) => {
+      if (e.key !== LIBRARY_KEY) return
+      const next = loadLibrary()
+      setLibrary(next)
+      if (next.currentId !== currentId) setSession((s) => ({ id: s.id + 1, look: FIRST_LOOK }))
+    }
+    addEventListener("storage", follow)
+    return () => removeEventListener("storage", follow)
+  }, [currentId])
+
   const app = (
     <>
-      <Planner key={session.id} look={session.look} onImport={importItinerary} />
+      <Planner key={session.id} look={session.look} itineraries={itineraries} />
       <Toaster theme="light" position="bottom-right" />
     </>
   )
@@ -61,7 +99,7 @@ export default function App() {
   )
 }
 
-function Planner({ look, onImport }: { look: Look; onImport: (i: Itinerary) => void }) {
+function Planner({ look, itineraries }: { look: Look; itineraries: Itineraries }) {
   const store = useTravelStore()
   const stay = useStay(store)
   const [view, setView] = useState<View>(look.view)
@@ -207,7 +245,7 @@ function Planner({ look, onImport }: { look: Look; onImport: (i: Itinerary) => v
           onNewDay={() => setDayDialog((d) => ({ open: true, editing: null, session: d.session + 1 }))}
           onEditDay={(day) => setDayDialog((d) => ({ open: true, editing: day, session: d.session + 1 }))}
           onDeleteDay={setDeletingDay}
-          onImport={onImport}
+          itineraries={itineraries}
         />
         <SidebarInset className="relative min-w-0 isolate h-svh overflow-hidden">
           <MapView

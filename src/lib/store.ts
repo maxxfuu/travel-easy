@@ -15,7 +15,7 @@ const uid = () => crypto.randomUUID()
 
 const EAT_CATEGORY: Category = { id: "eat", name: "Places to Eat", color: CATEGORY_COLORS[2] }
 
-const DEFAULT_STATE: State = {
+export const EMPTY_TRIP: State = {
   categories: [
     { id: "destinations", name: "Destinations", color: CATEGORY_COLORS[0] },
     { id: "stays", name: "Places to Stay", color: CATEGORY_COLORS[1] },
@@ -36,14 +36,14 @@ function withEatCategory(categories: Category[]): Category[] {
 function load(): State {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return DEFAULT_STATE
+    if (!raw) return EMPTY_TRIP
     const parsed = JSON.parse(raw) as Partial<State> & { version?: number }
-    if (!Array.isArray(parsed.categories) || !Array.isArray(parsed.places)) return DEFAULT_STATE
+    if (!Array.isArray(parsed.categories) || !Array.isArray(parsed.places)) return EMPTY_TRIP
     // Data saved before days existed has no `days` key.
     const categories = (parsed.version ?? 1) < 2 ? withEatCategory(parsed.categories) : parsed.categories
     return { categories, places: parsed.places, days: parsed.days ?? [] }
   } catch {
-    return DEFAULT_STATE
+    return EMPTY_TRIP
   }
 }
 

@@ -125,31 +125,32 @@ export async function readItinerary(file: File): Promise<Itinerary> {
 }
 
 /** Replaces the saved trip. The planner has to be remounted to show it. */
-export function saveItinerary({ categories, places, days, display }: Itinerary) {
+export function saveItinerary({ categories, places, days, display }: Itinerary, version = DATA_VERSION) {
   // First, because it's the only one that could be too big: if it fails, nothing has changed.
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ categories, places, days, version: DATA_VERSION }))
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ categories, places, days, version }))
   for (const [name, key] of Object.entries(COLLAPSED)) {
     localStorage.setItem(key, JSON.stringify(display[name as keyof typeof COLLAPSED]))
   }
   saveSidebarWidth(clampWidth(display.sidebarWidth))
 }
 
+/** The open trip along with how it looks right now. */
+export const snapshot = ({ categories, places, days }: State, look: Look): Itinerary => ({
+  categories,
+  places,
+  days,
+  display: {
+    ...look,
+    collapsedCategories: loadCollapsed(COLLAPSED.collapsedCategories),
+    collapsedDays: loadCollapsed(COLLAPSED.collapsedDays),
+    sidebarWidth: loadSidebarWidth(),
+  },
+})
+
 // ---- Writing a file ----
 
-export function downloadItinerary({ categories, places, days }: State, look: Look) {
-  const data = {
-    type: "travel-easy-itinerary",
-    version: FILE_VERSION,
-    categories,
-    places,
-    days,
-    display: {
-      ...look,
-      collapsedCategories: loadCollapsed(COLLAPSED.collapsedCategories),
-      collapsedDays: loadCollapsed(COLLAPSED.collapsedDays),
-      sidebarWidth: loadSidebarWidth(),
-    },
-  }
+export function downloadItinerary(itinerary: Itinerary) {
+  const data = { type: "travel-easy-itinerary", version: FILE_VERSION, ...itinerary }
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }))
   const now = new Date()
   const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-")
