@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 import { BikeIcon, CalendarDaysIcon, FootprintsIcon, LandmarkIcon, MapPinIcon, PanelLeftIcon, RotateCcwIcon, SearchIcon, TrainFrontIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -28,8 +28,8 @@ const LEGS = [
 ]
 const ROUTE = "M236 372C300 372 400 430 452 478C500 420 560 330 548 236C480 170 380 130 292 132"
 
-/** On a phone the whole window would be too small to read, so it's cropped to `CROP` and follows the action. */
-const CROP = 520
+/** On a phone the whole window would be too small to read, so a narrower one slides between the sidebar and the map. */
+const PHONE = 520
 const phone = matchMedia("(max-width: 639px)")
 const usePhone = () =>
   useSyncExternalStore(
@@ -42,7 +42,7 @@ const usePhone = () =>
 
 export function Demo() {
   const small = usePhone()
-  const { ref, t, playing, toggle, play, seek } = useLoop(SCENE * SCENES.length, SCENE * 3 + 4200)
+  const { ref, t, playing, running, seeks, toggle, play, seek } = useLoop(SCENE * SCENES.length, SCENE * 3 + 4200)
   const scene = Math.floor(t / SCENE)
   const s = t % SCENE
   // Sidebar scenes look left; once something happens on the map, look there.
@@ -51,14 +51,16 @@ export function Demo() {
   return (
     <div className="mx-auto max-w-6xl px-3 pb-16 sm:px-6 sm:pb-20" ref={ref}>
       <div className="overflow-hidden rounded-xl bg-linear-to-br from-[#0070e0] via-[#22b1ff] to-[#b9ecff] shadow-2xl ring-1 shadow-sky-950/15 ring-foreground/10 sm:rounded-2xl dark:from-[#0b3d6e] dark:via-[#1a2a38] dark:to-[#202327] dark:shadow-black">
-        <Fit width={small ? CROP : 1200} height={690} label="Demo of Travel Easy: finding places in Kyoto, sorting them, and planning the best route for a day">
-          <div
-            style={{ transform: small ? `translateX(${onMap ? -465 : -64}px)` : undefined }}
-            className="absolute top-10 left-20 flex h-[600px] w-[1040px] overflow-hidden rounded-xl bg-background shadow-2xl ring-1 shadow-sky-950/25 ring-foreground/10 transition-transform duration-600 ease-in-out motion-reduce:transition-none dark:shadow-black"
-          >
-            <Sidebar scene={scene} s={s} />
-            <Map scene={scene} s={s} />
-            {scene === 1 && <Drag s={s} />}
+        <Fit width={small ? PHONE : 1200} height={690} label="Demo of Travel Easy: finding places in Kyoto, sorting them, and planning the best route for a day">
+          <div className="absolute inset-x-20 top-10 h-[600px] overflow-hidden rounded-xl bg-background shadow-2xl ring-1 shadow-sky-950/25 ring-foreground/10 max-sm:inset-x-5 dark:shadow-black">
+            <div
+              style={{ transform: small && onMap ? "translateX(-405px)" : undefined }}
+              className="relative flex h-full w-[1040px] transition-transform duration-600 ease-in-out motion-reduce:transition-none"
+            >
+              <Sidebar scene={scene} s={s} />
+              <Map scene={scene} s={s} />
+              {scene === 1 && <Drag s={s} />}
+            </div>
           </div>
           <Caption key={scene} text={SCENES[scene].caption} s={s} />
         </Fit>
@@ -87,10 +89,7 @@ export function Demo() {
               className="rounded-sm pt-3 pb-1 text-left text-xs text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-current:text-foreground"
             >
               <span className="block h-1 overflow-hidden rounded-full bg-primary/15">
-                <span
-                  className="block h-full origin-left rounded-full bg-primary"
-                  style={{ transform: `scaleX(${i < scene ? 1 : i > scene ? 0 : s / SCENE})` }}
-                />
+                <Progress key={seeks} done={i < scene ? 1 : i > scene ? 0 : s / SCENE} running={running && i === scene} />
               </span>
               <span className="mt-1.5 block">{name}</span>
             </button>
@@ -99,6 +98,24 @@ export function Demo() {
       </div>
     </div>
   )
+}
+
+/** Fills over a scene. The browser runs the whole stretch itself, so it glides however busy the page is. */
+function Progress({ done, running }: { done: number; running: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const from = useRef(done)
+  useEffect(() => {
+    from.current = done
+  })
+  useEffect(() => {
+    if (!running) return
+    const fill = ref.current!.animate(
+      { transform: [`scaleX(${from.current})`, "scaleX(1)"] },
+      { duration: (1 - from.current) * SCENE, fill: "forwards" },
+    )
+    return () => fill.cancel()
+  }, [running])
+  return <span ref={ref} className="block h-full origin-left rounded-full bg-primary" style={{ transform: `scaleX(${done})` }} />
 }
 
 function Caption({ text, s }: { text: string; s: number }) {

@@ -6,8 +6,9 @@ import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
 import { FindCard, MealsCard, NotesCard, RouteCard, SortCard, WaysCard } from "./cards"
 import { Demo } from "./demo"
+import { Flight } from "./flight/flight"
 import { Reveal } from "./parts"
-import { Sky } from "./sky"
+import { Sky, SkyEdge } from "./sky"
 
 /** The planner itself. */
 const APP = "/app"
@@ -49,9 +50,10 @@ const SECTION = "mx-auto max-w-5xl px-4 py-16 sm:px-6 sm:py-20"
 
 export function Landing() {
   return (
-    <div className="relative isolate overflow-x-clip">
+    <div className="relative isolate min-h-dvh overflow-x-clip bg-background">
       <Sky />
       <Nav />
+      <Flight>
       <main>
         <header className="flex flex-col items-center px-4 pt-16 pb-14 text-center sm:pt-20 sm:pb-16 transition-[opacity,translate] duration-500 ease-out starting:translate-y-3 starting:opacity-0 motion-reduce:starting:translate-y-0">
           <img className="rounded-2xl shadow-lg shadow-primary/30" src={ICON} alt="" width={68} height={68} />
@@ -121,6 +123,7 @@ export function Landing() {
         </span>
         </Reveal>
       </footer>
+      </Flight>
     </div>
   )
 }
@@ -169,11 +172,16 @@ function Nav() {
   const toggle = () => {
     setDark(!dark)
     document.documentElement.classList.toggle("dark", !dark)
+    document.querySelector("meta[name=theme-color]")?.setAttribute("content", dark ? "#2ba3fb" : "#1b5583")
     localStorage.setItem(THEME_KEY, dark ? "light" : "dark")
   }
   return (
-    <div className="sticky top-0 z-40 mx-auto max-w-5xl px-3 pt-2 sm:px-6">
-      <nav aria-label="Main" className="flex items-center gap-5 rounded-full border bg-background/75 py-1.5 pr-1.5 pl-3.5 text-sm text-muted-foreground shadow-sm backdrop-blur-lg">
+    <>
+    {/* A new strip for each theme, as Safari keeps the colour of the old one. */}
+    <SkyEdge key={String(dark)} />
+    {/* No blur on touch screens: redrawing it for every scrolled frame makes the bar flicker. */}
+    <div className="sticky top-0 z-40 mx-auto will-change-transform max-w-5xl px-3 pt-2 sm:px-6">
+      <nav aria-label="Main" className="flex items-center gap-5 rounded-full border bg-background/75 py-1.5 pr-1.5 pl-3.5 text-sm text-muted-foreground shadow-sm backdrop-blur-lg pointer-coarse:bg-background/95 pointer-coarse:backdrop-blur-none">
         <a href="#top" className="mr-auto flex items-center gap-2 font-semibold tracking-tight whitespace-nowrap text-foreground">
           <img src={ICON} alt="" width={20} height={20} /> Travel Easy
         </a>
@@ -198,5 +206,6 @@ function Nav() {
         </div>
       </nav>
     </div>
+    </>
   )
 }

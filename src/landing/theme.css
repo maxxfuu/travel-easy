@@ -44,6 +44,24 @@
   --sidebar-accent: #2c3239;
 }
 
+/* Pulling the page down past its top shows what's behind it: more sky. Touch screens don't pull. */
+@media not (pointer: coarse) {
+  .ice.at-top body { background: #2ba3fb; }
+  .ice.dark.at-top body { background: #1b5583; }
+}
+
+/* On touch screens the browser itself ties the sky to the scroll, as scripts lag behind a finger. */
+@media (pointer: coarse) {
+  @supports (animation-timeline: scroll()) {
+    .ice .sky-fade { animation: sky-fade linear both; animation-timeline: scroll(root); animation-range: 0 420px; }
+    @media (prefers-reduced-motion: no-preference) {
+      .ice .sky-part { animation: sky-part linear both; animation-timeline: scroll(root); animation-range: 0 420px; }
+    }
+  }
+}
+@keyframes sky-fade { to { opacity: 0; } }
+@keyframes sky-part { to { transform: translate(var(--part), var(--rise)); } }
+
 /* A slow drift, too gentle to pull the eye from the text. */
 @keyframes cloud {
   from { translate: -14px 0; }

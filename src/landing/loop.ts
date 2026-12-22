@@ -12,6 +12,7 @@ export function useLoop(length: number, still: number) {
   const [t, setT] = useState(() => (reducedMotion() ? still : 0))
   const [playing, setPlaying] = useState(() => !reducedMotion())
   const [visible, setVisible] = useState(false)
+  const [seeks, setSeeks] = useState(0)
 
   useEffect(() => {
     const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { threshold: 0.2 })
@@ -32,8 +33,11 @@ export function useLoop(length: number, still: number) {
     return () => clearInterval(id)
   }, [playing, visible, length])
 
-  const seek = useCallback((to: number) => setT(to), [])
-  return { ref, t, playing, toggle: () => setPlaying((p) => !p), play: () => setPlaying(true), seek }
+  const seek = useCallback((to: number) => {
+    setT(to)
+    setSeeks((n) => n + 1)
+  }, [])
+  return { ref, t, playing, running: playing && visible, /** Changes with every jump. */ seeks, toggle: () => setPlaying((p) => !p), play: () => setPlaying(true), seek }
 }
 
 /** The part of `text` typed so far. */

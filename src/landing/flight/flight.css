@@ -1,0 +1,40 @@
+/* The secret flight under the landing page. Its top edge melts into the page above. */
+.flight {
+  --big: 628 / 285;
+  --small: 458 / 254;
+  mask-image: linear-gradient(transparent, #000 5rem);
+}
+
+/* The clouds are white, so multiplying dyes them and keeps their shading. */
+.cloud-sunset,
+.cloud-night {
+  background-image: var(--cloud), var(--dye);
+  background-size: 100% 100%;
+  background-blend-mode: multiply;
+  mask: var(--cloud) 0 0 / 100% 100%;
+}
+.cloud-sunset { --dye: linear-gradient(#fff0d6, #ffc6a0 55%, #f49a90); }
+/* Thinner at night: only the tops catch the moon. */
+.cloud-night {
+  --dye: linear-gradient(#b4b9f5, #5a58a8);
+  mask: var(--cloud) 0 0 / 100% 100%, linear-gradient(#000 15%, transparent 92%);
+  mask-composite: intersect;
+}
+
+.sun {
+  background: radial-gradient(circle, #fffbe6 30%, #ffe3a0);
+  box-shadow: 0 0 40px 12px #fff0b8cc, 0 0 130px 60px #ffd27a80;
+}
+.moon {
+  border-radius: 50%;
+  box-shadow: 0 0 30px 6px #dfe3ff66, 0 0 110px 44px #aeb4ff40;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .flight .plane { animation: flight-bob 3.2s ease-in-out infinite alternate; }
+  .flight .twinkle { animation: flight-twinkle 2.6s ease-in-out infinite alternate; }
+  .flight .blink { animation: flight-blink 1.4s steps(1) infinite; }
+}
+@keyframes flight-bob { from { translate: 0 -1.5px; } to { translate: 0 1.5px; } }
+@keyframes flight-twinkle { to { opacity: 0.2; } }
+@keyframes flight-blink { 50% { fill: transparent; } }
