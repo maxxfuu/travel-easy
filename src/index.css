@@ -285,3 +285,46 @@
 .leaflet-container .leaflet-control-attribution {
   background: rgb(255 255 255 / 0.8);
 }
+
+/* The search box sits in the middle of the map and takes its size from it. The map itself changes size in one
+   step when the sidebar opens or closes, so this works from the sidebar's width instead and glides along with it. */
+.map-search {
+  --map: calc(100vw - var(--sidebar-width));
+  --box: clamp(min(var(--map) - 7.5rem, 26rem), var(--map) * 0.74, 64rem);
+  position: absolute;
+  top: 0.75rem;
+  right: calc((var(--map) - var(--box)) / 2);
+  width: var(--box);
+  transition:
+    width 250ms var(--ease-drawer),
+    right 250ms var(--ease-drawer);
+}
+[data-slot="sidebar"][data-state="collapsed"] ~ [data-slot="sidebar-inset"] .map-search {
+  --map: 100vw;
+  transition-duration: 200ms;
+}
+/* Below 768px the sidebar lies over the map. */
+@media (width < 48rem) {
+  .map-search {
+    --map: 100vw;
+  }
+}
+:is([data-resizing], [data-instant]) .map-search {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-search {
+    transition: none;
+  }
+}
+
+/* On phones the search box runs to the map's edge, so the zoom buttons sit under it. */
+@media (width < 40rem) {
+  .map-search {
+    --box: calc(100vw - 4.5rem);
+    right: 0.75rem;
+  }
+  .leaflet-container .leaflet-top {
+    top: 3.5rem;
+  }
+}

@@ -4,11 +4,11 @@ import type { Candidate } from "@/lib/types"
 /** Photo of a search result, shown before it's saved. Takes no space when there isn't one. */
 export function CandidatePhoto({ candidate }: { candidate: Candidate }) {
   const info = usePlaceInfo(candidate)
-  if (info === undefined) return <div className="h-28 animate-pulse rounded-md bg-muted" />
+  if (info === undefined) return <div className="h-28 shrink-0 animate-pulse rounded-md bg-muted @md:h-auto @md:min-h-28 @md:w-40" />
   if (!info.image) return null
   return (
-    <figure className="relative h-28 overflow-hidden rounded-md bg-muted">
-      <img src={info.image} alt={candidate.name} className="size-full object-cover" />
+    <figure className="relative h-28 shrink-0 overflow-hidden rounded-md bg-muted @md:h-auto @md:min-h-28 @md:w-40">
+      <img src={info.image} alt={candidate.name} className="absolute inset-0 size-full object-cover" />
       {info.credit && <PhotoCredit credit={info.credit} />}
     </figure>
   )

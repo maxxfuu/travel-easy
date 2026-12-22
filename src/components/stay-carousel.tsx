@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react"
 import { CheckIcon, ExternalLinkIcon, HouseIcon, PlusIcon } from "lucide-react"
 import { MapCarousel, PHOTO_CHIP, PhotoCard } from "@/components/map-carousel"
 import type { StayState } from "@/hooks/use-stay"
-import { distanceKm, formatDayDate, formatDistance } from "@/lib/geo"
+import { formatDayDate, formatDistance } from "@/lib/geo"
 import { ROUTE_BLUE } from "@/lib/pins"
 import { usePlaceInfo } from "@/lib/place-info"
-import { airbnbUrl, hotelsUrl, type Region, type Stay } from "@/lib/stay"
-import type { Candidate, Category, Place } from "@/lib/types"
+import { airbnbUrl, hotelsUrl, isSaved, type Region, type Stay } from "@/lib/stay"
+import { formatPrice } from "@/lib/hotels"
+import type { Category, Place } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const CHIP_BUTTON = cn(
@@ -27,11 +28,11 @@ export function StayCarousel({
   places: Place[]
   /** The category that saved stays go in. */
   category?: Category
-  onSave: (stay: Candidate) => void
+  onSave: (stay: Stay) => void
 }) {
   const { selectStay, selectRegion } = stay
   const regions = stay.regions ?? []
-  const at = regions.indexOf(region)
+  const at = regions.findIndex((r) => r.id === region.id)
   const index = region.stays.findIndex((s) => s.id === stay.stayId)
   const goStay = (delta: number) => {
     const next = region.stays[index < 0 ? (delta > 0 ? 0 : region.stays.length - 1) : index + delta]
@@ -61,11 +62,12 @@ export function StayCarousel({
           stay={s}
           index={i}
           region={region}
+          currency={stay.filters.currency}
           category={category}
           active={i === index}
-          saved={places.some((p) => p.name === s.name && distanceKm(p, s) < 0.1)}
+          saved={isSaved(s, places)}
           onSelect={() => selectStay(s.id)}
-          onSave={() => onSave({ name: s.name, address: s.address, lat: s.lat, lng: s.lng, website: s.website })}
+          onSave={() => onSave(s)}
         />
       ))}
     </MapCarousel>
@@ -98,10 +100,24 @@ function HomesCard({ region }: { region: Region }) {
   )
 }
 
+/** Guests' score, what the cheapest deal includes, and what the hotel has. */
+function describe({ rating, reviews, amenities, deals }: Stay) {
+  const perks = deals?.[0]?.perks ?? []
+  return [
+    rating && `${rating.toFixed(1)}/10${reviews ? ` from ${reviews.toLocaleString("en-US")} reviews` : ""}`,
+    perks.includes("freeCancellation") && "Free cancellation",
+    perks.includes("breakfastIncluded") && "Breakfast included",
+    amenities,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+}
+
 function StayCard({
   stay,
   index,
   region,
+  currency,
   category,
   active,
   saved,
@@ -111,6 +127,7 @@ function StayCard({
   stay: Stay
   index: number
   region: Region
+  currency: string
   category?: Category
   active: boolean
   saved: boolean
@@ -125,7 +142,8 @@ function StayCard({
     if (ref.current) observer.observe(ref.current)
     return () => observer.disconnect()
   }, [])
-  const info = usePlaceInfo(stay, { enabled: near, nearby: true })
+  const info = usePlaceInfo(stay, { enabled: near && !stay.photo, nearby: true })
+  const deal = stay.deals?.[0]
 
   return (
     <div ref={ref} className="flex shrink-0">
@@ -133,20 +151,36 @@ function StayCard({
         index={index}
         active={active}
         at={stay}
-        loading={info === undefined}
-        photo={info?.image ? { image: info.image, credit: info.credit } : null}
-        corner={info?.nearby ? "Nearby photo" : null}
+        loading={!stay.photo && info === undefined}
+        photo={stay.photo ? { image: stay.photo } : info?.image ? { image: info.image, credit: info.credit } : null}
+        corner={!stay.photo && info?.nearby ? "Nearby photo" : null}
         badge={index + 1}
         badgeColor={ROUTE_BLUE}
         title={stay.name}
         meta={`${stay.kind} · ${formatDistance(stay.km)} from ${region.name}`}
         metaColor={category?.color}
-        description={info?.description ?? stay.address}
+        highlight={
+          deal && (
+            <span className="flex items-baseline gap-1.5 truncate text-xs">
+              <b className="text-sm font-semibold tabular-nums">{formatPrice(deal.night, currency)}</b> a night
+              <span className="truncate text-muted-foreground tabular-nums">
+                {deal.total > deal.night && `· ${formatPrice(deal.total, currency)} total `}on {deal.site}
+              </span>
+            </span>
+          )
+        }
+        description={deal ? describe(stay) : (info?.description ?? stay.address)}
         onClick={onSelect}
         overlay={
           <div className="absolute top-2 right-2 flex gap-1">
-            <a href={hotelsUrl(region, stay)} target="_blank" rel="noreferrer" aria-label={`Prices for ${stay.name} on Google Hotels`} className={CHIP_BUTTON}>
-              Prices
+            <a
+              href={deal?.url ?? hotelsUrl(region, stay)}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={deal ? `View the deal for ${stay.name} on trivago` : `Prices for ${stay.name} on Google Hotels`}
+              className={CHIP_BUTTON}
+            >
+              {deal ? "View deal" : "Prices"}
               <ExternalLinkIcon />
             </a>
             <button type="button" disabled={saved} onClick={onSave} aria-label={saved ? `${stay.name} is saved` : `Save ${stay.name}`} className={CHIP_BUTTON}>

@@ -134,7 +134,7 @@ export function RouteDialog({
             </ol>
             <p className="text-xs text-muted-foreground">
               Times are rough: they assume about 75 min per sight and mid-morning timetables. Sights' opening hours aren't
-              checked, and some bus routes may be missing. Timetables: Transitous. Walking and cycling: © OpenStreetMap.
+              checked, and some bus routes may be missing.
             </p>
           </>
         )}

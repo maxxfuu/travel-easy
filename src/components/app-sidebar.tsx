@@ -5,6 +5,7 @@ import {
   SidebarFooter,
   SidebarHeader,
   SidebarSeparator,
+  SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
 import { AdvancedMenu } from "@/components/advanced-menu"
@@ -13,21 +14,27 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DaysView } from "@/components/days-view"
 import { FilterChip, FilterChips } from "@/components/filter-chip"
 import { PlacesView } from "@/components/places-view"
-import { GoogleSearchPanel } from "@/components/google-search-panel"
-import { OsmSearchPanel } from "@/components/osm-search-panel"
 import { StayChips, StayFooter, StayView } from "@/components/stay-view"
 import { SidebarResizer } from "@/components/sidebar-resizer"
-import { useGoogle } from "@/lib/google"
+import { StayFilters } from "@/components/stay-filters"
+import { focusOther } from "@/components/map-sidebar-trigger"
 import type { StayState } from "@/hooks/use-stay"
 import type { Itinerary } from "@/lib/itinerary"
+import type { Stay } from "@/lib/stay"
 import type { TravelStore } from "@/lib/store"
-import type { Candidate, Category, Day } from "@/lib/types"
+import type { Category, Day } from "@/lib/types"
 
 export type View = "places" | "days" | "stay"
+
+/** Beside the button that closes the sidebar, a narrow sidebar only has room for the icons. */
+const TAB =
+  "min-w-0 gap-1 px-0 text-[13px] @[15.4rem]:[&_svg:not([class*='size-'])]:size-3.5 @[16.5rem]:px-1 @[16.5rem]:text-sm @[16.5rem]:[&_svg:not([class*='size-'])]:size-4"
+const TAB_NAME = "sr-only @[15.4rem]:not-sr-only"
 
 export function AppSidebar({
   store,
   stay,
+  onSaveStay,
   view,
   onViewChange,
   categoryFilter,
@@ -36,10 +43,6 @@ export function AppSidebar({
   onDayFilterChange,
   selectedId,
   onSelect,
-  candidate,
-  onCandidateChange,
-  searchKey,
-  onSavePlace,
   onMovePlace,
   onEditNotes,
   onNewCategory,
@@ -52,6 +55,7 @@ export function AppSidebar({
 }: {
   store: TravelStore
   stay: StayState
+  onSaveStay: (stay: Stay) => void
   view: View
   onViewChange: (v: View) => void
   categoryFilter: string
@@ -60,13 +64,9 @@ export function AppSidebar({
   onDayFilterChange: (f: string) => void
   selectedId: string | null
   onSelect: (id: string | null) => void
-  candidate: Candidate | null
-  onCandidateChange: (c: Candidate | null) => void
-  searchKey: number
-  onSavePlace: (c: Candidate, categoryId: string, dayIds: string[]) => void
   onMovePlace: (placeId: string, category: Category) => void
   onEditNotes: (placeId: string) => void
-  onNewCategory: (pending?: { candidate: Candidate; dayIds: string[] }) => void
+  onNewCategory: () => void
   onEditCategory: (c: Category) => void
   onDeleteCategory: (c: Category) => void
   onNewDay: () => void
@@ -84,42 +84,39 @@ export function AppSidebar({
   }
   const stayOnMap: StayState = {
     ...stay,
-    selectRegion: (id) => {
-      stay.selectRegion(id)
-      showMap()
+    selectStay: (id) => {
+      onSelect(null)
+      stay.selectStay(id)
+      if (id) showMap()
     },
   }
-  const Search = useGoogle ? GoogleSearchPanel : OsmSearchPanel
 
   return (
     <Sidebar>
-      <SidebarHeader className="gap-3 p-3">
-        <Search
-          key={searchKey}
-          categories={categories}
-          days={days}
-          defaultDayIds={view === "days" && dayFilter !== "all" ? [dayFilter] : []}
-          candidate={candidate}
-          onCandidateChange={onCandidateChange}
-          onSave={onSavePlace}
-          onNewCategory={onNewCategory}
-        />
-        <Tabs value={view} onValueChange={(v) => onViewChange(v as View)}>
-          <TabsList className="w-full pointer-coarse:h-10!">
-            <TabsTrigger value="places" className="min-w-0 gap-1 px-1">
-              <MapPinIcon />
-              Places
-            </TabsTrigger>
-            <TabsTrigger value="days" className="min-w-0 gap-1 px-1">
-              <CalendarDaysIcon />
-              Days
-            </TabsTrigger>
-            <TabsTrigger value="stay" className="min-w-0 gap-1 px-1">
-              <BedDoubleIcon />
-              Stays
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+      <SidebarHeader className="@container gap-3 p-3">
+        <div className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+          <img src="/app-icon.svg" alt="" width={28} height={28} className="shrink-0" />
+          Travel Easy
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Tabs className="min-w-0 flex-1" value={view} onValueChange={(v) => onViewChange(v as View)}>
+            <TabsList className="w-full pointer-coarse:h-10!">
+              <TabsTrigger value="places" className={TAB} title="Places">
+                <MapPinIcon />
+                <span className={TAB_NAME}>Places</span>
+              </TabsTrigger>
+              <TabsTrigger value="days" className={TAB} title="Days">
+                <CalendarDaysIcon />
+                <span className={TAB_NAME}>Days</span>
+              </TabsTrigger>
+              <TabsTrigger value="stay" className={TAB} title="Stays">
+                <BedDoubleIcon />
+                <span className={TAB_NAME}>Stays</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <SidebarTrigger className="size-8 shrink-0 text-muted-foreground after:inset-x-0 pointer-coarse:size-10" onClick={focusOther} />
+        </div>
       </SidebarHeader>
 
       <SidebarSeparator className="mx-0" />
@@ -142,7 +139,10 @@ export function AppSidebar({
           ))}
         </FilterChips>
       ) : view === "stay" ? (
-        <StayChips stay={stay} />
+        <div>
+          <StayChips stay={stay} />
+          <StayFilters stay={stay} />
+        </div>
       ) : (
         days.length > 0 && (
           <FilterChips label="Show day on map">
@@ -171,7 +171,7 @@ export function AppSidebar({
             onDeleteCategory={onDeleteCategory}
           />
         ) : view === "stay" ? (
-          <StayView places={places} stay={stayOnMap} />
+          <StayView places={places} stay={stayOnMap} onSave={onSaveStay} />
         ) : (
           <DaysView
             store={store}

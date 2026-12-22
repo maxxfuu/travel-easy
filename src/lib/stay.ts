@@ -1,6 +1,7 @@
-import { distanceKm, nextIsoDate } from "./geo"
+import { distanceKm, nextIsoDate, todayIso } from "./geo"
 import { areaAt, type Nearby, placesNear, useGeoapify } from "./geoapify"
 import { isFoodCategory } from "./meals"
+import type { Deal } from "./hotels"
 import type { Candidate, Category, Day, Place } from "./types"
 
 /**
@@ -29,7 +30,15 @@ const STAY_KIND: Record<string, string> = { hotel: "Hotel", hostel: "Hostel", gu
 
 type Point = { lat: number; lng: number }
 
-export type Stay = Candidate & { id: string; kind: string; /** From the middle of the area. */ km: number }
+export type Stay = Candidate & { id: string; kind: string; /** From the middle of the area. */ km: number
+  /** From trivago, cheapest first. */
+  deals?: Deal[]
+  /** Guests' score out of 10. */
+  rating?: number
+  reviews?: number
+  photo?: string
+  amenities?: string
+}
 
 export type Region = Point & {
   id: string
@@ -52,9 +61,22 @@ export type Region = Point & {
 /** What suggestions are based on: everything saved except the stays themselves. */
 export const destinationsOf = (places: Place[]) => places.filter((p) => p.categoryId !== "stays")
 
-/** Changes whenever the suggestions would. */
-export const basisOf = (places: Place[], days: Day[]) =>
-  JSON.stringify([destinationsOf(places).map((p) => [p.id, p.lat, p.lng, p.categoryId]), days.map((d) => [d.date, d.placeIds])])
+/** Whether a suggested stay is already one of the saved places. */
+export const isSaved = (stay: Stay, places: Place[]) => places.some((p) => p.name === stay.name && distanceKm(p, stay) < 0.1)
+
+/** The days whose night would be spent there. A day that already has somewhere to stay keeps it. */
+export const nightsOf = ({ checkIn, checkOut }: Region, places: Place[], days: Day[]) => {
+  if (!checkIn || !checkOut) return []
+  const stays = new Set(places.filter((p) => p.categoryId === "stays").map((p) => p.id))
+  return days.filter((d) => d.date >= checkIn && d.date < checkOut && !d.placeIds.some((id) => stays.has(id)))
+}
+
+/** Changes whenever the suggestions would. Saving somewhere to stay doesn't change them. */
+export const basisOf = (places: Place[], days: Day[]) => {
+  const wanted = destinationsOf(places)
+  const ids = new Set(wanted.map((p) => p.id))
+  return JSON.stringify([wanted.map((p) => [p.id, p.lat, p.lng, p.categoryId]), days.map((d) => [d.date, d.placeIds.filter((id) => ids.has(id))])])
+}
 
 /** Groups places that can share one base; each is within reach of another in its group. */
 export function groupByBase<T extends Point>(places: T[]): T[][] {
@@ -320,9 +342,7 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 function datesFor(places: Place[], days: Day[]) {
   const ids = new Set(places.map((p) => p.id))
   const dates = days.filter((d) => d.date && d.placeIds.some((id) => ids.has(id))).map((d) => d.date).sort()
-  const now = new Date()
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
-  if (!dates.length || dates[0] < today) return {}
+  if (!dates.length || dates[0] < todayIso()) return {}
   return { checkIn: dates[0], checkOut: nextIsoDate(dates.at(-1)!) }
 }
 

@@ -7,19 +7,23 @@ import { DayDialog } from "@/components/day-dialog"
 import { DayStopsCarousel } from "@/components/day-stops-carousel"
 import { CAROUSEL_HEIGHT } from "@/components/map-carousel"
 import { APIProvider } from "@vis.gl/react-google-maps"
+import { GoogleSearchPanel } from "@/components/google-search-panel"
+import { OsmSearchPanel } from "@/components/osm-search-panel"
 import { GoogleTravelMap } from "@/components/google-travel-map"
 import { StayCarousel } from "@/components/stay-carousel"
 import { TravelMap } from "@/components/travel-map"
 import { NotesDialog } from "@/components/notes-dialog"
+import { MapSidebarTrigger } from "@/components/map-sidebar-trigger"
 import { MealDialog } from "@/components/meal-dialog"
 import { isFoodCategory } from "@/lib/meals"
 import { loadSidebarWidth } from "@/lib/sidebar-width"
 import { GOOGLE_MAPS_API_KEY, useGoogle } from "@/lib/google"
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useStay } from "@/hooks/use-stay"
 import { nextIsoDate } from "@/lib/geo"
+import { nightsOf, type Stay } from "@/lib/stay"
 import { saveItinerary, type Itinerary, type Look } from "@/lib/itinerary"
 import { useTravelStore } from "@/lib/store"
 import { CATEGORY_COLORS, type Candidate, type Category, type Day, type Place } from "@/lib/types"
@@ -144,7 +148,26 @@ function Planner({ look, onImport }: { look: Look; onImport: (i: Itinerary) => v
     })
   }
 
+  /** Saves a suggested hotel, and adds it to the end of each day that ends there. The map stays where it is. */
+  const saveStay = ({ name, address, lat, lng, website }: Stay) => {
+    const found: Candidate = { name, address, lat, lng, website }
+    const nights = stay.region ? nightsOf(stay.region, store.places, store.days) : []
+    const dayIds = nights.map((d) => d.id)
+    const category = store.categories.find((c) => c.id === "stays")
+    // The built-in "Places to Stay" can be deleted; then ask for a category instead.
+    if (!category) {
+      setCategoryDialog((d) => ({ open: true, editing: null, pending: { candidate: found, dayIds }, session: d.session + 1 }))
+      return
+    }
+    const place = store.addPlace(found, category.id, dayIds)
+    toast.success(`Added “${name}”`, {
+      description: [category.name, ...nights.map((d) => d.name)].join(" · "),
+      action: { label: "Undo", onClick: () => store.deletePlace(place.id) },
+    })
+  }
+
   const lastDay = store.days.at(-1)
+  const Search = useGoogle ? GoogleSearchPanel : OsmSearchPanel
   const MapView = useGoogle ? GoogleTravelMap : TravelMap
 
   return (
@@ -156,6 +179,7 @@ function Planner({ look, onImport }: { look: Look; onImport: (i: Itinerary) => v
         <AppSidebar
           store={store}
           stay={stay}
+          onSaveStay={saveStay}
           view={view}
           onViewChange={(v) => {
             setView(v)
@@ -173,15 +197,9 @@ function Planner({ look, onImport }: { look: Look; onImport: (i: Itinerary) => v
           }}
           selectedId={selectedId}
           onSelect={setSelectedId}
-          candidate={candidate}
-          onCandidateChange={setCandidate}
-          searchKey={searchKey}
-          onSavePlace={savePlace}
           onMovePlace={movePlace}
           onEditNotes={setNotesPlaceId}
-          onNewCategory={(pending) =>
-            setCategoryDialog((d) => ({ open: true, editing: null, pending: pending ?? null, session: d.session + 1 }))
-          }
+          onNewCategory={() => setCategoryDialog((d) => ({ open: true, editing: null, pending: null, session: d.session + 1 }))}
           onEditCategory={(c) =>
             setCategoryDialog((d) => ({ open: true, editing: c, pending: null, session: d.session + 1 }))
           }
@@ -213,7 +231,8 @@ function Planner({ look, onImport }: { look: Look; onImport: (i: Itinerary) => v
               stay.selectStay(null)
             }}
           />
-          {showCarousel && activeDay && (
+          {/* A place being added has the map to itself. */}
+          {showCarousel && activeDay && !candidate && (
             <DayStopsCarousel
               day={activeDay}
               stops={mapPlaces}
@@ -222,26 +241,29 @@ function Planner({ look, onImport }: { look: Look; onImport: (i: Itinerary) => v
               onSelect={setSelectedId}
             />
           )}
-          {region && (
+          {region && !candidate && (
             <StayCarousel
               region={region}
               stay={stay}
               places={store.places}
               category={store.categories.find((c) => c.id === "stays")}
-              onSave={(stay) => {
-                // The built-in "Places to Stay" can be deleted; then ask for a category instead.
-                if (store.categories.some((c) => c.id === "stays")) savePlace(stay, "stays", [])
-                else setCategoryDialog((d) => ({ open: true, editing: null, pending: { candidate: stay, dayIds: [] }, session: d.session + 1 }))
-              }}
+              onSave={saveStay}
             />
           )}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-[1000] flex items-center gap-2 p-3">
-            <SidebarTrigger className="pointer-events-auto size-9 rounded-lg border border-border bg-background shadow-md" />
-            {store.places.length === 0 && !candidate && (
-              <div className="pointer-events-auto rounded-lg border border-border bg-background px-3 py-2 text-sm text-muted-foreground shadow-md">
-                Search or paste a location in the sidebar to drop your first pin.
-              </div>
-            )}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-[1000] p-3">
+            <MapSidebarTrigger />
+            <div className="map-search">
+              <Search
+                key={searchKey}
+                categories={store.categories}
+                days={store.days}
+                defaultDayIds={view === "days" && activeDay ? [activeDay.id] : []}
+                candidate={candidate}
+                onCandidateChange={setCandidate}
+                onSave={savePlace}
+                onNewCategory={(pending) => setCategoryDialog((d) => ({ open: true, editing: null, pending, session: d.session + 1 }))}
+              />
+            </div>
           </div>
         </SidebarInset>
       </SidebarProvider>

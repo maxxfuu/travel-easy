@@ -1,6 +1,4 @@
-import { GeoapifyCredit } from "@/components/geoapify-credit"
-import { useGeoapify } from "@/lib/geoapify"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ArrowLeftIcon, Loader2Icon, MapPinIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { SidebarInput } from "@/components/ui/sidebar"
@@ -12,6 +10,10 @@ import { cn } from "@/lib/utils"
 
 /** Live search-as-you-type source. */
 export type SuggestFn = (query: string, signal?: AbortSignal) => Promise<Suggestion[]>
+
+/** What drops down from the search box, over the map. */
+const PANEL =
+  "absolute inset-x-0 top-full mt-2 max-h-[calc(100svh-6rem)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-background shadow-lg"
 
 const TYPING_DELAY_MS = 250
 
@@ -48,6 +50,15 @@ export function SearchPanel({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [draftName, setDraftName] = useState("")
+  /** Whether the results are showing; using the map puts them away until the box is used again. */
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const onPress = (e: PointerEvent) => !rootRef.current?.contains(e.target as Node) && setOpen(false)
+    // Capturing, because the map keeps presses to itself.
+    window.addEventListener("pointerdown", onPress, true)
+    return () => window.removeEventListener("pointerdown", onPress, true)
+  }, [])
   const abortRef = useRef<AbortController | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -59,6 +70,7 @@ export function SearchPanel({
     abortRef.current = ctrl
     setLoading(true)
     setError(null)
+    setOpen(true)
     return ctrl
   }
 
@@ -144,7 +156,15 @@ export function SearchPanel({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-2">
+    <div
+      ref={rootRef}
+      className="pointer-events-auto @container relative"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return
+        if (candidate) reset()
+        else setOpen(false)
+      }}
+    >
       <form
         className="relative"
         onSubmit={(e) => {
@@ -152,9 +172,11 @@ export function SearchPanel({
           submit()
         }}
       >
-        <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground" />
         <SidebarInput
           value={query}
+          onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
           onChange={(e) => onType(e.target.value)}
           onPaste={(e) => {
             // Search straight away when a place, address or Maps link is pasted.
@@ -165,30 +187,36 @@ export function SearchPanel({
             find(pasted, { autoPick: false, deep: source === "osm" })
           }}
           placeholder="Search places or paste a Maps link"
-          className="h-9 pr-8 pl-8"
+          className="h-12 rounded-xl border-border pr-11 pl-11 shadow-md md:text-[15px]"
           aria-label="Search for a location"
         />
         {loading ? (
-          <Loader2Icon className="absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+          <Loader2Icon className="absolute top-1/2 right-3.5 size-5 -translate-y-1/2 animate-spin text-muted-foreground" />
         ) : (
           (query || results) && (
             <button
               type="button"
               onClick={reset}
               aria-label="Clear search"
-              className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+              className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 after:absolute after:-inset-2 text-muted-foreground hover:text-foreground"
             >
-              <XIcon className="size-4" />
+              <XIcon className="size-5" />
             </button>
           )
         )}
       </form>
 
-      {error && <p className="px-1 text-xs text-destructive">{error}</p>}
+      {error && open && <p className={cn(PANEL, "px-3 py-2 text-xs text-destructive")}>{error}</p>}
 
       {candidate ? (
-        <div className="grid gap-3 rounded-lg border border-sidebar-border bg-background p-3 shadow-sm transition-[opacity,translate] duration-200 ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:transition-opacity motion-reduce:starting:translate-y-0">
+        <div
+          className={cn(
+            PANEL,
+            "flex flex-col gap-3 p-3 transition-[opacity,translate] duration-200 ease-out starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-opacity motion-reduce:starting:translate-y-0 @md:flex-row",
+          )}
+        >
           <CandidatePhoto candidate={candidate} />
+          <div className="grid min-w-0 flex-1 content-start gap-3">
           <div className="flex items-start gap-2">
             {results && results.length > 1 && (
               <Button
@@ -258,11 +286,13 @@ export function SearchPanel({
               </Button>
             </div>
           </div>
+          </div>
         </div>
       ) : (
+        open &&
         results &&
         results.length > 0 && (
-          <ul className="grid grid-cols-1 gap-0.5 rounded-lg border border-sidebar-border bg-background p-1">
+          <ul className={cn(PANEL, "grid grid-cols-1 gap-0.5 p-1")}>
             {results.map((r) => (
               <li key={r.id}>
                 <button
@@ -278,15 +308,9 @@ export function SearchPanel({
                 </button>
               </li>
             ))}
-            <li className="px-2 pt-1 pb-0.5 text-right text-[10px] text-muted-foreground">
-              {source === "google" ? (
-                "Results from Google"
-              ) : (
-                <>
-                  {useGeoapify && <GeoapifyCredit />}© OpenStreetMap · Enter to search deeper
-                </>
-              )}
-            </li>
+            {source !== "google" && (
+              <li className="px-2 pt-1 pb-0.5 text-right text-[10px] text-muted-foreground">Enter to search deeper</li>
+            )}
           </ul>
         )
       )}

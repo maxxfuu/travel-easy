@@ -2,5 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "cleanUrls": true,
+  "functions": { "api/stays.ts": { "maxDuration": 30 } },
   "redirects": [{ "source": "/landing", "destination": "/", "permanent": false }]
 }

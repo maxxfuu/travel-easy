@@ -1,5 +1,5 @@
 const KEY = "travel-easy:sidebar-width"
-export const DEFAULT_WIDTH = 256
+export const DEFAULT_WIDTH = 272
 export const MIN_WIDTH = 224
 
 /** Always leaves room for the map. */

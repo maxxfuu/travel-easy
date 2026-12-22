@@ -267,10 +267,28 @@ export function formatDayDate(iso: string) {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
 }
 
+/** Today where the user is, as an ISO date. */
+export function todayIso() {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+}
+
 /** The day after an ISO date, or "" if there is none. */
 export function nextIsoDate(iso: string) {
   if (!iso) return ""
   const [y, m, d] = iso.split("-").map(Number)
   const next = new Date(y, m - 1, d + 1)
   return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`
+}
+
+export function addDays(iso: string, n: number) {
+  const date = new Date(`${iso}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + n)
+  return date.toISOString().slice(0, 10)
+}
+
+/** "Jan 10 – 12", or "Jan 30 – Feb 2" across months. */
+export function formatDateRange(from: string, to: string) {
+  const show = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
+  return `${show(from)} – ${from.slice(0, 7) === to.slice(0, 7) ? Number(to.slice(8)) : show(to)}`
 }

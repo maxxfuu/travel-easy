@@ -12,7 +12,7 @@ npm run dev
 
 The landing page is at `/` (`src/landing`), and links to the planner at `/app`.
 
-- **Search / paste** — place names, addresses, `lat, lng` pairs, or Google Maps links (pasting searches immediately).
+- **Search / paste** — the box at the top of the map takes place names, addresses, `lat, lng` pairs, or Google Maps links (pasting searches immediately).
 - **Categories** — create, rename, recolour and delete; filter the map and list by category with the chips.
 - **Drag and drop** — drag a place onto another category in the sidebar to move it.
 - **Photos** — from Wikipedia and Wikimedia Commons, plus Google Maps photos (restaurants, shops) with a Google key.
@@ -32,6 +32,15 @@ The landing page is at `/` (`src/landing`), and links to the planner at `/app`.
 - **Import and export** — **Advanced**, at the bottom of the sidebar, saves the whole itinerary as a file. Importing it in another
   browser replaces what's there and shows the same trip: places, notes, days, routes, and the tab and sections you had open.
 - Data is saved in your browser (localStorage).
+
+## Hotel prices
+
+Press + on a hotel to add it to Places to Stay and to the end of each day you'd sleep there.
+
+Stays shows hotels with live prices for your dates, from trivago's public search service (no key). Filter by price, guest
+rating, stars, free cancellation, breakfast and more; prices follow your days' dates unless you pick others. `api/stays.ts` asks trivago:
+Vercel runs it as a function, and `npm run dev` serves it on your computer. Another static host needs the same small function;
+without it, or where trivago lists nothing, Stays shows hotels from the map data without prices.
 
 ## Search and Stays on a hosted site
 

@@ -69,7 +69,7 @@ export function FareCompare({ from, to, leg, date }: { from: Place; to: Place; l
         </div>
       ))}
       <p>
-        IC card fares and typical times from NAVITIME. Local buses aren't included. Best value counts an hour saved as worth ¥
+        IC card fares and typical times. Local buses aren't included. Best value counts an hour saved as worth ¥
         {(YEN_PER_MINUTE * 60).toLocaleString("en-US")}.
       </p>
     </div>

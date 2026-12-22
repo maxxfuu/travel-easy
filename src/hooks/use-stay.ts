@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { useHotels } from "@/hooks/use-hotels"
+import { countFilters, loadFilters, saveFilters, type StayFilters } from "@/lib/hotels"
 import { basisOf, suggestRegions, type Region } from "@/lib/stay"
 import type { TravelStore } from "@/lib/store"
 
@@ -11,6 +13,9 @@ export function useStay({ places, days, categories }: TravelStore) {
   const [error, setError] = useState<string | null>(null)
   /** The places and days the suggestions were made from. */
   const [basis, setBasis] = useState("")
+  const [filters, setFilters] = useState(loadFilters)
+  /** Dates picked by hand for a city, instead of the ones its days have. */
+  const [dates, setDates] = useState<Record<string, { checkIn: string; checkOut: string }>>({})
   const running = useRef<AbortController | null>(null)
   useEffect(() => () => running.current?.abort(), [])
 
@@ -35,9 +40,22 @@ export function useStay({ places, days, categories }: TravelStore) {
     setProgress(null)
   }
 
+  const dated = useMemo(() => regions?.map((r) => ({ ...r, ...dates[r.base] })) ?? null, [regions, dates])
+  const { region, status } = useHotels(dated?.find((r) => r.id === regionId) ?? null, filters, countFilters(filters) > 0)
+
   return {
-    regions,
-    region: regions?.find((r) => r.id === regionId) ?? null,
+    regions: dated,
+    /** The chosen area, with hotels and prices once they're found. */
+    region,
+    /** How the search for its hotels is going. */
+    hotels: status,
+    filters,
+    setFilters: (f: StayFilters) => {
+      setFilters(f)
+      saveFilters(f)
+    },
+    /** For the whole city the chosen area is in. */
+    setDates: (checkIn: string, checkOut: string) => region && setDates((d) => ({ ...d, [region.base]: { checkIn, checkOut } })),
     stayId,
     progress,
     error,

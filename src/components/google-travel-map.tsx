@@ -46,7 +46,7 @@ function CameraController({
 
   // Centre the point in the part of the map not covered by the bottom overlay.
   const focus = useCallback(
-    (lat: number, lng: number) => {
+    (lat: number, lng: number, shift = 0) => {
       if (!map) return
       const zoom = Math.max(map.getZoom() ?? 0, FOCUS_ZOOM)
       if (map.getZoom() !== zoom) map.setZoom(zoom)
@@ -57,7 +57,7 @@ function CameraController({
       }
       const point = projection.fromLatLngToPoint({ lat, lng })
       if (!point) return
-      const shifted = new google.maps.Point(point.x, point.y + insetRef.current / 2 / 2 ** zoom)
+      const shifted = new google.maps.Point(point.x, point.y + (insetRef.current / 2 - shift) / 2 ** zoom)
       map.panTo(projection.fromPointToLatLng(shifted) ?? { lat, lng })
     },
     [map],
@@ -68,7 +68,7 @@ function CameraController({
   }, [focus, selected])
 
   useEffect(() => {
-    if (candidate) focus(candidate.lat, candidate.lng)
+    if (candidate) focus(candidate.lat, candidate.lng, insetRef.current / 2 + 130)
   }, [focus, candidate])
 
   useEffect(() => {
@@ -81,7 +81,7 @@ function CameraController({
     }
     const bounds = new google.maps.LatLngBounds()
     pts.forEach((p) => bounds.extend(p))
-    map.fitBounds(bounds, { top: 70, left: 60, right: 60, bottom: 60 + insetRef.current })
+    map.fitBounds(bounds, { top: 112, left: 60, right: 60, bottom: 60 + insetRef.current })
     const listener = google.maps.event.addListenerOnce(map, "idle", () => {
       if ((map.getZoom() ?? 0) > MAX_FIT_ZOOM) map.setZoom(MAX_FIT_ZOOM)
     })
@@ -96,7 +96,7 @@ function RegionCamera({ region, bottomInset }: { region: Region; bottomInset: nu
   const map = useMap()
   useEffect(() => {
     if (!map) return
-    map.fitBounds(boundsOf(region.outline), { top: 50, left: 40, right: 40, bottom: 30 + bottomInset })
+    map.fitBounds(boundsOf(region.outline), { top: 84, left: 40, right: 40, bottom: 30 + bottomInset })
   }, [map, region, bottomInset])
   return null
 }

@@ -1,15 +1,17 @@
-import { GeoapifyCredit } from "@/components/geoapify-credit"
-import { useGeoapify } from "@/lib/geoapify"
-import { BedDoubleIcon, Loader2Icon, SparklesIcon } from "lucide-react"
+import { useState } from "react"
+import { BedDoubleIcon, CheckIcon, HouseIcon, Loader2Icon, PlusIcon } from "lucide-react"
 import { CollapseChevron, CollapsibleContent } from "@/components/collapsible-section"
-import { FilterChip, FilterChips } from "@/components/filter-chip"
+import { StaySort } from "@/components/stay-filters"
+import { FilterChip, FilterChips, Star } from "@/components/filter-chip"
 import { Button } from "@/components/ui/button"
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar"
+import { Skeleton } from "@/components/ui/skeleton"
 import type { StayState } from "@/hooks/use-stay"
 import { COLLAPSE_TITLE, useCollapsed } from "@/lib/collapsed"
-import { formatDayDate } from "@/lib/geo"
-import { destinationsOf, type Region } from "@/lib/stay"
+import { formatDateRange, formatDistance } from "@/lib/geo"
+import { destinationsOf, isSaved, type Region, type Stay } from "@/lib/stay"
 import type { Place } from "@/lib/types"
+import { clearFilters, formatPrice } from "@/lib/hotels"
 import { cn } from "@/lib/utils"
 
 const COLLAPSED_KEY = "travel-easy:collapsed-stays"
@@ -41,7 +43,7 @@ export function StayChips({ stay }: { stay: StayState }) {
 }
 
 /** Suggested areas to stay in and why; the map highlights the chosen one. */
-export function StayView({ places, stay }: { places: Place[]; stay: StayState }) {
+export function StayView({ places, stay, onSave }: { places: Place[]; stay: StayState; onSave: (stay: Stay) => void }) {
   const cities = citiesOf(stay.regions)
   const { collapsed, toggle } = useCollapsed(COLLAPSED_KEY, cities)
   const count = destinationsOf(places).length
@@ -78,7 +80,7 @@ export function StayView({ places, stay }: { places: Place[]; stay: StayState })
               <CollapseChevron collapsed={isCollapsed} />
             </span>
             <span className="block truncate font-normal">
-              {[checkIn && checkOut && `${formatDayDate(checkIn)} – ${formatDayDate(checkOut)}`, `${city.regions.length} area${city.regions.length === 1 ? "" : "s"}`]
+              {[checkIn && checkOut && formatDateRange(checkIn, checkOut), `${city.regions.length} area${city.regions.length === 1 ? "" : "s"}`]
                 .filter(Boolean)
                 .join(" · ")}
             </span>
@@ -87,30 +89,29 @@ export function StayView({ places, stay }: { places: Place[]; stay: StayState })
         <CollapsibleContent collapsed={isCollapsed}>
           <SidebarMenu>
             {city.regions.map((r) => {
-              const isSelected = r === stay.region
+              const isSelected = r.id === stay.region?.id
               return (
                 <SidebarMenuItem key={r.id}>
-                  <SidebarMenuButton size="lg" isActive={isSelected} onClick={() => stay.selectRegion(r.id)} className="h-auto py-2">
+                  <SidebarMenuButton
+                    isActive={isSelected}
+                    aria-expanded={isSelected}
+                    onClick={() => (isSelected ? stay.selectStay(null) : stay.selectRegion(r.id))}
+                    className="h-auto py-1.5"
+                  >
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2">
                         <span className="truncate font-medium">{r.name}</span>
                         <span
-                          className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums"
+                          className="ml-auto shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums"
                           title="Estimated average trip to your places in this city"
                         >
                           ~{r.minutes} min
                         </span>
                       </span>
-                      <span className="block truncate text-xs text-muted-foreground">{r.headline}</span>
-                      {isSelected && (
-                        <span className="mt-0.5 grid gap-0.5 text-xs whitespace-normal text-foreground/80">
-                          {r.reasons.map((reason) => (
-                            <span key={reason}>{reason}</span>
-                          ))}
-                        </span>
-                      )}
+                      <span className="block truncate text-xs font-normal text-muted-foreground">{r.headline}</span>
                     </span>
                   </SidebarMenuButton>
+                  {isSelected && stay.region && <AreaStays key={r.id} stay={stay} region={stay.region} places={places} onSave={onSave} />}
                 </SidebarMenuItem>
               )
             })}
@@ -119,6 +120,143 @@ export function StayView({ places, stay }: { places: Place[]; stay: StayState })
       </SidebarGroup>
     )
   })
+}
+
+/** Rows shown before "Show more". */
+const FEW = 5
+
+/** Why the chosen area is a good base, and the places to stay in it. Numbers match the pins on the map. */
+function AreaStays({ stay, region, places, onSave }: { stay: StayState; region: Region; places: Place[]; onSave: (stay: Stay) => void }) {
+  const [all, setAll] = useState(false)
+  const { hotels, filters, stayId } = stay
+  const { stays } = region
+  const priced = stays.some((s) => s.deals?.length)
+  // The first search in an area has nothing to keep showing.
+  const waiting = hotels === "loading" && !priced
+  const chosen = stays.findIndex((s) => s.id === stayId)
+  const shown = all || chosen >= FEW ? stays : stays.slice(0, FEW)
+  const more = stays.length - shown.length
+  return (
+    <div className="pt-1.5 pb-3 transition-opacity duration-150 ease-out starting:opacity-0">
+      {/* The first reason is the travel time, already on the row above. */}
+      {region.reasons.slice(1, 3).map((reason) => (
+        <p key={reason} className="px-2 text-xs leading-relaxed text-muted-foreground">
+          {reason}
+        </p>
+      ))}
+      <div className="flex min-h-8 items-center justify-between gap-2 px-2 pt-1">
+        <HotelStatus stay={stay} />
+        {priced && <StaySort stay={stay} />}
+      </div>
+      {waiting ? (
+        <div className="grid gap-1" aria-hidden>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex items-center gap-2.5 p-2">
+              <Skeleton className="size-10 shrink-0" />
+              <div className="grid flex-1 gap-1.5">
+                <Skeleton className="h-3 w-4/5" />
+                <Skeleton className="h-3 w-1/2" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <SidebarMenu className={cn("transition-opacity duration-150", hotels === "loading" && "opacity-50")}>
+          {shown.map((s, i) => (
+            <SidebarMenuItem key={s.id}>
+              <SidebarMenuButton isActive={s.id === stayId} onClick={() => stay.selectStay(s.id === stayId ? null : s.id)} className="h-auto gap-2.5 py-1.5 pr-11!">
+                <StayThumb stay={s} index={i} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{s.name}</span>
+                  <span className="flex items-baseline gap-2 text-xs font-normal text-muted-foreground tabular-nums">
+                    <span className="truncate">
+                      {s.rating && <Star />}
+                      {[s.rating ? ` ${s.rating.toFixed(1)}` : !priced && s.kind, formatDistance(s.km)].filter(Boolean).join(" · ")}
+                    </span>
+                    {s.deals?.[0] && (
+                      <span className="ml-auto shrink-0 text-sm font-semibold text-foreground">{formatPrice(s.deals[0].night, filters.currency)}</span>
+                    )}
+                  </span>
+                </span>
+              </SidebarMenuButton>
+              <AddStay stay={s} saved={isSaved(s, places)} onSave={onSave} />
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      )}
+      {!waiting && more > 0 && (
+        <Button size="sm" variant="ghost" className="w-full text-muted-foreground pointer-coarse:h-9" onClick={() => setAll(true)}>
+          Show {more} more
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function AddStay({ stay, saved, onSave }: { stay: Stay; saved: boolean; onSave: (stay: Stay) => void }) {
+  return (
+    <button
+      type="button"
+      // Not `disabled`, which would drop the keyboard's place in the list.
+      aria-disabled={saved}
+      aria-label={saved ? `${stay.name} is in your itinerary` : `Add ${stay.name} to your itinerary`}
+      title={saved ? "In your itinerary" : "Add to itinerary"}
+      onClick={() => !saved && onSave(stay)}
+      className={cn(
+        "absolute top-1/2 right-1.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border outline-none transition-[color,background-color,border-color,scale] duration-150 after:absolute after:-inset-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4",
+        saved
+          ? "cursor-default border-transparent bg-[#1a73e8] text-white"
+          : "border-border bg-background text-foreground hover:bg-muted active:scale-[0.94] motion-reduce:active:scale-100",
+      )}
+    >
+      {saved ? <CheckIcon /> : <PlusIcon />}
+    </button>
+  )
+}
+
+function StayThumb({ stay, index }: { stay: Stay; index: number }) {
+  const [broken, setBroken] = useState(false)
+  return (
+    <span className="relative size-10 shrink-0">
+      <span className="flex size-full items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground">
+        {stay.photo && !broken ? (
+          <img src={stay.photo} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="size-full object-cover" />
+        ) : (
+          <BedDoubleIcon />
+        )}
+      </span>
+      <span className="absolute -top-1 -left-1 flex size-4 items-center justify-center rounded-full bg-[#1a73e8] text-[9px] font-bold text-white ring-2 ring-sidebar tabular-nums">
+        {index + 1}
+      </span>
+    </span>
+  )
+}
+
+/** How the chosen area's hotel search went. */
+function HotelStatus({ stay }: { stay: StayState }) {
+  const { hotels, region, filters, setFilters } = stay
+  const count = region?.stays.length ?? 0
+  const text = {
+    idle: "",
+    dates: "Add dates to see prices",
+    loading: "Finding prices…",
+    failed: "Couldn't get prices just now",
+    unlisted: "No prices listed here",
+    empty: "Nothing matches your filters",
+    ready: `${count} stay${count === 1 ? "" : "s"}`,
+  }[hotels]
+  return (
+    <>
+      <span role="status" className="text-xs font-medium">
+        {text}
+      </span>
+      {hotels === "empty" && (
+        <Button size="xs" variant="outline" onClick={() => setFilters(clearFilters(filters))}>
+          Clear
+        </Button>
+      )}
+    </>
+  )
 }
 
 export function StayFooter({ places, stay }: { places: Place[]; stay: StayState }) {
@@ -137,14 +275,9 @@ export function StayFooter({ places, stay }: { places: Place[]; stay: StayState 
         disabled={busy || destinationsOf(places).length === 0}
         onClick={suggest}
       >
-        {busy ? <Loader2Icon className="animate-spin" /> : <SparklesIcon />}
+        {busy ? <Loader2Icon className="animate-spin" /> : <HouseIcon />}
         {regions && !busy ? "Suggest again" : "Suggest where to stay"}
       </Button>
-      {useGeoapify && regions && (
-        <p className="text-center text-[10px] text-muted-foreground">
-          <GeoapifyCredit />© OpenStreetMap
-        </p>
-      )}
     </>
   )
 }

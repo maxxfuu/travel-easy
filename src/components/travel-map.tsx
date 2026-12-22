@@ -176,7 +176,8 @@ function CameraController({
   }, [flyToPoint, selected])
 
   useEffect(() => {
-    if (candidate) flyToPoint(candidate.lat, candidate.lng)
+    // The search card covers the top half, and the cards at the bottom are away.
+    if (candidate) flyToPoint(candidate.lat, candidate.lng, insetRef.current / 2 + PHOTO_CARD_SHIFT)
   }, [flyToPoint, candidate])
 
   // Fit to the visible pins whenever the filter / focused day changes (and on first load).
@@ -192,7 +193,7 @@ function CameraController({
       return
     }
     map.flyToBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lng])), {
-      paddingTopLeft: [60, 70],
+      paddingTopLeft: [60, 112],
       paddingBottomRight: [60, 60 + insetRef.current],
       maxZoom: 15,
       duration: 0.8,
@@ -209,7 +210,7 @@ function RegionCamera({ region, bottomInset }: { region: Region; bottomInset: nu
   useEffect(() => {
     const { north, south, east, west } = boundsOf(region.outline)
     map.flyToBounds([[south, west], [north, east]], {
-      paddingTopLeft: [40, 50],
+      paddingTopLeft: [40, 84],
       paddingBottomRight: [40, 30 + bottomInset],
       duration: 0.8,
       animate: !skipMotion(),
