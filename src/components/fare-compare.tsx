@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Loader2Icon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { errorText } from "@/lib/api"
 import { compareFares, YEN_PER_MINUTE } from "@/lib/fares"
 import { formatMinutes } from "@/lib/route"
 import type { Place, TravelLeg } from "@/lib/types"
@@ -21,7 +22,7 @@ export function FareCompare({ from, to, leg, date }: { from: Place; to: Place; l
     try {
       setResult(await compareFares(from, to, leg, date))
     } catch (e) {
-      setError((e as Error).message)
+      setError(errorText(e))
     } finally {
       setLoading(false)
     }
@@ -36,7 +37,7 @@ export function FareCompare({ from, to, leg, date }: { from: Place; to: Place; l
         </Button>
         {error && (
           <p role="alert" className="text-destructive">
-            {tr(error)}
+            {error}
           </p>
         )}
       </div>

@@ -1,21 +1,15 @@
 import path from "node:path"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
-import { defineConfig, loadEnv } from "vite"
+import { defineConfig } from "vite"
 import { apiServer } from "./server/dev.ts"
-import { faresProxy } from "./server/fares.ts"
-import { sitePhotoProxy } from "./server/site-photo.ts"
 import { staysProxy } from "./server/stays.ts"
-import { yelpProxy } from "./server/yelp.ts"
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    sitePhotoProxy(),
     staysProxy(),
-    faresProxy(loadEnv(mode, import.meta.dirname, "NAVITIME_").NAVITIME_API_KEY),
-    yelpProxy(loadEnv(mode, import.meta.dirname, "YELP_").YELP_API_KEY),
     // Last, because it answers everything else under /api.
     apiServer(),
   ],
@@ -29,10 +23,12 @@ export default defineConfig(({ mode }) => ({
         app: path.resolve(import.meta.dirname, "app.html"),
         privacy: path.resolve(import.meta.dirname, "privacy.html"),
         terms: path.resolve(import.meta.dirname, "terms.html"),
+        // Vercel shows this one for an address that doesn't exist.
+        missing: path.resolve(import.meta.dirname, "404.html"),
       },
     },
   },
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "./src"), "@shared": path.resolve(import.meta.dirname, "./shared") },
   },
-}))
+})

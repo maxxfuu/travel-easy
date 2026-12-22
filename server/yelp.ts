@@ -1,9 +1,7 @@
-import type { IncomingMessage, ServerResponse } from "node:http"
-import type { Plugin } from "vite"
+import { ApiFailure } from "./http.js"
 
 /**
- * Serves /api/yelp-photo while Vite runs (dev and preview), so the Yelp key stays out of the browser.
- * Hosting the built site elsewhere needs the same small proxy there.
+ * A restaurant's photo from Yelp, so its key stays out of the browser.
  * Yelp's terms cap storage at 24 hours, so nothing here is cached or logged.
  */
 type Business = {
@@ -26,52 +24,26 @@ export function pickBusiness(name: string, businesses: Business[]): Business | n
   return same.sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity))[0] ?? null
 }
 
-async function handle(req: IncomingMessage, res: ServerResponse, key: string | undefined) {
-  const send = (status: number, body: unknown) => {
-    res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" })
-    res.end(JSON.stringify(body))
-  }
-  // Other websites open in the same browser mustn't be able to spend the quota.
-  const site = req.headers["sec-fetch-site"]
-  if (req.method !== "GET" || (site && site !== "same-origin")) return send(403, { error: "Not allowed." })
-  if (!key) return send(200, { enabled: false })
-
-  const query = new URL(req.url ?? "/", "http://localhost").searchParams
+/** `enabled` is false without a key; the page then stops asking. */
+export async function findYelpPhoto(query: URLSearchParams): Promise<{ enabled: boolean; photo?: { image?: string; url: string } | null }> {
+  const key = process.env.YELP_API_KEY
+  if (!key) return { enabled: false }
   const name = (query.get("name") ?? "").trim().slice(0, 100)
   const lat = Number(query.get("lat") || NaN)
   const lng = Number(query.get("lng") || NaN)
-  if (!name || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) return send(400, { error: "Invalid place." })
+  if (!name || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) throw new ApiFailure("bad_request", "Invalid place.")
 
-  try {
-    const params = new URLSearchParams({
-      term: name,
-      latitude: String(lat),
-      longitude: String(lng),
-      radius: "500",
-      limit: "10",
-    })
-    const r = await fetch(`https://api.yelp.com/v3/businesses/search?${params}`, {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(10_000),
-    })
-    if (!r.ok) {
-      // Say why in the terminal: in the app, the card just falls back to another photo.
-      console.warn(`[yelp] ${r.status}: ${r.status === 429 ? "request limit reached" : "check YELP_API_KEY and your Yelp plan"}`)
-      return send(502, { error: `Yelp couldn't answer (error ${r.status}).` })
-    }
-    const { businesses } = (await r.json()) as { businesses?: Business[] }
-    const found = pickBusiness(name, businesses ?? [])
-    send(200, { enabled: true, photo: found && { image: found.image_url, url: found.url } })
-  } catch {
-    send(502, { error: "Couldn't reach Yelp." })
+  const params = new URLSearchParams({ term: name, latitude: String(lat), longitude: String(lng), radius: "500", limit: "10" })
+  const r = await fetch(`https://api.yelp.com/v3/businesses/search?${params}`, {
+    headers: { Authorization: `Bearer ${key}` },
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null)
+  if (!r?.ok) {
+    // Say why in the log: in the app, the card just falls back to another photo.
+    if (r) console.warn(`yelp: ${r.status}, ${r.status === 429 ? "request limit reached" : "check YELP_API_KEY and your Yelp plan"}`)
+    throw new ApiFailure("unavailable", "Yelp isn't answering.")
   }
-}
-
-export function yelpProxy(key: string | undefined): Plugin {
-  const middleware = (req: IncomingMessage, res: ServerResponse) => void handle(req, res, key)
-  return {
-    name: "skyhop:yelp",
-    configureServer: (server) => void server.middlewares.use("/api/yelp-photo", middleware),
-    configurePreviewServer: (server) => void server.middlewares.use("/api/yelp-photo", middleware),
-  }
+  const { businesses } = (await r.json()) as { businesses?: Business[] }
+  const found = pickBusiness(name, businesses ?? [])
+  return { enabled: true, photo: found && { image: found.image_url, url: found.url } }
 }

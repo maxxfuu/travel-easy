@@ -1,4 +1,5 @@
 import type { Place, TravelLeg } from "./types"
+import { request } from "./api"
 import { msg } from "./i18n"
 
 /**
@@ -91,11 +92,9 @@ export async function compareFares(from: Place, to: Place, leg: TravelLeg, date:
     goal: `${to.lat.toFixed(6)},${to.lng.toFixed(6)}`,
     start_time: `${date > tomorrow ? date : tomorrow}T10:00:00`,
   })
-  const res = await fetch(`/api/fares?${params}`, { cache: "no-store" }).catch(() => null)
-  const body = (await res?.json().catch(() => null)) as { items?: NavitimeItem[]; error?: string } | null | undefined
-  if (!res?.ok || !body?.items) throw new Error(body?.error ?? msg("Fares aren't available here. Run the app with npm run dev."))
+  const { items } = await request<{ items: NavitimeItem[] }>("GET", `/fares?${params}`)
 
-  const options = body.items.map(toOption)
+  const options = items.map(toOption)
   const walk = leg.steps.every((s) => s.mode === "walk") ? leg.minutes : leg.others?.find((o) => o.mode === "walk")?.minutes
   if (walk !== undefined && walk <= MAX_WALK_MIN) options.push({ minutes: walk, yen: 0, transfers: 0, rides: [] })
   return pickBest(options)

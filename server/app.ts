@@ -6,6 +6,7 @@ import { user } from "./db/schema.js"
 import { ApiFailure, forLog, type Deps, type Env } from "./http.js"
 import { authConfig } from "./auth.js"
 import { requireUser, sameOrigin } from "./session.js"
+import { lookups } from "./routes/lookups.js"
 import { itineraries } from "./routes/itineraries.js"
 import { me } from "./routes/me.js"
 
@@ -36,6 +37,7 @@ export function createApp({ db, auth }: Deps) {
   app.use("/itineraries/*", sameOrigin, requireUser)
   app.route("/me", me)
   app.route("/itineraries", itineraries)
+  app.route("/", lookups)
 
   app.notFound((c) => c.json(failure("not_found", "There's nothing here."), 404))
   app.onError((e, c) => {

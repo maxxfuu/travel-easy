@@ -25,6 +25,9 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 | `PUT /me/avatar` | the image itself | `{ image }` | WebP, PNG or JPEG up to 512 KB, checked by content |
 | `GET /me/avatar` | | the image | `ETag`, private cache |
 | `DELETE /me/avatar` | | 204 | |
+| `GET /fares?start&goal&start_time` | | `{ items }` | Train routes in Japan from NAVITIME, never stored. 20 a day per person. 503 without `NAVITIME_API_KEY` |
+| `GET /site-photo?url` | | `{ image, description }` | What a hotel's own website shows in link previews. Only public addresses are visited |
+| `GET /yelp-photo?name&lat&lng` | | `{ enabled, photo }` | `enabled` is false without `YELP_API_KEY` |
 | `GET /itineraries` | | `ItineraryList` | Oldest first |
 | `POST /itineraries` | `CreateItinerary` | 201 `FullItinerary` | Empty, or with a whole trip; `open` makes it the current one |
 | `GET /itineraries/:id` | | `FullItinerary` | |

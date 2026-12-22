@@ -1,0 +1,124 @@
+/** The questions the planner asks other services through the server. Nothing here leaves this computer. */
+import http from "node:http"
+import type { AddressInfo } from "node:net"
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
+import { findSitePhoto, mayVisit, publicLookup, readPreview } from "../server/site-photo.js"
+import { browser, makeApp, ok, refused, signUp, type Person, type TestApp } from "./helpers.js"
+
+let t: TestApp
+let who: Person
+beforeAll(async () => {
+  t = await makeApp()
+})
+beforeEach(async () => {
+  who = await signUp(t)
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
+
+const TRIP = "/fares?start=35.0,135.7&goal=34.9,135.8&start_time=2027-01-10T09:00:00"
+
+describe("who may ask", () => {
+  test.each([TRIP, "/yelp-photo?name=Ramen&lat=35&lng=135", "/site-photo?url=https://example.com"])("%s needs an account", async (path) => {
+    await refused(browser(t).get(path), 401)
+  })
+})
+
+describe("GET /fares", () => {
+  test("asks for the quickest and the cheapest", async () => {
+    vi.stubEnv("NAVITIME_API_KEY", "secret")
+    const asked: URL[] = []
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(new URL(url))
+      return Response.json({ items: [{ order: new URL(url).searchParams.get("order") }] })
+    })
+    expect(await ok(who.get(TRIP))).toEqual({ items: [{ order: "time" }, { order: "fare" }] })
+    expect(asked).toHaveLength(2)
+    expect(asked[0].searchParams.get("start")).toBe("35.0,135.7")
+  })
+
+  test("says so without a key, and asks nobody", async () => {
+    vi.stubEnv("NAVITIME_API_KEY", "")
+    const fetch = vi.fn()
+    vi.stubGlobal("fetch", fetch)
+    await refused(who.get(TRIP), 503)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  test("turns away anything but a trip", async () => {
+    vi.stubEnv("NAVITIME_API_KEY", "secret")
+    await refused(who.get("/fares?start=x&goal=34.9,135.8&start_time=2027-01-10T09:00:00"), 400)
+  })
+
+  test("doesn't repeat what NAVITIME said", async () => {
+    vi.stubEnv("NAVITIME_API_KEY", "secret")
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    vi.stubGlobal("fetch", async () => new Response("key secret is wrong", { status: 403 }))
+    const res = await who.get(TRIP)
+    expect(res.status).toBe(503)
+    expect(await res.text()).not.toContain("secret")
+  })
+
+  test("one person can't use up everyone's", async () => {
+    vi.stubEnv("NAVITIME_API_KEY", "secret")
+    vi.stubGlobal("fetch", async () => Response.json({ items: [] }))
+    for (let i = 0; i < 20; i++) await ok(who.get(TRIP))
+    await refused(who.get(TRIP), 422)
+    await ok((await signUp(t)).get(TRIP))
+  })
+})
+
+describe("GET /yelp-photo", () => {
+  test("is off without a key", async () => {
+    vi.stubEnv("YELP_API_KEY", "")
+    expect(await ok(who.get("/yelp-photo?name=Ramen&lat=35&lng=135"))).toEqual({ enabled: false })
+  })
+
+  test("finds the one with the same name", async () => {
+    vi.stubEnv("YELP_API_KEY", "secret")
+    vi.stubGlobal("fetch", async () => Response.json({ businesses: [{ name: "Ramen Sen", image_url: "https://i/1.jpg", url: "https://y/1" }] }))
+    expect(await ok(who.get("/yelp-photo?name=Ramen%20Sen&lat=35&lng=135"))).toEqual({ enabled: true, photo: { image: "https://i/1.jpg", url: "https://y/1" } })
+  })
+})
+
+describe("GET /site-photo", () => {
+  test.each([
+    "http://127.0.0.1/", "http://localhost/", "http://10.0.0.1/", "http://192.168.1.1/", "http://169.254.169.254/latest/meta-data/", "http://[::1]/",
+    "http://[::ffff:127.0.0.1]/", "http://2130706433/", "http://0x7f.1/", "http://0.0.0.0/", "file:///etc/passwd", "https://example.com:5432/", "nonsense",
+  ])("never visits %s", async (url) => {
+    const request = vi.spyOn(http, "request")
+    expect(await ok(who.get(`/site-photo?url=${encodeURIComponent(url)}`))).toEqual({ image: null, description: null })
+    // A name is only turned away once it's looked up; everything else before that.
+    if (!url.includes("localhost")) expect(request).not.toHaveBeenCalled()
+  })
+
+  test("a name that points inside is never connected to", async () => {
+    let visits = 0
+    const server = http.createServer((_, res) => {
+      visits++
+      res.end("secret")
+    })
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+    const { port } = server.address() as AddressInfo
+    const error = await new Promise<Error | null>((resolve) =>
+      http.get({ host: "localhost", port, lookup: publicLookup }, () => resolve(null)).on("error", resolve),
+    )
+    server.close()
+    expect(error?.message).toBe("Not a public address.")
+    expect(visits).toBe(0)
+    expect(await findSitePhoto("http://localhost/")).toEqual({ image: null, description: null })
+  })
+
+  test("public addresses are fine", () => {
+    expect(mayVisit(new URL("https://example.com/hotel"))).toBe(true)
+    expect(mayVisit(new URL("http://93.184.215.14/"))).toBe(true)
+  })
+
+  test("reads the photo and description a page gives", () => {
+    const html = `<meta property="og:image" content="/a.jpg?x=1&amp;y=2"><meta name="description" content="A quiet inn beside the river, close to everything in town.">`
+    expect(readPreview(html, new URL("https://inn.example/en/"))).toMatchObject({ image: "https://inn.example/a.jpg?x=1&y=2" })
+  })
+})

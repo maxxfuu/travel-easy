@@ -101,6 +101,15 @@ Without this, someone who forgets their password can't get back in. It needs a d
 - [ ] Add a profile picture
 - [ ] Stays still shows hotel prices
 
+## Fares and restaurant photos (optional)
+
+In Vercel, add these under **Environment Variables** for **Production**, then redeploy. [Setup and details](guide.md) says where they come from.
+
+| Name | Without it |
+| --- | --- |
+| `NAVITIME_API_KEY` | **Compare fares** says fares aren't available |
+| `YELP_API_KEY` | Restaurants use photos from other sources |
+
 ## What the free database does
 
 - **It pauses when nobody uses it.** After about a week with too little activity Supabase stops the database, and nobody can log in or load a trip.

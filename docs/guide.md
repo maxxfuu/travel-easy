@@ -84,8 +84,8 @@ Personal use should stay within Google's free monthly allowances.
 4. Add `NAVITIME_API_KEY=...` to `.env.local` and restart `npm run dev`.
 
 Each comparison uses two requests. Local buses aren't covered, train times are averages, and line names are in Japanese.
-NAVITIME's terms don't allow storing its data, so fares are never saved with your trip. The key is only used by
-the local server (`server/fares.ts`); hosting the built site elsewhere needs the same small proxy.
+NAVITIME's terms don't allow storing its data, so fares are never saved with your trip. The key stays on
+the server (`server/fares.ts`). For the live site, add it in Vercel too: [Going live](deploy.md). Each person can compare 20 fares a day.
 
 ## Restaurant photos from Yelp
 
@@ -96,8 +96,8 @@ With a Yelp Places API key, restaurants on the day cards show their Yelp photo.
 2. Put it in `.env.local` as `YELP_API_KEY=...` and restart `npm run dev`.
 
 Without a key, or when Yelp has no listing with the same name nearby, the other photo sources are used. Yelp allows its
-content to be kept for 24 hours at most, so photos are never saved with your trip. The key is only used by the local server
-(`server/yelp.ts`); hosting the built site elsewhere needs the same small proxy.
+content to be kept for 24 hours at most, so photos are never saved with your trip. The key stays on the server
+(`server/yelp.ts`). For the live site, add it in Vercel too.
 
 ## Tests
 

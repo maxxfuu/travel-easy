@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" class="ice">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/app-icon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Page not found – SkyHop</title>
+    <meta name="robots" content="noindex" />
+    <link rel="stylesheet" href="/src/legal/legal.css" />
+    <script>
+      // Before first paint, so someone who chose dark never sees a white flash.
+      try { if ((localStorage.getItem("skyhop:landing-theme") ?? localStorage.getItem("travel-easy:landing-theme")) === "dark") document.documentElement.classList.add("dark") } catch {}
+    </script>
+  </head>
+  <body>
+    <main class="legal mx-auto flex min-h-svh max-w-md flex-col items-center justify-center px-6 pb-16 text-center">
+      <img src="/app-icon.svg" alt="" width="68" height="68" />
+      <h1 id="title" class="mt-7">This page isn't on the map</h1>
+      <p id="text">The address may be mistyped, or the page may have moved.</p>
+      <p><a id="home" href="/">Go to SkyHop</a></p>
+    </main>
+    <script>
+      // The language picked in the app, or else the browser's.
+      let lang = navigator.language.slice(0, 2)
+      try { lang = localStorage.getItem("skyhop:language") ?? lang } catch {}
+      const words = {
+        zh: ["页面不存在", "地图上找不到这个页面", "地址可能输错了，或者页面已经移走。", "前往 SkyHop"],
+        es: ["Página no encontrada", "Esta página no está en el mapa", "Puede que la dirección tenga un error o que la página se haya movido.", "Ir a SkyHop"],
+      }[lang]
+      if (words) {
+        document.documentElement.lang = lang === "zh" ? "zh-CN" : lang
+        document.title = `${words[0]} – SkyHop`
+        ;["title", "text", "home"].forEach((id, i) => (document.getElementById(id).textContent = words[i + 1]))
+      }
+    </script>
+  </body>
+</html>
