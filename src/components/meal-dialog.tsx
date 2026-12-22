@@ -1,0 +1,43 @@
+import { useState } from "react"
+import { CircleHelpIcon, CoffeeIcon, MoonIcon, SunIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { MEALS } from "@/lib/meals"
+import type { Meal, Place } from "@/lib/types"
+
+const ICONS = { breakfast: CoffeeIcon, lunch: SunIcon, dinner: MoonIcon, unsure: CircleHelpIcon }
+
+/** Asks which meal a place is for, right after it lands in a food category. */
+export function MealDialog({ place, onPick, onClose }: { place: Place; onPick: (meal: Meal) => void; onClose: () => void }) {
+  // Closes first and unmounts after, so the exit animation can play.
+  const [open, setOpen] = useState(true)
+  return (
+    <Dialog open={open} onOpenChange={setOpen} onOpenChangeComplete={(isOpen) => !isOpen && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Which meal is {place.name} for?</DialogTitle>
+          <DialogDescription>You can change this later from the place's menu.</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-2">
+          {MEALS.map(({ id, label }) => {
+            const Icon = ICONS[id]
+            return (
+              <Button
+                key={id}
+                variant={place.meal === id ? "default" : "outline"}
+                className="h-auto flex-col gap-1.5 py-3"
+                onClick={() => {
+                  onPick(id)
+                  setOpen(false)
+                }}
+              >
+                <Icon className="size-5" />
+                {label}
+              </Button>
+            )
+          })}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}

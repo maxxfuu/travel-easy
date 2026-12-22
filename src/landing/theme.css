@@ -1,0 +1,59 @@
+/* The landing page's colours: a bright, icy blue on white, or on dark gray. Applied by `ice` on <html>. */
+.ice {
+  --foreground: #0b1b2e;
+  --card-foreground: #0b1b2e;
+  --popover-foreground: #0b1b2e;
+  --primary: #0070e0;
+  --primary-foreground: #fff;
+  --secondary: #e3f3ff;
+  --secondary-foreground: #0058b3;
+  --muted: #eef7ff;
+  --muted-foreground: #51667d;
+  --accent: #e3f3ff;
+  --accent-foreground: #0058b3;
+  --border: #d3e6f7;
+  --input: #c4def4;
+  --ring: #22b1ff;
+  --gloss: linear-gradient(168deg, #fff 8%, #dbeaf6 46%, #f3faff 54%, #c6dff3);
+  --gloss-edge: inset 0 1px 0 #fff, inset 0 -1px 0 #ffffffb3, inset 0 0 0 1px #0b4d8a2e, 0 3px 10px -2px #0b4d8a40;
+  --sidebar: #f6fbff;
+  --sidebar-accent: #e3f3ff;
+}
+
+.ice.dark {
+  --background: #16181b;
+  --foreground: #f1f4f7;
+  --card: #1e2125;
+  --card-foreground: #f1f4f7;
+  --popover: #25292e;
+  --popover-foreground: #f1f4f7;
+  --primary: #38b2ff;
+  --primary-foreground: #04192c;
+  --secondary: #1b3a54;
+  --secondary-foreground: #a9ddff;
+  --muted: #272b30;
+  --muted-foreground: #a0a9b3;
+  --accent: #2c3239;
+  --accent-foreground: #f1f4f7;
+  --border: #ffffff1a;
+  --input: #ffffff26;
+  --ring: #38b2ff;
+  --gloss: linear-gradient(168deg, #ffffff47, #ffffff14 46%, #ffffff2b);
+  --gloss-edge: inset 0 .5px 0 #ffffff9e, inset 0 -.5px 0 #ffffff33, inset 0 0 0 .5px #ffffff33, 0 4px 14px #00000061;
+  --sidebar: #1b1e22;
+  --sidebar-accent: #2c3239;
+}
+
+/* A slow drift, too gentle to pull the eye from the text. */
+@keyframes cloud {
+  from { translate: -14px 0; }
+  to { translate: 14px 4px; }
+}
+
+.ice .animate-cloud {
+  animation: cloud 26s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ice .animate-cloud { animation: none; }
+}

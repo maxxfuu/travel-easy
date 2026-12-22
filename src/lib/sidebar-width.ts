@@ -1,0 +1,14 @@
+const KEY = "travel-easy:sidebar-width"
+export const DEFAULT_WIDTH = 256
+export const MIN_WIDTH = 224
+
+/** Always leaves room for the map. */
+export const maxWidth = () => Math.max(MIN_WIDTH, Math.min(720, Math.round(window.innerWidth * 0.6)))
+export const clampWidth = (w: number) => Math.min(maxWidth(), Math.max(MIN_WIDTH, Math.round(w)))
+
+export function loadSidebarWidth() {
+  const saved = Number(localStorage.getItem(KEY))
+  return saved > 0 ? clampWidth(saved) : DEFAULT_WIDTH
+}
+
+export const saveSidebarWidth = (w: number) => localStorage.setItem(KEY, String(w))

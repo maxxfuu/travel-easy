@@ -1,0 +1,334 @@
+import { useCallback, useEffect, useMemo, useRef } from "react"
+import L from "leaflet"
+import "leaflet/dist/leaflet.css"
+import "maplibre-gl/dist/maplibre-gl.css"
+import { setWorkerUrl } from "maplibre-gl"
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"
+import { maplibreGL } from "@maplibre/maplibre-gl-leaflet"
+import { Circle, CircleMarker, MapContainer, Marker, Polyline, Popup, Tooltip, ZoomControl, useMap, useMapEvents } from "react-leaflet"
+import { PlacePopupContent } from "@/components/map-shared"
+import { ROUTE_BLUE, pinMarkup, pinSize, type PinOptions } from "@/lib/pins"
+import { loadMapStyle } from "@/lib/map-style"
+import { skipMotion } from "@/lib/motion"
+import { setMapView } from "@/lib/map-view"
+import { enableSmoothWheelZoom } from "@/lib/smooth-wheel-zoom"
+import { REGION_KM, type Region } from "@/lib/sojourn"
+import type { Candidate, Category, Day, Place } from "@/lib/types"
+
+// MapLibre locates its worker relative to its own file, which bundling breaks — point it at Vite's bundled copy.
+setWorkerUrl(maplibreWorkerUrl)
+
+const DEFAULT_CENTER: [number, number] = [20, 0]
+const DEFAULT_ZOOM = 2
+const MIN_ZOOM = 2
+const MAX_ZOOM = 20
+
+const ATTRIBUTION =
+  '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
+
+function pinIcon(opts: PinOptions = {}) {
+  const size = pinSize(opts)
+  return L.divIcon({
+    html: pinMarkup(opts),
+    className: "te-pin-wrapper",
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size - 2],
+    popupAnchor: [0, -size + 6],
+  })
+}
+
+/** Renders the vector basemap underneath Leaflet's markers. */
+function Basemap() {
+  const map = useMap()
+  useEffect(() => {
+    let layer: L.MaplibreGL | null = null
+    let cancelled = false
+    // Draw in the same frame as the pins; otherwise the map trails them by one frame while zooming.
+    const redraw = () => layer?.getMaplibreMap()?.redraw()
+    loadMapStyle().then((style) => {
+      if (cancelled) return
+      layer = maplibreGL({
+        style,
+        attribution: ATTRIBUTION,
+        // Keep loading what we zoom past, so there's always something sharp to show.
+        cancelPendingTileRequestsWhileZooming: false,
+      } as L.LeafletMaplibreGLOptions)
+      layer.addTo(map)
+      map.on("zoom", redraw)
+    })
+    return () => {
+      cancelled = true
+      map.off("zoom", redraw)
+      layer?.remove()
+    }
+  }, [map])
+  return null
+}
+
+/**
+ * Keeps Leaflet's size in sync when the sidebar opens/closes, and stops zooming out past the
+ * point where the world (256px × 2^zoom square) would no longer fill the window, leaving grey bands.
+ */
+function ResizeWatcher() {
+  const map = useMap()
+  useEffect(() => {
+    const el = map.getContainer()
+    let left = el.getBoundingClientRect().left
+    const update = () => {
+      map.invalidateSize({ pan: false })
+      // Hold the map still on screen while its left edge moves with the sidebar.
+      const nowLeft = el.getBoundingClientRect().left
+      if (nowLeft !== left) map.panBy([nowLeft - left, 0], { animate: false })
+      left = nowLeft
+      const { y } = map.getSize()
+      // The world wraps horizontally, so only the height needs to be filled.
+      const minZoom = Math.max(MIN_ZOOM, Math.ceil(Math.log2(Math.max(y, 1) / 256)))
+      map.setMinZoom(minZoom)
+      if (map.getZoom() < minZoom) map.setZoom(minZoom, { animate: false })
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [map])
+  return null
+}
+
+function SmoothWheelZoom() {
+  const map = useMap()
+  useEffect(() => enableSmoothWheelZoom(map), [map])
+  return null
+}
+
+/** Clicking empty map clears the selection. */
+function MapClickHandler({ onClick }: { onClick: () => void }) {
+  useMapEvents({ click: onClick })
+  return null
+}
+
+/** Moves the camera in response to selection, new candidates and filter changes. */
+function CameraController({
+  places,
+  selected,
+  candidate,
+  fitKey,
+  bottomInset,
+}: {
+  places: Place[]
+  selected: Place | null
+  candidate: Candidate | null
+  fitKey: string
+  bottomInset: number
+}) {
+  const map = useMap()
+  // Let search prefer places near what's on screen.
+  useEffect(() => {
+    const report = () => {
+      const { lat, lng } = map.getCenter()
+      setMapView({ lat, lng, zoom: map.getZoom() })
+    }
+    report()
+    map.on("moveend", report)
+    return () => {
+      map.off("moveend", report)
+      setMapView(null)
+    }
+  }, [map])
+
+  const insetRef = useRef(bottomInset)
+  useEffect(() => {
+    insetRef.current = bottomInset
+  }, [bottomInset])
+
+  // Fly so the point sits in the middle of the area not covered by the bottom overlay.
+  const flyToPoint = useCallback(
+    (lat: number, lng: number) => {
+      const zoom = Math.max(map.getZoom(), 14)
+      const center = map.unproject(map.project([lat, lng], zoom).add([0, insetRef.current / 2]), zoom)
+      map.flyTo(center, zoom, { duration: 0.8, animate: !skipMotion() })
+    },
+    [map],
+  )
+
+  useEffect(() => {
+    if (selected) flyToPoint(selected.lat, selected.lng)
+  }, [flyToPoint, selected])
+
+  useEffect(() => {
+    if (candidate) flyToPoint(candidate.lat, candidate.lng)
+  }, [flyToPoint, candidate])
+
+  // Fit to the visible pins whenever the filter / focused day changes (and on first load).
+  const placesRef = useRef(places)
+  useEffect(() => {
+    placesRef.current = places
+  }, [places])
+  useEffect(() => {
+    const pts = placesRef.current
+    if (pts.length === 0) return
+    if (pts.length === 1) {
+      flyToPoint(pts[0].lat, pts[0].lng)
+      return
+    }
+    map.flyToBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lng])), {
+      paddingTopLeft: [60, 70],
+      paddingBottomRight: [60, 60 + insetRef.current],
+      maxZoom: 15,
+      duration: 0.8,
+      animate: !skipMotion(),
+    })
+  }, [map, fitKey, flyToPoint])
+
+  return null
+}
+
+/** Frames the suggested area whenever a different one is chosen. */
+function RegionCamera({ region, bottomInset }: { region: Region; bottomInset: number }) {
+  const map = useMap()
+  useEffect(() => {
+    map.flyToBounds(L.latLng(region.lat, region.lng).toBounds(REGION_KM * 2000), {
+      paddingTopLeft: [40, 50],
+      paddingBottomRight: [40, 30 + bottomInset],
+      duration: 0.8,
+      animate: !skipMotion(),
+    })
+  }, [map, region, bottomInset])
+  return null
+}
+
+function SelectedMarker({ place, label, children }: { place: Place; label?: number; children: React.ReactNode }) {
+  const ref = useRef<L.Marker>(null)
+  useEffect(() => {
+    ref.current?.openPopup()
+  }, [place.id])
+  return (
+    <Marker ref={ref} position={[place.lat, place.lng]} icon={pinIcon({ selected: true, label })} zIndexOffset={1000}>
+      {children}
+    </Marker>
+  )
+}
+
+export function TravelMap({
+  places,
+  categories,
+  days,
+  stopNumbers,
+  route,
+  selectedId,
+  candidate,
+  fitKey,
+  bottomInset = 0,
+  region,
+  stayId,
+  onSelectStay,
+  onSelect,
+}: {
+  places: Place[]
+  categories: Category[]
+  days: Day[]
+  /** Stop numbers to print in the pins (when a day is focused). */
+  stopNumbers?: Map<string, number>
+  /** Ordered stops to connect with a route line. */
+  route?: Place[]
+  selectedId: string | null
+  candidate: Candidate | null
+  fitKey: string
+  /** Height (px) of any overlay covering the bottom of the map. */
+  bottomInset?: number
+  /** Suggested area to stay, highlighted with its places to stay. */
+  region: Region | null
+  stayId: string | null
+  onSelectStay: (id: string) => void
+  onSelect: (id: string | null) => void
+}) {
+  const categoryOf = useMemo(() => {
+    const m = new Map(categories.map((c) => [c.id, c]))
+    return (p: Place) => m.get(p.categoryId)
+  }, [categories])
+
+  const selected = places.find((p) => p.id === selectedId) ?? null
+  const routeLine = useMemo<L.LatLngTuple[]>(() => (route ?? []).map((p) => [p.lat, p.lng]), [route])
+
+  const popup = (p: Place) => (
+    <Popup>
+      <PlacePopupContent place={p} category={categoryOf(p)} days={days} />
+    </Popup>
+  )
+
+  return (
+    <MapContainer
+      center={DEFAULT_CENTER}
+      zoom={DEFAULT_ZOOM}
+      minZoom={MIN_ZOOM}
+      maxZoom={MAX_ZOOM}
+      zoomSnap={0}
+      scrollWheelZoom={false}
+      maxBounds={[[-85, -100000], [85, 100000]]}
+      maxBoundsViscosity={1}
+      zoomControl={false}
+      worldCopyJump
+      className="size-full"
+    >
+      <Basemap />
+      <ZoomControl position="topright" />
+      <ResizeWatcher />
+      <SmoothWheelZoom />
+      <MapClickHandler onClick={() => onSelect(null)} />
+      <CameraController places={places} selected={selected} candidate={candidate} fitKey={fitKey} bottomInset={bottomInset} />
+
+      {region && (
+        <>
+          <RegionCamera region={region} bottomInset={bottomInset} />
+          <Circle
+            key={region.id}
+            center={[region.lat, region.lng]}
+            radius={REGION_KM * 1000}
+            interactive={false}
+            pathOptions={{ color: ROUTE_BLUE, weight: 2, fillColor: ROUTE_BLUE, fillOpacity: 0.12 }}
+          />
+          {region.stays.map((s) => (
+            <CircleMarker
+              key={s.id}
+              center={[s.lat, s.lng]}
+              radius={s.id === stayId ? 9 : 6}
+              pathOptions={{ color: "#fff", weight: 2, fillColor: ROUTE_BLUE, fillOpacity: 1 }}
+              bubblingMouseEvents={false}
+              eventHandlers={{ click: () => onSelectStay(s.id) }}
+            >
+              <Tooltip direction="top">{s.name}</Tooltip>
+            </CircleMarker>
+          ))}
+        </>
+      )}
+
+      {routeLine.length > 1 && (
+        <>
+          <Polyline positions={routeLine} pathOptions={{ color: "#fff", weight: 7, opacity: 0.9 }} />
+          <Polyline
+            positions={routeLine}
+            pathOptions={{ color: ROUTE_BLUE, weight: 4, opacity: 0.95, dashArray: "1 8", lineCap: "round" }}
+          />
+        </>
+      )}
+
+      {places
+        .filter((p) => p.id !== selectedId)
+        .map((p) => (
+          <Marker
+            key={p.id}
+            position={[p.lat, p.lng]}
+            icon={pinIcon({ label: stopNumbers?.get(p.id) })}
+            eventHandlers={{ click: () => onSelect(p.id) }}
+          />
+        ))}
+
+      {selected && (
+        <SelectedMarker key={selected.id} place={selected} label={stopNumbers?.get(selected.id)}>
+          {popup(selected)}
+        </SelectedMarker>
+      )}
+
+      {candidate && <Marker position={[candidate.lat, candidate.lng]} icon={pinIcon({ pending: true })} zIndexOffset={2000} />}
+    </MapContainer>
+  )
+}

@@ -1,0 +1,299 @@
+import { useMemo, useState } from "react"
+import { toast } from "sonner"
+import { AppSidebar, type View } from "@/components/app-sidebar"
+import { CategoryDialog } from "@/components/category-dialog"
+import { ConfirmDialog } from "@/components/confirm-dialog"
+import { DayDialog } from "@/components/day-dialog"
+import { CAROUSEL_HEIGHT, DayStopsCarousel } from "@/components/day-stops-carousel"
+import { APIProvider } from "@vis.gl/react-google-maps"
+import { GoogleTravelMap } from "@/components/google-travel-map"
+import { SOJOURN_HEIGHT, SojournCarousel } from "@/components/sojourn-carousel"
+import { TravelMap } from "@/components/travel-map"
+import { NotesDialog } from "@/components/notes-dialog"
+import { MealDialog } from "@/components/meal-dialog"
+import { isFoodCategory } from "@/lib/meals"
+import { loadSidebarWidth } from "@/lib/sidebar-width"
+import { GOOGLE_MAPS_API_KEY, useGoogle } from "@/lib/google"
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { Toaster } from "@/components/ui/sonner"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { useSojourn } from "@/hooks/use-sojourn"
+import { nextIsoDate } from "@/lib/geo"
+import { useTravelStore } from "@/lib/store"
+import { CATEGORY_COLORS, type Candidate, type Category, type Day, type Place } from "@/lib/types"
+
+type PendingSave = { candidate: Candidate; dayIds: string[] }
+
+export default function App() {
+  const store = useTravelStore()
+  const sojourn = useSojourn(store)
+  const [view, setView] = useState<View>("places")
+  const [categoryFilter, setCategoryFilter] = useState("all")
+  const [dayFilter, setDayFilter] = useState("all")
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [candidate, setCandidate] = useState<Candidate | null>(null)
+  const [searchKey, setSearchKey] = useState(0)
+  // SidebarResizer takes over the width from here; this only sets where it starts.
+  const [sidebarStyle] = useState(() => ({ "--sidebar-width": `${loadSidebarWidth()}px` }) as React.CSSProperties)
+  /** Place we're asking "which meal?" about. */
+  const [mealPlaceId, setMealPlaceId] = useState<string | null>(null)
+  const [notesPlaceId, setNotesPlaceId] = useState<string | null>(null)
+  const notesPlace = store.places.find((p) => p.id === notesPlaceId)
+  const mealPlace = store.places.find((p) => p.id === mealPlaceId)
+
+  // Dialogs remount (via `session`) each time they open, so they start from fresh state.
+  const [categoryDialog, setCategoryDialog] = useState<{
+    open: boolean
+    editing: Category | null
+    pending: PendingSave | null
+    session: number
+  }>({ open: false, editing: null, pending: null, session: 0 })
+  const [dayDialog, setDayDialog] = useState<{ open: boolean; editing: Day | null; session: number }>({
+    open: false,
+    editing: null,
+    session: 0,
+  })
+  const [deletingCategory, setDeletingCategory] = useState<Category | null>(null)
+  const [deletingDay, setDeletingDay] = useState<Day | null>(null)
+
+  // Filters can point at something that was just deleted; fall back to "all".
+  const activeCategory = store.categories.some((c) => c.id === categoryFilter) ? categoryFilter : "all"
+  const activeDay = store.days.find((d) => d.id === dayFilter) ?? null
+
+  // What the map shows depends on the tab: categories in Places, the focused day's route in Days.
+  const { mapPlaces, route, stopNumbers, fitKey } = useMemo(() => {
+    if (view === "days" && activeDay) {
+      const byId = new Map(store.places.map((p) => [p.id, p]))
+      const stops = activeDay.placeIds.map((id) => byId.get(id)).filter((p): p is Place => !!p)
+      return {
+        mapPlaces: stops,
+        route: stops,
+        stopNumbers: new Map(stops.map((p, i) => [p.id, i + 1])),
+        fitKey: `day:${activeDay.id}:${stops.length}`,
+      }
+    }
+    const places =
+      view === "places" && activeCategory !== "all"
+        ? store.places.filter((p) => p.categoryId === activeCategory)
+        : store.places
+    return { mapPlaces: places, route: undefined, stopNumbers: undefined, fitKey: `${view}:${activeCategory}` }
+  }, [view, activeDay, activeCategory, store.places])
+
+  const showCarousel = view === "days" && activeDay !== null && mapPlaces.length > 0
+
+  const region = view === "sojourn" ? sojourn.region : null
+
+  const unusedColor =
+    CATEGORY_COLORS.find((c) => !store.categories.some((cat) => cat.color === c)) ?? CATEGORY_COLORS[0]
+
+  const movePlace = (placeId: string, category: Category) => {
+    store.updatePlace(placeId, { categoryId: category.id })
+    if (isFoodCategory(category)) setMealPlaceId(placeId)
+  }
+
+  const savePlace = (
+    c: Candidate,
+    categoryId: string,
+    dayIds: string[],
+    category = store.categories.find((x) => x.id === categoryId),
+  ) => {
+    const place = store.addPlace(c, categoryId, dayIds)
+    setCandidate(null)
+    setSearchKey((k) => k + 1)
+    // Make sure the new pin is visible on the map.
+    if (view === "places" && activeCategory !== "all" && activeCategory !== categoryId) setCategoryFilter("all")
+    if (view === "days" && activeDay && !dayIds.includes(activeDay.id)) setDayFilter("all")
+    setSelectedId(place.id)
+    if (isFoodCategory(category)) setMealPlaceId(place.id)
+    const dayNames = store.days.filter((d) => dayIds.includes(d.id)).map((d) => d.name)
+    toast.success(`Saved “${place.name}”`, {
+      description: [category?.name, ...dayNames].filter(Boolean).join(" · ") || undefined,
+    })
+  }
+
+  const lastDay = store.days.at(-1)
+  const MapView = useGoogle ? GoogleTravelMap : TravelMap
+
+  const app = (
+    <TooltipProvider>
+      <SidebarProvider
+        style={sidebarStyle}
+        className="data-resizing:cursor-col-resize data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none"
+      >
+        <AppSidebar
+          store={store}
+          sojourn={sojourn}
+          view={view}
+          onViewChange={(v) => {
+            setView(v)
+            setSelectedId(null)
+          }}
+          categoryFilter={activeCategory}
+          onCategoryFilterChange={(f) => {
+            setCategoryFilter(f)
+            setSelectedId(null)
+          }}
+          dayFilter={activeDay?.id ?? "all"}
+          onDayFilterChange={(f) => {
+            setDayFilter(f)
+            setSelectedId(null)
+          }}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          candidate={candidate}
+          onCandidateChange={setCandidate}
+          searchKey={searchKey}
+          onSavePlace={savePlace}
+          onMovePlace={movePlace}
+          onEditNotes={setNotesPlaceId}
+          onNewCategory={(pending) =>
+            setCategoryDialog((d) => ({ open: true, editing: null, pending: pending ?? null, session: d.session + 1 }))
+          }
+          onEditCategory={(c) =>
+            setCategoryDialog((d) => ({ open: true, editing: c, pending: null, session: d.session + 1 }))
+          }
+          onDeleteCategory={setDeletingCategory}
+          onNewDay={() => setDayDialog((d) => ({ open: true, editing: null, session: d.session + 1 }))}
+          onEditDay={(day) => setDayDialog((d) => ({ open: true, editing: day, session: d.session + 1 }))}
+          onDeleteDay={setDeletingDay}
+        />
+        <SidebarInset className="relative min-w-0 isolate h-svh overflow-hidden">
+          <MapView
+            places={mapPlaces}
+            categories={store.categories}
+            days={store.days}
+            route={route}
+            stopNumbers={stopNumbers}
+            selectedId={selectedId}
+            candidate={candidate}
+            fitKey={fitKey}
+            bottomInset={showCarousel ? CAROUSEL_HEIGHT : region ? SOJOURN_HEIGHT : 0}
+            region={region}
+            stayId={sojourn.stayId}
+            onSelectStay={sojourn.selectStay}
+            onSelect={setSelectedId}
+          />
+          {showCarousel && activeDay && (
+            <DayStopsCarousel
+              day={activeDay}
+              stops={mapPlaces}
+              categories={store.categories}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+            />
+          )}
+          {region && (
+            <SojournCarousel
+              region={region}
+              sojourn={sojourn}
+              places={store.places}
+              onSave={(stay) => {
+                // The built-in "Places to Stay" can be deleted; then ask for a category instead.
+                if (store.categories.some((c) => c.id === "stays")) savePlace(stay, "stays", [])
+                else setCategoryDialog((d) => ({ open: true, editing: null, pending: { candidate: stay, dayIds: [] }, session: d.session + 1 }))
+              }}
+            />
+          )}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-[1000] flex items-center gap-2 p-3">
+            <SidebarTrigger className="pointer-events-auto size-9 rounded-lg border border-border bg-background shadow-md" />
+            {store.places.length === 0 && !candidate && (
+              <div className="pointer-events-auto rounded-lg border border-border bg-background px-3 py-2 text-sm text-muted-foreground shadow-md">
+                Search or paste a location in the sidebar to drop your first pin.
+              </div>
+            )}
+          </div>
+        </SidebarInset>
+      </SidebarProvider>
+
+      <CategoryDialog
+        key={`category-${categoryDialog.session}`}
+        open={categoryDialog.open}
+        onOpenChange={(open) => setCategoryDialog((d) => ({ ...d, open }))}
+        initial={categoryDialog.editing}
+        suggestedColor={unusedColor}
+        onSubmit={(name, color) => {
+          if (categoryDialog.editing) {
+            store.updateCategory(categoryDialog.editing.id, { name, color })
+            return
+          }
+          const created = store.addCategory(name, color)
+          const pending = categoryDialog.pending
+          if (pending) savePlace(pending.candidate, created.id, pending.dayIds, created)
+          else toast.success(`Created “${name}”`)
+        }}
+      />
+
+      {notesPlace && (
+        <NotesDialog
+          key={notesPlace.id}
+          place={notesPlace}
+          onSave={(notes) => store.updatePlace(notesPlace.id, { notes: notes || undefined })}
+          onClose={() => setNotesPlaceId(null)}
+        />
+      )}
+
+      {mealPlace && (
+        <MealDialog
+          key={mealPlace.id}
+          place={mealPlace}
+          onPick={(meal) => store.updatePlace(mealPlace.id, { meal })}
+          onClose={() => setMealPlaceId(null)}
+        />
+      )}
+
+      <DayDialog
+        key={`day-${dayDialog.session}`}
+        open={dayDialog.open}
+        onOpenChange={(open) => setDayDialog((d) => ({ ...d, open }))}
+        initial={dayDialog.editing}
+        suggestedName={`Day ${store.days.length + 1}`}
+        suggestedDate={lastDay ? nextIsoDate(lastDay.date) : ""}
+        onSubmit={(name, date) => {
+          if (dayDialog.editing) {
+            store.updateDay(dayDialog.editing.id, { name, date })
+            return
+          }
+          const day = store.addDay(name, date)
+          setView("days")
+          setDayFilter(day.id)
+          setSelectedId(null)
+        }}
+      />
+
+      <ConfirmDialog
+        open={deletingCategory !== null}
+        onOpenChange={(open) => !open && setDeletingCategory(null)}
+        title={`Delete “${deletingCategory?.name}”?`}
+        description={(() => {
+          const n = store.places.filter((p) => p.categoryId === deletingCategory?.id).length
+          return n > 0
+            ? `This also removes the ${n} place${n === 1 ? "" : "s"} saved in it (and from any days). This can't be undone.`
+            : "This category is empty. This can't be undone."
+        })()}
+        onConfirm={() => {
+          if (!deletingCategory) return
+          if (store.places.some((p) => p.id === selectedId && p.categoryId === deletingCategory.id)) setSelectedId(null)
+          store.deleteCategory(deletingCategory.id)
+        }}
+      />
+
+      <ConfirmDialog
+        open={deletingDay !== null}
+        onOpenChange={(open) => !open && setDeletingDay(null)}
+        title={`Delete “${deletingDay?.name}”?`}
+        description="The places on this day stay saved; only the day plan is removed."
+        onConfirm={() => deletingDay && store.deleteDay(deletingDay.id)}
+      />
+
+      <Toaster theme="light" position="bottom-right" />
+    </TooltipProvider>
+  )
+
+  return useGoogle ? (
+    <APIProvider apiKey={GOOGLE_MAPS_API_KEY} libraries={["places", "marker"]}>
+      {app}
+    </APIProvider>
+  ) : (
+    app
+  )
+}

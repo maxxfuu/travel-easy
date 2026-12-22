@@ -1,0 +1,47 @@
+import { distanceKm } from "./geo"
+import type { Candidate } from "./types"
+
+/** The Maps script loads in the background; wait for it rather than giving up on the first card. */
+async function placesLibrary(signal: AbortSignal) {
+  for (let i = 0; i < 50; i++) {
+    signal.throwIfAborted()
+    const load = globalThis.google?.maps?.importLibrary
+    if (load) return (await load("places")) as google.maps.PlacesLibrary
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  throw new Error("Google Maps didn't load")
+}
+
+async function findGooglePlace(place: Candidate, field: "photos" | "reviews", signal: AbortSignal) {
+  const { Place } = await placesLibrary(signal)
+  let found: google.maps.places.Place | undefined
+  if (place.googlePlaceId) {
+    found = new Place({ id: place.googlePlaceId })
+    await found.fetchFields({ fields: [field] })
+  } else {
+    const { places } = await Place.searchByText({
+      textQuery: place.name,
+      fields: [field, "location"],
+      locationBias: { center: { lat: place.lat, lng: place.lng }, radius: 300 },
+      maxResultCount: 1,
+    })
+    const at = places[0]?.location
+    // The location is only a preference to Google, so make sure this is the same place.
+    if (at && distanceKm(place, { lat: at.lat(), lng: at.lng() }) < 0.3) found = places[0]
+  }
+  return found
+}
+
+/** What Google's reviewers wrote: at most five reviews. */
+export async function findGoogleReviews(place: Candidate, signal: AbortSignal): Promise<string[]> {
+  const found = await findGooglePlace(place, "reviews", signal)
+  return (found?.reviews ?? []).flatMap((r) => (r.text ? [r.text] : []))
+}
+
+/** The top Google Maps photo of a place, which covers restaurants and shops that Wikipedia doesn't. */
+export async function findGooglePhoto(place: Candidate, signal: AbortSignal): Promise<{ image: string; credit: string } | null> {
+  const photo = (await findGooglePlace(place, "photos", signal))?.photos?.[0]
+  if (!photo) return null
+  const authors = photo.authorAttributions.map((a) => a.displayName).join(", ")
+  return { image: photo.getURI({ maxWidth: 576 }), credit: [authors, "Google"].filter(Boolean).join(" · ") }
+}

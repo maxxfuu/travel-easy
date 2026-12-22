@@ -1,0 +1,73 @@
+# Setup and details
+
+Everything the planner does, and the optional keys that add to it. For a quick look, see the [README](../README.md).
+
+Plan a trip on a map: search or paste a location, drop a pin, and file it under a category
+(e.g. **Destinations**, **Places to Stay**, **Places to Eat**) so you can see where you're staying relative to where you're going.
+
+```bash
+npm install
+npm run dev
+```
+
+The landing page is at `/landing.html` (`src/landing`), and links to the planner at `/`.
+
+- **Search / paste** — place names, addresses, `lat, lng` pairs, or Google Maps links (pasting searches immediately).
+- **Categories** — create, rename, recolour and delete; filter the map and list by category with the chips.
+- **Drag and drop** — drag a place onto another category in the sidebar to move it.
+- **Photos** — from Wikipedia and Wikimedia Commons, plus Google Maps photos (restaurants, shops) with a Google key.
+- **Notes** — write anything about a place from its ⋯ menu.
+- **Stays** — suggests the best areas to stay for your saved places and days, says why, and highlights each on the map with its
+  hotels, hostels and guest houses (OpenStreetMap). Airbnb opens on the same area and dates, and Google Hotels compares prices.
+- **What to order** — food places on the day cards show a dish to try with an example photo of it. The dish comes from your notes,
+  then the one most mentioned in Google reviews (with a Google key), then the restaurant's name or OpenStreetMap cuisine.
+- **Meals** — places in a food category can be marked breakfast, lunch, dinner or not sure.
+- **Resizable sidebar** — drag its right edge; double-click to reset.
+- **Collapsible days** — with All days showing, click a day's title to hide or show its stops.
+- **Best route** — a day's ⋯ menu orders its stops with breakfast first, lunch around midday and dinner last, choosing the
+  quickest of walking, cycling and public transport for each leg (OSRM and [Transitous](https://transitous.org), no key needed).
+  Food places without a meal tag get a best guess from their name, notes, cuisine, opening hours and country.
+- **Fares in Japan** — press **Compare fares** on a leg for the fastest, cheapest and best value trains (needs a free key, below).
+- **Distances** — select a place to see straight-line distances to every other pin.
+- Data is saved in your browser (localStorage).
+
+## Accurate search with Google (recommended)
+
+Without a key, search uses OpenStreetMap (Photon while typing, plus Nominatim on Enter), preferring places near
+what the map shows. It still misses many businesses, English names and misspellings.
+With a key, the app uses Google Places search and a Google map instead.
+
+1. In [Google Cloud Console](https://console.cloud.google.com), create a project and add billing.
+2. Enable **Maps JavaScript API** and **Places API (New)**.
+3. Create an API key. Restrict it to your site's address (e.g. `http://localhost:5173/*`) and to those two APIs,
+   and set a daily quota and a budget alert.
+4. `cp .env.example .env.local`, paste the key in, and restart `npm run dev`.
+
+Personal use should stay within Google's free monthly allowances.
+
+## Fares in Japan (optional)
+
+1. Sign up at [RapidAPI](https://rapidapi.com) and open
+   [NAVITIME Route(totalnavi)](https://rapidapi.com/navitimejapan-navitimejapan/api/navitime-route-totalnavi).
+2. Under **Pricing**, subscribe to **Basic**: free, 500 requests a month, and it stops at the limit.
+3. Copy the `X-RapidAPI-Key` value from the **Endpoints** tab.
+4. Add `NAVITIME_API_KEY=...` to `.env.local` and restart `npm run dev`.
+
+Each comparison uses two requests. Local buses aren't covered, train times are averages, and line names are in Japanese.
+NAVITIME's terms don't allow storing its data, so fares are never saved with your trip. The key is only used by
+the local server (`server/fares.ts`); hosting the built site elsewhere needs the same small proxy.
+
+## Restaurant photos from Yelp
+
+With a Yelp Places API key, restaurants on the day cards show their Yelp photo.
+
+1. Sign up at [Yelp's developer site](https://docs.developer.yelp.com/docs/places-intro) and create a key. Photos need a plan that
+   includes them; there's a 30-day trial, then a monthly fee.
+2. Put it in `.env.local` as `YELP_API_KEY=...` and restart `npm run dev`.
+
+Without a key, or when Yelp has no listing with the same name nearby, the other photo sources are used. Yelp allows its
+content to be kept for 24 hours at most, so photos are never saved with your trip. The key is only used by the local server
+(`server/yelp.ts`); hosting the built site elsewhere needs the same small proxy.
+
+Stack: Vite, React, TypeScript, Tailwind v4, shadcn/ui (sidebar), Leaflet + MapLibre with the
+[OpenFreeMap](https://openfreemap.org) dark style, and OpenStreetMap (Photon and Nominatim) for geocoding. No API keys needed.

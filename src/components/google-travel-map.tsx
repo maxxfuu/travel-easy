@@ -1,0 +1,261 @@
+import { useCallback, useEffect, useMemo, useRef } from "react"
+import {
+  AdvancedMarker,
+  Circle,
+  InfoWindow,
+  Map,
+  Polyline,
+  useAdvancedMarkerRef,
+  useMap,
+} from "@vis.gl/react-google-maps"
+import { PlacePopupContent } from "@/components/map-shared"
+import { ROUTE_BLUE, pinMarkup, type PinOptions } from "@/lib/pins"
+import { GOOGLE_MAPS_MAP_ID } from "@/lib/google"
+import { REGION_KM, type Region } from "@/lib/sojourn"
+import type { Candidate, Category, Day, Place } from "@/lib/types"
+
+const MAX_FIT_ZOOM = 15
+const FOCUS_ZOOM = 15
+
+function Pin(opts: PinOptions) {
+  // pinMarkup only interpolates numbers and fixed colours, never user text.
+  return <div dangerouslySetInnerHTML={{ __html: pinMarkup(opts) }} />
+}
+
+/** Moves the camera in response to selection, new candidates and filter changes. */
+function CameraController({
+  places,
+  selected,
+  candidate,
+  fitKey,
+  bottomInset,
+}: {
+  places: Place[]
+  selected: Place | null
+  candidate: Candidate | null
+  fitKey: string
+  bottomInset: number
+}) {
+  const map = useMap()
+  const insetRef = useRef(bottomInset)
+  const placesRef = useRef(places)
+  useEffect(() => {
+    insetRef.current = bottomInset
+    placesRef.current = places
+  }, [bottomInset, places])
+
+  // Centre the point in the part of the map not covered by the bottom overlay.
+  const focus = useCallback(
+    (lat: number, lng: number) => {
+      if (!map) return
+      const zoom = Math.max(map.getZoom() ?? 0, FOCUS_ZOOM)
+      if (map.getZoom() !== zoom) map.setZoom(zoom)
+      const projection = map.getProjection()
+      if (!projection) {
+        map.panTo({ lat, lng })
+        return
+      }
+      const point = projection.fromLatLngToPoint({ lat, lng })
+      if (!point) return
+      const shifted = new google.maps.Point(point.x, point.y + insetRef.current / 2 / 2 ** zoom)
+      map.panTo(projection.fromPointToLatLng(shifted) ?? { lat, lng })
+    },
+    [map],
+  )
+
+  useEffect(() => {
+    if (selected) focus(selected.lat, selected.lng)
+  }, [focus, selected])
+
+  useEffect(() => {
+    if (candidate) focus(candidate.lat, candidate.lng)
+  }, [focus, candidate])
+
+  useEffect(() => {
+    if (!map) return
+    const pts = placesRef.current
+    if (pts.length === 0) return
+    if (pts.length === 1) {
+      focus(pts[0].lat, pts[0].lng)
+      return
+    }
+    const bounds = new google.maps.LatLngBounds()
+    pts.forEach((p) => bounds.extend(p))
+    map.fitBounds(bounds, { top: 70, left: 60, right: 60, bottom: 60 + insetRef.current })
+    const listener = google.maps.event.addListenerOnce(map, "idle", () => {
+      if ((map.getZoom() ?? 0) > MAX_FIT_ZOOM) map.setZoom(MAX_FIT_ZOOM)
+    })
+    return () => listener.remove()
+  }, [map, fitKey, focus])
+
+  return null
+}
+
+/** Frames the suggested area whenever a different one is chosen. */
+function RegionCamera({ region, bottomInset }: { region: Region; bottomInset: number }) {
+  const map = useMap()
+  useEffect(() => {
+    if (!map) return
+    const dLat = REGION_KM / 111
+    const dLng = dLat / Math.cos((region.lat * Math.PI) / 180)
+    map.fitBounds(
+      { north: region.lat + dLat, south: region.lat - dLat, east: region.lng + dLng, west: region.lng - dLng },
+      { top: 50, left: 40, right: 40, bottom: 30 + bottomInset },
+    )
+  }, [map, region, bottomInset])
+  return null
+}
+
+function SelectedMarker({
+  place,
+  label,
+  category,
+  days,
+  onClose,
+}: {
+  place: Place
+  label?: number
+  category?: Category
+  days: Day[]
+  onClose: () => void
+}) {
+  const [ref, marker] = useAdvancedMarkerRef()
+  return (
+    <>
+      <AdvancedMarker ref={ref} position={place} zIndex={1000}>
+        <Pin selected label={label} />
+      </AdvancedMarker>
+      {marker && (
+        <InfoWindow anchor={marker} onCloseClick={onClose} headerDisabled>
+          <PlacePopupContent place={place} category={category} days={days} />
+        </InfoWindow>
+      )}
+    </>
+  )
+}
+
+/** Same behaviour as TravelMap, drawn on Google Maps. */
+export function GoogleTravelMap({
+  places,
+  categories,
+  days,
+  stopNumbers,
+  route,
+  selectedId,
+  candidate,
+  fitKey,
+  bottomInset = 0,
+  region,
+  stayId,
+  onSelectStay,
+  onSelect,
+}: {
+  places: Place[]
+  categories: Category[]
+  days: Day[]
+  stopNumbers?: globalThis.Map<string, number>
+  route?: Place[]
+  selectedId: string | null
+  candidate: Candidate | null
+  fitKey: string
+  bottomInset?: number
+  /** Suggested area to stay, highlighted with its places to stay. */
+  region: Region | null
+  stayId: string | null
+  onSelectStay: (id: string) => void
+  onSelect: (id: string | null) => void
+}) {
+  const categoryOf = useMemo(() => {
+    const m = new globalThis.Map(categories.map((c) => [c.id, c]))
+    return (p: Place) => m.get(p.categoryId)
+  }, [categories])
+  const selected = places.find((p) => p.id === selectedId) ?? null
+  const path = useMemo(() => (route ?? []).map((p) => ({ lat: p.lat, lng: p.lng })), [route])
+
+  return (
+    <Map
+      mapId={GOOGLE_MAPS_MAP_ID}
+      defaultCenter={{ lat: 20, lng: 0 }}
+      defaultZoom={2}
+      gestureHandling="greedy"
+      disableDefaultUI
+      zoomControl
+      clickableIcons={false}
+      // Keep the map within the world so no grey shows past the poles or when zoomed out.
+      restriction={{ latLngBounds: { north: 85, south: -85, west: -180, east: 180 }, strictBounds: true }}
+      onClick={() => onSelect(null)}
+      className="size-full"
+    >
+      <CameraController
+        places={places}
+        selected={selected}
+        candidate={candidate}
+        fitKey={fitKey}
+        bottomInset={bottomInset}
+      />
+
+      {region && (
+        <>
+          <RegionCamera region={region} bottomInset={bottomInset} />
+          <Circle
+            center={{ lat: region.lat, lng: region.lng }}
+            radius={REGION_KM * 1000}
+            clickable={false}
+            strokeColor={ROUTE_BLUE}
+            strokeWeight={2}
+            fillColor={ROUTE_BLUE}
+            fillOpacity={0.12}
+          />
+          {region.stays.map((s) => (
+            <AdvancedMarker key={s.id} position={{ lat: s.lat, lng: s.lng }} title={s.name} onClick={() => onSelectStay(s.id)} zIndex={s.id === stayId ? 500 : 0}>
+              <div className={`translate-y-1/2 rounded-full border-2 border-white bg-[#1a73e8] ${s.id === stayId ? "size-5" : "size-3.5"}`} />
+            </AdvancedMarker>
+          ))}
+        </>
+      )}
+
+      {path.length > 1 && (
+        <>
+          <Polyline path={path} strokeColor="#ffffff" strokeOpacity={0.9} strokeWeight={7} />
+          <Polyline
+            path={path}
+            strokeOpacity={0}
+            icons={[
+              {
+                icon: { path: google.maps.SymbolPath.CIRCLE, scale: 2.5, fillColor: ROUTE_BLUE, fillOpacity: 1, strokeOpacity: 0 },
+                offset: "0",
+                repeat: "10px",
+              },
+            ]}
+          />
+        </>
+      )}
+
+      {places
+        .filter((p) => p.id !== selectedId)
+        .map((p) => (
+          <AdvancedMarker key={p.id} position={p} onClick={() => onSelect(p.id)} title={p.name}>
+            <Pin label={stopNumbers?.get(p.id)} />
+          </AdvancedMarker>
+        ))}
+
+      {selected && (
+        <SelectedMarker
+          key={selected.id}
+          place={selected}
+          label={stopNumbers?.get(selected.id)}
+          category={categoryOf(selected)}
+          days={days}
+          onClose={() => onSelect(null)}
+        />
+      )}
+
+      {candidate && (
+        <AdvancedMarker position={candidate} zIndex={2000}>
+          <Pin pending />
+        </AdvancedMarker>
+      )}
+    </Map>
+  )
+}
+

@@ -1,0 +1,186 @@
+import { BedDoubleIcon, CalendarDaysIcon, MapPinIcon, PlusIcon } from "lucide-react"
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarHeader,
+  SidebarSeparator,
+} from "@/components/ui/sidebar"
+import { Button } from "@/components/ui/button"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { DaysView } from "@/components/days-view"
+import { FilterChip, FilterChips } from "@/components/filter-chip"
+import { PlacesView } from "@/components/places-view"
+import { GoogleSearchPanel } from "@/components/google-search-panel"
+import { OsmSearchPanel } from "@/components/osm-search-panel"
+import { SojournView } from "@/components/sojourn-view"
+import { SidebarResizer } from "@/components/sidebar-resizer"
+import { useGoogle } from "@/lib/google"
+import type { Sojourn } from "@/hooks/use-sojourn"
+import type { TravelStore } from "@/lib/store"
+import type { Candidate, Category, Day } from "@/lib/types"
+
+export type View = "places" | "days" | "sojourn"
+
+export function AppSidebar({
+  store,
+  sojourn,
+  view,
+  onViewChange,
+  categoryFilter,
+  onCategoryFilterChange,
+  dayFilter,
+  onDayFilterChange,
+  selectedId,
+  onSelect,
+  candidate,
+  onCandidateChange,
+  searchKey,
+  onSavePlace,
+  onMovePlace,
+  onEditNotes,
+  onNewCategory,
+  onEditCategory,
+  onDeleteCategory,
+  onNewDay,
+  onEditDay,
+  onDeleteDay,
+}: {
+  store: TravelStore
+  sojourn: Sojourn
+  view: View
+  onViewChange: (v: View) => void
+  categoryFilter: string
+  onCategoryFilterChange: (f: string) => void
+  dayFilter: string
+  onDayFilterChange: (f: string) => void
+  selectedId: string | null
+  onSelect: (id: string | null) => void
+  candidate: Candidate | null
+  onCandidateChange: (c: Candidate | null) => void
+  searchKey: number
+  onSavePlace: (c: Candidate, categoryId: string, dayIds: string[]) => void
+  onMovePlace: (placeId: string, category: Category) => void
+  onEditNotes: (placeId: string) => void
+  onNewCategory: (pending?: { candidate: Candidate; dayIds: string[] }) => void
+  onEditCategory: (c: Category) => void
+  onDeleteCategory: (c: Category) => void
+  onNewDay: () => void
+  onEditDay: (d: Day) => void
+  onDeleteDay: (d: Day) => void
+}) {
+  const { categories, places, days } = store
+  const Search = useGoogle ? GoogleSearchPanel : OsmSearchPanel
+
+  return (
+    <Sidebar>
+      <SidebarHeader className="gap-3 p-3">
+        <Search
+          key={searchKey}
+          categories={categories}
+          days={days}
+          defaultDayIds={view === "days" && dayFilter !== "all" ? [dayFilter] : []}
+          candidate={candidate}
+          onCandidateChange={onCandidateChange}
+          onSave={onSavePlace}
+          onNewCategory={onNewCategory}
+        />
+        <Tabs value={view} onValueChange={(v) => onViewChange(v as View)}>
+          <TabsList className="w-full">
+            <TabsTrigger value="places" className="min-w-0 gap-1 px-1">
+              <MapPinIcon />
+              Places
+            </TabsTrigger>
+            <TabsTrigger value="days" className="min-w-0 gap-1 px-1">
+              <CalendarDaysIcon />
+              Days
+            </TabsTrigger>
+            <TabsTrigger value="sojourn" className="min-w-0 gap-1 px-1">
+              <BedDoubleIcon />
+              Stays
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </SidebarHeader>
+
+      <SidebarSeparator className="mx-0" />
+
+      {view === "places" ? (
+        <FilterChips label="Filter by category">
+          <FilterChip active={categoryFilter === "all"} onClick={() => onCategoryFilterChange("all")} count={places.length}>
+            All
+          </FilterChip>
+          {categories.map((c) => (
+            <FilterChip
+              key={c.id}
+              active={categoryFilter === c.id}
+              onClick={() => onCategoryFilterChange(c.id)}
+              count={places.filter((p) => p.categoryId === c.id).length}
+              color={c.color}
+            >
+              {c.name}
+            </FilterChip>
+          ))}
+        </FilterChips>
+      ) : (
+        view === "days" &&
+        days.length > 0 && (
+          <FilterChips label="Show day on map">
+            <FilterChip active={dayFilter === "all"} onClick={() => onDayFilterChange("all")}>
+              All days
+            </FilterChip>
+            {days.map((d) => (
+              <FilterChip key={d.id} active={dayFilter === d.id} onClick={() => onDayFilterChange(d.id)} count={d.placeIds.length}>
+                {d.name}
+              </FilterChip>
+            ))}
+          </FilterChips>
+        )
+      )}
+
+      <SidebarContent>
+        {view === "places" ? (
+          <PlacesView
+            store={store}
+            filter={categoryFilter}
+            selectedId={selectedId}
+            onSelect={onSelect}
+            onMovePlace={onMovePlace}
+            onEditNotes={onEditNotes}
+            onEditCategory={onEditCategory}
+            onDeleteCategory={onDeleteCategory}
+          />
+        ) : view === "sojourn" ? (
+          <SojournView places={places} sojourn={sojourn} />
+        ) : (
+          <DaysView
+            store={store}
+            filter={dayFilter}
+            onFilterChange={onDayFilterChange}
+            selectedId={selectedId}
+            onSelect={onSelect}
+            onMovePlace={onMovePlace}
+            onEditNotes={onEditNotes}
+            onEditDay={onEditDay}
+            onDeleteDay={onDeleteDay}
+          />
+        )}
+      </SidebarContent>
+
+      <SidebarFooter className={view === "sojourn" ? "hidden" : "p-3"}>
+        {view === "places" ? (
+          <Button variant="outline" className="w-full" onClick={() => onNewCategory()}>
+            <PlusIcon />
+            New category
+          </Button>
+        ) : (
+          <Button variant="outline" className="w-full" onClick={onNewDay}>
+            <PlusIcon />
+            New day
+          </Button>
+        )}
+      </SidebarFooter>
+      <SidebarResizer />
+    </Sidebar>
+  )
+}

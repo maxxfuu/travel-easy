@@ -1,0 +1,109 @@
+import { CalendarPlusIcon, ExternalLinkIcon, FolderInputIcon, NotebookPenIcon, UtensilsIcon } from "lucide-react"
+import {
+  DropdownMenuCheckboxItem,
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from "@/components/ui/dropdown-menu"
+import { isFoodCategory, MEALS } from "@/lib/meals"
+import type { TravelStore } from "@/lib/store"
+import type { Category, Place } from "@/lib/types"
+
+/** "Add to day", "Move to category", "Meal" (food places), "Notes" and "Open in Google Maps" — shared by the Places and Days views. */
+export function PlaceMenuItems({
+  place,
+  store,
+  onMovePlace,
+  onEditNotes,
+}: {
+  place: Place
+  store: TravelStore
+  onMovePlace: (placeId: string, category: Category) => void
+  onEditNotes: (placeId: string) => void
+}) {
+  return (
+    <>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <CalendarPlusIcon />
+          Add to day
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-48">
+          {store.days.length === 0 && (
+            <div className="px-2 py-1.5 text-xs text-muted-foreground">No days yet — create one in the Days tab.</div>
+          )}
+          {store.days.map((d) => {
+            const on = d.placeIds.includes(place.id)
+            return (
+              <DropdownMenuCheckboxItem
+                key={d.id}
+                checked={on}
+                onCheckedChange={() => (on ? store.removePlaceFromDay(d.id, place.id) : store.addPlaceToDay(d.id, place.id))}
+              >
+                {d.name}
+              </DropdownMenuCheckboxItem>
+            )
+          })}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <FolderInputIcon />
+          Move to category
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-44">
+          {store.categories
+            .filter((c) => c.id !== place.categoryId)
+            .map((c) => (
+              <DropdownMenuItem key={c.id} onClick={() => onMovePlace(place.id, c)}>
+                <span className="size-2 rounded-full" style={{ background: c.color }} />
+                {c.name}
+              </DropdownMenuItem>
+            ))}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      {isFoodCategory(store.categories.find((c) => c.id === place.categoryId)) && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <UtensilsIcon />
+            Meal
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-36">
+            {MEALS.map((m) => (
+              <DropdownMenuCheckboxItem
+                key={m.id}
+                checked={place.meal === m.id}
+                onCheckedChange={(on) => store.updatePlace(place.id, { meal: on ? m.id : undefined })}
+              >
+                {m.label}
+              </DropdownMenuCheckboxItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      )}
+      <DropdownMenuItem onClick={() => onEditNotes(place.id)}>
+        <NotebookPenIcon />
+        Notes
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        render={
+          <a href={`https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`} target="_blank" rel="noreferrer" />
+        }
+      >
+        <ExternalLinkIcon />
+        Open in Google Maps
+      </DropdownMenuItem>
+      {isFoodCategory(store.categories.find((c) => c.id === place.categoryId)) && (
+        <DropdownMenuItem
+          render={
+            <a href={`https://tabelog.com/en/rstLst/?sw=${encodeURIComponent(place.name)}`} target="_blank" rel="noreferrer" />
+          }
+        >
+          <ExternalLinkIcon />
+          Search Tabelog
+        </DropdownMenuItem>
+      )}
+    </>
+  )
+}

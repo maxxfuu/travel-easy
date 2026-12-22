@@ -1,0 +1,9 @@
+{
+  "categories": [
+    { "id": "destinations", "name": "Destinations", "color": "#3b82f6" },
+    { "id": "stays", "name": "Places to Stay", "color": "#f59e0b" },
+    { "id": "eat", "name": "Places to Eat", "color": "#10b981" }
+  ],
+  "places": [],
+  "days": []
+}
