@@ -90,7 +90,7 @@ export function RouteDialog({
           </p>
         ) : (
           <>
-            <ol className="grid max-h-[50svh] gap-2 overflow-y-auto">
+            <ol className="grid max-h-[max(9rem,min(50svh,100svh-25rem))] gap-2 overflow-y-auto">
               {plan.order.map((p, i) => (
                 <li
                   key={p.id}

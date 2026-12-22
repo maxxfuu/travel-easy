@@ -190,6 +190,8 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
+          // Focusing the search box, as it would by default, brings up the keyboard.
+          initialFocus={() => document.querySelector<HTMLElement>("[data-mobile=true]")}
           className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
           style={
             {

@@ -29,7 +29,7 @@ export function Sky() {
       className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[30rem] overflow-hidden bg-linear-to-b from-[#2ba3fb] via-[#7fcbff] to-[#d9f1ff] mask-[radial-gradient(130%_100%_at_50%_0%,#000_38%,rgb(0_0_0/0.82)_54%,rgb(0_0_0/0.45)_72%,rgb(0_0_0/0.14)_87%,transparent)] dark:from-[#1b5583] dark:via-[#1d3a52] dark:to-[#16181b]"
     >
       {CLOUDS.map((cloud, i) => (
-        <Cloud key={i} {...cloud} delay={i * 0.09} scrollY={scrollY} still={still} />
+        <Cloud key={i} {...cloud} delay={i * 0.04} scrollY={scrollY} still={still} />
       ))}
     </motion.div>
   )
@@ -48,8 +48,8 @@ function Cloud({ src, className, part, rise, drift, delay, scrollY, still }: (ty
         className="absolute inset-0"
         initial={{ opacity: still ? 0 : 1, transform: away }}
         animate={loaded ? { opacity: 1, transform: home } : undefined}
-        // The short wait lets the page finish its first, busiest moment, which would hide the start.
-        transition={{ duration: still ? 0.4 : 2.4, delay: still ? 0 : 0.25 + delay, ease: [0.25, 0.6, 0.3, 1] }}
+        // A beat after the page appears, so the arrival is noticed without being waited for.
+        transition={{ duration: still ? 0.4 : 0.7, delay: still ? 0 : 0.1 + delay, ease: [0.23, 1, 0.32, 1] }}
       >
         <img
           src={src}

@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react"
 import { BikeIcon, CalendarDaysIcon, FootprintsIcon, LandmarkIcon, MapPinIcon, PanelLeftIcon, RotateCcwIcon, SearchIcon, TrainFrontIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -27,16 +28,34 @@ const LEGS = [
 ]
 const ROUTE = "M236 372C300 372 400 430 452 478C500 420 560 330 548 236C480 170 380 130 292 132"
 
+/** On a phone the whole window would be too small to read, so it's cropped to `CROP` and follows the action. */
+const CROP = 520
+const phone = matchMedia("(max-width: 639px)")
+const usePhone = () =>
+  useSyncExternalStore(
+    (changed) => {
+      phone.addEventListener("change", changed)
+      return () => phone.removeEventListener("change", changed)
+    },
+    () => phone.matches,
+  )
+
 export function Demo() {
+  const small = usePhone()
   const { ref, t, playing, toggle, play, seek } = useLoop(SCENE * SCENES.length, SCENE * 3 + 4200)
   const scene = Math.floor(t / SCENE)
   const s = t % SCENE
+  // Sidebar scenes look left; once something happens on the map, look there.
+  const onMap = scene > 2 || (scene === 0 && s > 2900)
 
   return (
     <div className="mx-auto max-w-6xl px-3 pb-16 sm:px-6 sm:pb-20" ref={ref}>
       <div className="overflow-hidden rounded-xl bg-linear-to-br from-[#0070e0] via-[#22b1ff] to-[#b9ecff] shadow-2xl ring-1 shadow-sky-950/15 ring-foreground/10 sm:rounded-2xl dark:from-[#0b3d6e] dark:via-[#1a2a38] dark:to-[#202327] dark:shadow-black">
-        <Fit width={1200} height={690} label="Demo of Travel Easy: finding places in Kyoto, sorting them, and planning the best route for a day">
-          <div className="absolute top-10 left-20 flex h-[600px] w-[1040px] overflow-hidden rounded-xl bg-background shadow-2xl ring-1 shadow-sky-950/25 ring-foreground/10 dark:shadow-black">
+        <Fit width={small ? CROP : 1200} height={690} label="Demo of Travel Easy: finding places in Kyoto, sorting them, and planning the best route for a day">
+          <div
+            style={{ transform: small ? `translateX(${onMap ? -465 : -64}px)` : undefined }}
+            className="absolute top-10 left-20 flex h-[600px] w-[1040px] overflow-hidden rounded-xl bg-background shadow-2xl ring-1 shadow-sky-950/25 ring-foreground/10 transition-transform duration-600 ease-in-out motion-reduce:transition-none dark:shadow-black"
+          >
             <Sidebar scene={scene} s={s} />
             <Map scene={scene} s={s} />
             {scene === 1 && <Drag s={s} />}

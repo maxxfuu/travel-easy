@@ -142,7 +142,7 @@ export function SearchPanel({
   }
 
   return (
-    <div className="grid gap-2">
+    <div className="grid grid-cols-1 gap-2">
       <form
         className="relative"
         onSubmit={(e) => {
@@ -224,7 +224,7 @@ export function SearchPanel({
                       aria-pressed={on}
                       onClick={() => setDayIds((ids) => (on ? ids.filter((x) => x !== d.id) : [...ids, d.id]))}
                       className={cn(
-                        "h-6 rounded-full border px-2 text-xs transition-[color,background-color,border-color,scale] duration-150 active:scale-[0.97] motion-reduce:active:scale-100",
+                        "h-6 rounded-full border px-2 text-xs pointer-coarse:h-8 pointer-coarse:px-3 transition-[color,background-color,border-color,scale] duration-150 active:scale-[0.97] motion-reduce:active:scale-100",
                         on
                           ? "border-transparent bg-[#ea4335] text-white"
                           : "border-sidebar-border bg-background text-muted-foreground hover:text-foreground",
@@ -260,7 +260,7 @@ export function SearchPanel({
       ) : (
         results &&
         results.length > 0 && (
-          <ul className="grid gap-0.5 rounded-lg border border-sidebar-border bg-background p-1">
+          <ul className="grid grid-cols-1 gap-0.5 rounded-lg border border-sidebar-border bg-background p-1">
             {results.map((r) => (
               <li key={r.id}>
                 <button

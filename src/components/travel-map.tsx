@@ -76,22 +76,41 @@ function ResizeWatcher() {
   useEffect(() => {
     const el = map.getContainer()
     let left = el.getBoundingClientRect().left
-    const update = () => {
-      map.invalidateSize({ pan: false })
-      // Hold the map still on screen while its left edge moves with the sidebar.
-      const nowLeft = el.getBoundingClientRect().left
-      if (nowLeft !== left) map.panBy([nowLeft - left, 0], { animate: false })
-      left = nowLeft
+    // A flight dips below the smallest zoom on its way, and correcting that would cancel it, so wait until it lands.
+    let zooming = false
+    const limitZoom = () => {
+      if (zooming) return
       const { y } = map.getSize()
       // The world wraps horizontally, so only the height needs to be filled.
       const minZoom = Math.max(MIN_ZOOM, Math.ceil(Math.log2(Math.max(y, 1) / 256)))
       map.setMinZoom(minZoom)
       if (map.getZoom() < minZoom) map.setZoom(minZoom, { animate: false })
     }
+    const onZoomStart = () => {
+      zooming = true
+    }
+    const onZoomEnd = () => {
+      zooming = false
+      limitZoom()
+    }
+    const update = () => {
+      map.invalidateSize({ pan: false })
+      // Hold the map still on screen while its left edge moves with the sidebar.
+      const nowLeft = el.getBoundingClientRect().left
+      if (nowLeft !== left) map.panBy([nowLeft - left, 0], { animate: false })
+      left = nowLeft
+      limitZoom()
+    }
     update()
+    map.on("zoomstart", onZoomStart)
+    map.on("zoomend", onZoomEnd)
     const ro = new ResizeObserver(update)
     ro.observe(el)
-    return () => ro.disconnect()
+    return () => {
+      ro.disconnect()
+      map.off("zoomstart", onZoomStart)
+      map.off("zoomend", onZoomEnd)
+    }
   }, [map])
   return null
 }

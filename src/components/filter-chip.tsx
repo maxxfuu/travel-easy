@@ -19,7 +19,7 @@ export function FilterChip({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-[color,background-color,border-color,scale] duration-150 active:scale-[0.97] motion-reduce:active:scale-100",
+        "inline-flex h-7 pointer-coarse:h-9 pointer-coarse:px-3 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-[color,background-color,border-color,scale] duration-150 active:scale-[0.97] motion-reduce:active:scale-100",
         active
           ? "border-transparent bg-sidebar-primary text-sidebar-primary-foreground"
           : "border-sidebar-border bg-background text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",

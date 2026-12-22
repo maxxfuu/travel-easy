@@ -5,6 +5,7 @@ import {
   SidebarFooter,
   SidebarHeader,
   SidebarSeparator,
+  useSidebar,
 } from "@/components/ui/sidebar"
 import { AdvancedMenu } from "@/components/advanced-menu"
 import { Button } from "@/components/ui/button"
@@ -74,6 +75,20 @@ export function AppSidebar({
   onImport: (i: Itinerary) => void
 }) {
   const { categories, places, days } = store
+  // On phones the sidebar covers the map, so step aside once there's something to see there.
+  const { isMobile, setOpenMobile } = useSidebar()
+  const showMap = () => isMobile && setOpenMobile(false)
+  const select = (id: string | null) => {
+    onSelect(id)
+    if (id) showMap()
+  }
+  const stayOnMap: StayState = {
+    ...stay,
+    selectRegion: (id) => {
+      stay.selectRegion(id)
+      showMap()
+    },
+  }
   const Search = useGoogle ? GoogleSearchPanel : OsmSearchPanel
 
   return (
@@ -90,7 +105,7 @@ export function AppSidebar({
           onNewCategory={onNewCategory}
         />
         <Tabs value={view} onValueChange={(v) => onViewChange(v as View)}>
-          <TabsList className="w-full">
+          <TabsList className="w-full pointer-coarse:h-10!">
             <TabsTrigger value="places" className="min-w-0 gap-1 px-1">
               <MapPinIcon />
               Places
@@ -149,21 +164,21 @@ export function AppSidebar({
             store={store}
             filter={categoryFilter}
             selectedId={selectedId}
-            onSelect={onSelect}
+            onSelect={select}
             onMovePlace={onMovePlace}
             onEditNotes={onEditNotes}
             onEditCategory={onEditCategory}
             onDeleteCategory={onDeleteCategory}
           />
         ) : view === "stay" ? (
-          <StayView places={places} stay={stay} />
+          <StayView places={places} stay={stayOnMap} />
         ) : (
           <DaysView
             store={store}
             filter={dayFilter}
             onFilterChange={onDayFilterChange}
             selectedId={selectedId}
-            onSelect={onSelect}
+            onSelect={select}
             onMovePlace={onMovePlace}
             onEditNotes={onEditNotes}
             onEditDay={onEditDay}
