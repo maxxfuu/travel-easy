@@ -201,7 +201,7 @@ export function AppSidebar({
             New day
           </Button>
         )}
-        {view !== "stay" && <AdvancedMenu store={store} look={{ view, categoryFilter, dayFilter }} onImport={onImport} />}
+        <AdvancedMenu store={store} look={{ view, categoryFilter, dayFilter }} onImport={onImport} />
       </SidebarFooter>
       <SidebarResizer />
     </Sidebar>

@@ -9,7 +9,7 @@ const MAX_BYTES = 10_000_000
 
 /** What was on screen, so an imported trip opens looking the way it was exported. */
 export type Look = {
-  view: "places" | "days"
+  view: "places" | "days" | "stay"
   categoryFilter: string
   dayFilter: string
 }
@@ -114,7 +114,7 @@ export async function readItinerary(file: File): Promise<Itinerary> {
     places: readList(data.places, PLACE),
     days: readList(data.days, DAY),
     display: {
-      view: look.view === "days" ? "days" : "places",
+      view: look.view === "days" || look.view === "stay" ? look.view : "places",
       categoryFilter: id(look.categoryFilter) ? (look.categoryFilter as string) : "all",
       dayFilter: id(look.dayFilter) ? (look.dayFilter as string) : "all",
       collapsedCategories: ids(look.collapsedCategories),
