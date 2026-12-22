@@ -4,6 +4,7 @@ import { useGoogle } from "./google"
 import { findGoogleReviews } from "./google-photos"
 import { lookUpFacts } from "./meal-guess"
 import type { Place } from "./types"
+import { t, type Message } from "./i18n"
 
 /**
  * Works out what to order at a restaurant. Your own notes win, then the dish its Google reviews mention most
@@ -15,11 +16,11 @@ export type SignatureDish = {
   /** Absent when there's no good free photo of the dish. */
   photo?: DishPhoto
   /** Where the suggestion came from, e.g. "3 of 5 Google reviews mention it". */
-  reason: string
+  reason: () => string
 }
 
 /** Specific dishes come before general ones: on a tie the first wins. Photos are looked up by name in DISH_PHOTOS. */
-const DISHES: [name: string, match: RegExp][] = [
+const DISHES: [name: Message, match: RegExp][] = [
   ["Tonkotsu ramen", /\btonkotsu\b|豚骨|とんこつ/i],
   ["Tsukemen", /\btsukemen\b|つけ麺|つけめん/i],
   ["Hiyashi chuka", /\bhiyashi chuu?ka\b|冷やし中華/i],
@@ -94,9 +95,9 @@ export function dishInReviews(reviews: string[]): { name: string; count: number 
 }
 
 async function findDish(place: Place, signal: AbortSignal): Promise<SignatureDish | null> {
-  const dish = (name: string, reason: string) => ({ name, photo: DISH_PHOTOS[name] as DishPhoto | undefined, reason })
+  const dish = (name: string, reason: () => string) => ({ name, photo: DISH_PHOTOS[name] as DishPhoto | undefined, reason })
   const noted = place.notes && dishIn(place.notes)
-  if (noted) return dish(noted, "from your notes")
+  if (noted) return dish(noted, () => t("from your notes"))
 
   if (useGoogle) {
     const reviews = await findGoogleReviews(place, signal).catch(() => {
@@ -105,13 +106,13 @@ async function findDish(place: Place, signal: AbortSignal): Promise<SignatureDis
     })
     const top = dishInReviews(reviews)
     // One mention could be a passing remark; the name and cuisine say more than that.
-    if (top && top.count >= 2) return dish(top.name, `${top.count} of ${reviews.length} Google reviews mention it`)
+    if (top && top.count >= 2) return dish(top.name, () => t("{n} of {total} Google reviews mention it", { n: top.count, total: reviews.length }))
   }
 
   const named = dishIn(place.name)
-  if (named) return dish(named, "from the restaurant's name")
+  if (named) return dish(named, () => t("from the restaurant's name"))
   const listed = dishIn((await lookUpFacts(place, signal)).text)
-  return listed ? dish(listed, "from its OpenStreetMap listing") : null
+  return listed ? dish(listed, () => t("from its OpenStreetMap listing")) : null
 }
 
 /** Kept in memory only: Google's reviews can't be stored. */

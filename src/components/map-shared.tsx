@@ -1,6 +1,7 @@
 import { PopupPhoto } from "@/components/popup-photo"
 import { isFoodCategory, mealLabel } from "@/lib/meals"
 import type { Category, Day, Place } from "@/lib/types"
+import { t } from "@/lib/i18n"
 
 /** The details shown when a pin is selected. `photo` is off where cards along the bottom already show one. */
 export function PlacePopupContent({ place, category, days, photo }: { place: Place; category?: Category; days: Day[]; photo: boolean }) {
@@ -12,7 +13,7 @@ export function PlacePopupContent({ place, category, days, photo }: { place: Pla
     <div className={photo ? "w-64 space-y-1 font-sans" : "max-w-64 space-y-1 font-sans"}>
       {photo && <PopupPhoto place={place} isFood={isFoodCategory(category)} />}
       <div className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide uppercase" style={{ color: category?.color }}>
-        <span className="size-2 rounded-full" style={{ background: category?.color }} />
+        <span className="size-2 shrink-0 rounded-full" style={{ background: category?.color }} />
         {[category?.name, mealLabel(place, category)].filter(Boolean).join(" · ")}
       </div>
       <div className="text-sm font-semibold text-foreground">{place.name}</div>
@@ -28,7 +29,7 @@ export function PlacePopupContent({ place, category, days, photo }: { place: Pla
         </div>
       )}
       <a className="text-xs text-[#1a73e8] underline underline-offset-2" href={mapsUrl} target="_blank" rel="noreferrer">
-        Open in Google Maps
+        {t("Open in Google Maps")}
       </a>
     </div>
   )

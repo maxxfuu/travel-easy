@@ -3,6 +3,7 @@ import { areaAt, type Nearby, placesNear, useGeoapify } from "./geoapify"
 import { isFoodCategory } from "./meals"
 import type { Deal } from "./hotels"
 import type { Candidate, Category, Day, Place } from "./types"
+import { count, dayName, getLang, msg, t, tr, type Message } from "./i18n"
 
 /**
  * Suggests areas to stay in, from where the saved places are and when they're planned.
@@ -38,7 +39,11 @@ export type Stay = Candidate & { id: string; kind: string; /** From the middle o
   reviews?: number
   photo?: string
   amenities?: string
+  stars?: number
 }
+
+/** "Hostel" or "4-star hotel" */
+export const kindOf = ({ stars, kind }: Stay) => (stars ? t("{n}-star hotel", { n: stars }) : tr(kind))
 
 export type Region = Point & {
   id: string
@@ -49,8 +54,9 @@ export type Region = Point & {
   /** Average trip to the places in the same city. */
   minutes: number
   /** What it's better at than the other suggestions for the same city. */
-  headline: string
-  reasons: string[]
+  headline: Message
+  /** Written out when shown, so they follow the language. */
+  reasons: (() => string)[]
   /** The edge of the area, following the real streets. */
   outline: Point[]
   stays: Stay[]
@@ -69,13 +75,6 @@ export const nightsOf = ({ checkIn, checkOut }: Region, places: Place[], days: D
   if (!checkIn || !checkOut) return []
   const stays = new Set(places.filter((p) => p.categoryId === "stays").map((p) => p.id))
   return days.filter((d) => d.date >= checkIn && d.date < checkOut && !d.placeIds.some((id) => stays.has(id)))
-}
-
-/** Changes whenever the suggestions would. Saving somewhere to stay doesn't change them. */
-export const basisOf = (places: Place[], days: Day[]) => {
-  const wanted = destinationsOf(places)
-  const ids = new Set(wanted.map((p) => p.id))
-  return JSON.stringify([wanted.map((p) => [p.id, p.lat, p.lng, p.categoryId]), days.map((d) => [d.date, d.placeIds.filter((id) => ids.has(id))])])
 }
 
 /** Groups places that can share one base; each is within reach of another in its group. */
@@ -159,7 +158,7 @@ const fromGeoapify = (p: Nearby): Feature => {
       osm_type: raw?.osm_type?.toUpperCase() ?? "",
       osm_id: raw?.osm_id ?? 0,
       osm_value: raw?.tourism ?? raw?.railway ?? "",
-      name: p.name && (raw?.["name:en"] ?? p.address_line1 ?? p.name),
+      name: p.name && ((getLang() === "zh" ? (raw?.["name:zh-Hans"] ?? raw?.["name:zh"]) : ((getLang() === "es" && raw?.["name:es"]) || raw?.["name:en"])) ?? p.address_line1 ?? p.name),
       street: p.street,
       district: p.suburb,
       city: p.city,
@@ -179,7 +178,7 @@ const PHOTON_KINDS: Record<string, string[]> = { stations: ["railway:station"], 
 async function nearby(at: Point, km: number, kind: "stations" | "stays", limit: number, signal: AbortSignal): Promise<Feature[]> {
   if (useGeoapify) {
     const load = async (s: AbortSignal) => (await placesNear(at, km, GEOAPIFY_KINDS[kind], limit, s)).map(fromGeoapify)
-    return ask(`${kind} ${at.lat},${at.lng} ${km}`, load, signal)
+    return ask(`${getLang()} ${kind} ${at.lat},${at.lng} ${km}`, load, signal)
   }
   return photonNear(at, km, PHOTON_KINDS[kind], limit, signal)
 }
@@ -336,8 +335,6 @@ export const boundsOf = (points: Point[]) => ({
   west: Math.min(...points.map((p) => p.lng)),
 })
 
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-
 /** Dates of the days that visit these places, when they're still ahead. */
 function datesFor(places: Place[], days: Day[]) {
   const ids = new Set(places.map((p) => p.id))
@@ -366,7 +363,7 @@ export async function suggestRegions(
     .sort((a, b) => (order(a) === order(b) ? 0 : order(a) - order(b)))
 
   const regionsFor = async (base: Place[]) => {
-    onProgress("Weighing up neighbourhoods…")
+    onProgress(msg("Weighing up neighbourhoods…"))
     const regions: Region[] = []
     const minutes = (s: Point) => averageMinutes(s, base, weights)
     const ranked = (await findSpots(base, signal))
@@ -384,7 +381,7 @@ export async function suggestRegions(
         picks.push(next)
       }
       if (picks.length === 0) break
-      onProgress(`Finding places to stay around ${picks.map((p) => p.spot.name).join(", ")}…`)
+      onProgress(t("Finding places to stay around {names}…", { names: picks.map((p) => p.spot.name).join(t(", ")) }))
       const stays = await Promise.all(picks.map((p) => findStays(p.spot, signal)))
       for (const [i, p] of picks.entries()) {
         if (stays[i].length < MIN_STAYS) continue
@@ -404,7 +401,7 @@ export async function suggestRegions(
     const leads = (f: (typeof facts)[number], score: (x: (typeof facts)[number]) => number) =>
       facts.length > 1 && facts.every((o) => o === f || score(f) > score(o))
     for (const f of facts) {
-      const headline = leads(f, (x) => -Math.round(x.minutes))
+      const headline: Message = leads(f, (x) => -Math.round(x.minutes))
         ? "Closest to everything"
         : f.food.length > 1 && leads(f, (x) => x.food.length)
           ? "Best for eating out"
@@ -417,19 +414,29 @@ export async function suggestRegions(
                 : f === facts[0]
                   ? "Best overall"
                   : "A good alternative"
-      const reasons = [`About ${Math.max(1, Math.round(f.minutes))} min on average to your ${count(base.length, "place")} here`]
+      const reasons = [() => t("About {n} min on average to your {places} here", { n: Math.max(1, Math.round(f.minutes)), places: count(base.length, "place") })]
       if (f.walkable.length > 0) {
         const names = f.walkable.slice(0, 2).map((n) => n.p.name)
         const more = f.walkable.length - names.length
-        reasons.push(`Walk to ${[...names, ...(more ? [`${more} more`] : [])].join(more ? ", " : " and ")}`)
-      } else reasons.push(`Nearest of your places: ${f.near[0].p.name}`)
-      if (f.food.length > 0) reasons.push(`${count(f.food.length, "restaurant")} on your list within walking distance`)
+        const list = () =>
+          more
+            ? t("{names}, {n} more", { names: names.join(t(", ")), n: more })
+            : names.length === 2
+              ? t("{a} and {b}", { a: names[0], b: names[1] })
+              : names[0]
+        reasons.push(() => t("Walk to {names}", { names: list() }))
+      } else reasons.push(() => t("Nearest of your places: {name}", { name: f.near[0].p.name }))
+      if (f.food.length > 0)
+        reasons.push(() => t("{restaurants} on your list within walking distance", { restaurants: count(f.food.length, "restaurant") }))
       const starts = days.filter((d) => {
         const stops = d.placeIds.filter((id) => base.some((p) => p.id === id))
         return [stops[0], stops.at(-1)].some((id) => f.walkable.some((n) => n.p.id === id))
       })
-      if (starts.length > 0) reasons.push(`${starts.map((d) => d.name).slice(0, 3).join(", ")} ${starts.length === 1 ? "starts or ends" : "start or end"} nearby`)
-      if (f.spot.lines > 2) reasons.push(`Several train lines at ${f.spot.name}`)
+      if (starts.length > 0) {
+        const names = () => starts.slice(0, 3).map((d) => dayName(d.name)).join(t(", "))
+        reasons.push(() => t(starts.length === 1 ? "{days} starts or ends nearby" : "{days} start or end nearby", { days: names() }))
+      }
+      if (f.spot.lines > 2) reasons.push(() => t("Several train lines at {name}", { name: f.spot.name }))
       regions.push({
         id: `${f.spot.name}@${f.spot.lat},${f.spot.lng}`,
         lat: f.spot.lat,

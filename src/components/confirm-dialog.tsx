@@ -8,13 +8,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { t } from "@/lib/i18n"
 
 export function ConfirmDialog({
   open,
   onOpenChange,
   title,
   description,
-  confirmLabel = "Delete",
+  confirmLabel = t("Delete"),
   onConfirm,
 }: {
   open: boolean
@@ -29,17 +30,17 @@ export function ConfirmDialog({
   if (open && (shown.title !== title || shown.description !== description)) setShown({ title, description })
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{shown.title}</DialogTitle>
           <DialogDescription>{shown.description}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
-            variant="destructive"
+            className="bg-destructive text-white hover:bg-destructive/85 focus-visible:ring-destructive/40"
             onClick={() => {
               onConfirm()
               onOpenChange(false)

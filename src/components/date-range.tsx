@@ -3,9 +3,10 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { addDays, todayIso } from "@/lib/geo"
 import { cn } from "@/lib/utils"
+import { dateLocale, t } from "@/lib/i18n"
 
 const show = (iso: string, options: Intl.DateTimeFormatOptions) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { ...options, timeZone: "UTC" })
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString(dateLocale(), { ...options, timeZone: "UTC" })
 const monthOf = (iso: string) => `${iso.slice(0, 7)}-01`
 const addMonths = (month: string, n: number) => {
   const d = new Date(`${month}T00:00:00Z`)
@@ -41,25 +42,25 @@ export function DateRange({ from, to, onChange }: { from: string; to: string; on
   return (
     <div>
       <div className="flex items-center justify-between pb-2">
-        <Button size="icon-sm" variant="ghost" aria-label="Previous month" disabled={month <= monthOf(today)} onClick={() => setMonth(addMonths(month, -1))}>
+        <Button size="icon-sm" variant="ghost" aria-label={t("Previous month")} disabled={month <= monthOf(today)} onClick={() => setMonth(addMonths(month, -1))}>
           <ChevronLeftIcon />
         </Button>
         <span className="text-sm font-medium" aria-live="polite">
           {show(month, { month: "long", year: "numeric" })}
         </span>
-        <Button size="icon-sm" variant="ghost" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))}>
+        <Button size="icon-sm" variant="ghost" aria-label={t("Next month")} onClick={() => setMonth(addMonths(month, 1))}>
           <ChevronRightIcon />
         </Button>
       </div>
       <div className="grid grid-cols-7 pb-1 text-center text-[11px] text-muted-foreground" aria-hidden>
-        {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
-          <span key={d}>{d}</span>
+        {(["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const).map((d) => (
+          <span key={d}>{t(d)}</span>
         ))}
       </div>
       <div
         ref={gridRef}
         role="group"
-        aria-label={start ? "Choose check-out" : "Choose check-in"}
+        aria-label={t(start ? "Choose check-out" : "Choose check-in")}
         className="grid grid-cols-7 gap-y-0.5"
         onPointerLeave={() => setHovered(null)}
         onKeyDown={(e) => {
@@ -108,7 +109,7 @@ export function DateRange({ from, to, onChange }: { from: string; to: string; on
         })}
       </div>
       <p className="pt-2 text-center text-xs text-muted-foreground" aria-live="polite">
-        {start ? "Now pick check-out" : "Pick check-in, then check-out"}
+        {t(start ? "Now pick check-out" : "Pick check-in, then check-out")}
       </p>
     </div>
   )

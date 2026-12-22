@@ -5,15 +5,16 @@ import "maplibre-gl/dist/maplibre-gl.css"
 import { setWorkerUrl } from "maplibre-gl"
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"
 import { maplibreGL } from "@maplibre/maplibre-gl-leaflet"
-import { MapContainer, Marker, Polygon, Polyline, Popup, ZoomControl, useMap, useMapEvents } from "react-leaflet"
+import { MapContainer, Marker, Polygon, Polyline, Popup, useMap, useMapEvents } from "react-leaflet"
 import { PlacePopupContent } from "@/components/map-shared"
 import { PIN_RED, ROUTE_BLUE, pinMarkup, pinSize, type PinOptions } from "@/lib/pins"
-import { loadMapStyle } from "@/lib/map-style"
+import { loadMapStyle, withLabels } from "@/lib/map-style"
 import { skipMotion } from "@/lib/motion"
 import { setMapView } from "@/lib/map-view"
 import { enableSmoothWheelZoom } from "@/lib/smooth-wheel-zoom"
 import { boundsOf, type Region } from "@/lib/stay"
 import type { Candidate, Category, Day, Place } from "@/lib/types"
+import { useLang } from "@/lib/i18n"
 
 // MapLibre locates its worker relative to its own file, which bundling breaks — point it at Vite's bundled copy.
 setWorkerUrl(maplibreWorkerUrl)
@@ -39,31 +40,43 @@ function pinIcon(opts: PinOptions = {}) {
   })
 }
 
+let canDraw: boolean | undefined
+/** The basemap needs WebGL. Without it, MapLibre fails halfway, and again when it's removed, which would take the whole page down. */
+const hasWebGL = () => (canDraw ??= !!document.createElement("canvas").getContext("webgl2"))
+
 /** Renders the vector basemap underneath Leaflet's markers. */
 function Basemap() {
   const map = useMap()
+  const layerRef = useRef<L.MaplibreGL | null>(null)
+  const lang = useLang()
   useEffect(() => {
     let layer: L.MaplibreGL | null = null
     let cancelled = false
     // Draw in the same frame as the pins; otherwise the map trails them by one frame while zooming.
     const redraw = () => layer?.getMaplibreMap()?.redraw()
     loadMapStyle().then((style) => {
-      if (cancelled) return
+      if (cancelled || !hasWebGL()) return
       layer = maplibreGL({
-        style,
+        style: withLabels(style),
         attribution: ATTRIBUTION,
         // Keep loading what we zoom past, so there's always something sharp to show.
         cancelPendingTileRequestsWhileZooming: false,
       } as L.LeafletMaplibreGLOptions)
       layer.addTo(map)
+      layerRef.current = layer
       map.on("zoom", redraw)
     })
     return () => {
       cancelled = true
       map.off("zoom", redraw)
       layer?.remove()
+      layerRef.current = null
     }
   }, [map])
+  useEffect(() => {
+    // Changes the names in place. A map still loading its style already has the right ones.
+    loadMapStyle().then((style) => layerRef.current?.getMaplibreMap()?.setStyle(withLabels(style)))
+  }, [lang])
   return null
 }
 
@@ -294,7 +307,6 @@ export function TravelMap({
       className="size-full"
     >
       <Basemap />
-      <ZoomControl position="topright" />
       <ResizeWatcher />
       <SmoothWheelZoom />
       <MapClickHandler onClick={() => onSelect(null)} />

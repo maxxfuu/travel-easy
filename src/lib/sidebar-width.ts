@@ -1,4 +1,5 @@
-const KEY = "travel-easy:sidebar-width"
+import { getSettings, saveSettings } from "./library"
+
 export const DEFAULT_WIDTH = 272
 export const MIN_WIDTH = 224
 
@@ -7,8 +8,8 @@ export const maxWidth = () => Math.max(MIN_WIDTH, Math.min(720, Math.round(windo
 export const clampWidth = (w: number) => Math.min(maxWidth(), Math.max(MIN_WIDTH, Math.round(w)))
 
 export function loadSidebarWidth() {
-  const saved = Number(localStorage.getItem(KEY))
-  return saved > 0 ? clampWidth(saved) : DEFAULT_WIDTH
+  const saved = getSettings()?.sidebarWidth
+  return saved ? clampWidth(saved) : DEFAULT_WIDTH
 }
 
-export const saveSidebarWidth = (w: number) => localStorage.setItem(KEY, String(w))
+export const saveSidebarWidth = (sidebarWidth: number) => saveSettings({ sidebarWidth })

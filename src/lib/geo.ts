@@ -2,6 +2,7 @@ import { autocomplete, photoSources, useGeoapify } from "./geoapify"
 import type { Suggestion } from "./google-search"
 import { getSearchBias, type MapView } from "./map-view"
 import type { Candidate } from "./types"
+import { dateLocale, getLang, locale, msg, searchLanguage, t } from "./i18n"
 
 /**
  * Pull coordinates out of things people paste: "48.8584, 2.2945",
@@ -64,12 +65,12 @@ function toCandidate(r: NominatimResult): Candidate {
 async function reverseGeocode(lat: number, lng: number, signal?: AbortSignal): Promise<Candidate> {
   const fallback: Candidate = {
     name: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
-    address: "Dropped pin",
+    address: t("Dropped pin"),
     lat,
     lng,
   }
   try {
-    const res = await fetch(`${NOMINATIM}/reverse?format=jsonv2&extratags=1&lat=${lat}&lon=${lng}`, { signal })
+    const res = await fetch(`${NOMINATIM}/reverse?format=jsonv2&extratags=1&lat=${lat}&lon=${lng}&accept-language=${searchLanguage()}`, { signal })
     if (!res.ok) return fallback
     const r = (await res.json()) as NominatimResult & { error?: string }
     if (r.error) return fallback
@@ -109,8 +110,8 @@ let photonPausedUntil = 0
 
 /** Photon: search-as-you-type over OpenStreetMap that ranks places near `near` first. */
 async function searchPhoton(text: string, near: MapView | null, signal?: AbortSignal): Promise<Match[]> {
-  if (Date.now() < photonPausedUntil) throw new Error("Search as you type isn't available")
-  const lang = (navigator.language || "en").slice(0, 2)
+  if (Date.now() < photonPausedUntil) throw new Error(msg("Press Enter to search."))
+  const lang = searchLanguage().slice(0, 2)
   const params = new URLSearchParams({ q: text, limit: "10", lang: PHOTON_LANGS.includes(lang) ? lang : "en" })
   if (near) {
     params.set("lat", String(near.lat))
@@ -122,7 +123,7 @@ async function searchPhoton(text: string, near: MapView | null, signal?: AbortSi
     if (!signal?.aborted && navigator.onLine) photonPausedUntil = Date.now() + PHOTON_PAUSE_MS
     throw e
   })
-  if (!res.ok) throw new Error(`Search failed (${res.status})`)
+  if (!res.ok) throw new Error(msg("Search failed"))
   const { features } = (await res.json()) as { features: PhotonFeature[] }
   return features.flatMap(({ geometry, properties: p }) => {
     if (NOISE.has(p.osm_value ?? "")) return []
@@ -148,9 +149,9 @@ async function searchNominatim(text: string, near: MapView | null, signal?: Abor
   }
   const res = await fetch(`${NOMINATIM}/search?${params}`, {
     signal,
-    headers: { "Accept-Language": navigator.language || "en" },
+    headers: { "Accept-Language": searchLanguage() },
   })
-  if (!res.ok) throw new Error(`Search failed (${res.status})`)
+  if (!res.ok) throw new Error(msg("Search failed"))
   const results = (await res.json()) as NominatimResult[]
   return results.map((r) => ({ key: `${r.osm_type?.[0]?.toUpperCase()}${r.osm_id}`, candidate: toCandidate(r) }))
 }
@@ -205,7 +206,7 @@ export async function suggestPlaces(query: string, signal?: AbortSignal): Promis
   const matches = await searchFast(query.trim(), getSearchBias(), signal).catch(() => {
     signal?.throwIfAborted()
     // Nominatim still works, but only for searches someone asks for.
-    throw new Error("Press Enter to search.")
+    throw new Error(msg("Press Enter to search."))
   })
   return merge(matches).slice(0, 6).map(toSuggestion)
 }
@@ -237,7 +238,7 @@ export async function searchLocations(query: string, signal?: AbortSignal): Prom
   }
 
   if (/^https?:\/\//i.test(q) && !urlName) {
-    throw new Error("That link doesn't contain a location. Open it in your browser, then paste the full address-bar link.")
+    throw new Error(msg("That link doesn't contain a location. Open it in your browser, then paste the full address-bar link."))
   }
   return searchByName(urlName ?? q, getSearchBias(), signal)
 }
@@ -264,7 +265,7 @@ export function formatDayDate(iso: string) {
   if (!iso) return ""
   const [y, m, d] = iso.split("-").map(Number)
   if (!y || !m || !d) return ""
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
+  return new Date(y, m - 1, d).toLocaleDateString(dateLocale(), { weekday: "short", month: "short", day: "numeric" })
 }
 
 /** Today where the user is, as an ISO date. */
@@ -287,8 +288,9 @@ export function addDays(iso: string, n: number) {
   return date.toISOString().slice(0, 10)
 }
 
-/** "Jan 10 – 12", or "Jan 30 – Feb 2" across months. */
+/** "Jan 10 – 12" ("10 – 12 ene" in Spanish), or "Jan 30 – Feb 2" across months. */
 export function formatDateRange(from: string, to: string) {
-  const show = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
-  return `${show(from)} – ${from.slice(0, 7) === to.slice(0, 7) ? Number(to.slice(8)) : show(to)}`
+  const show = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(locale(), { month: "short", day: "numeric", timeZone: "UTC" })
+  if (getLang() === "es" && from.slice(0, 7) === to.slice(0, 7)) return `${Number(from.slice(8))} – ${show(to)}`
+  return `${show(from)} – ${from.slice(0, 7) === to.slice(0, 7) ? `${Number(to.slice(8))}${getLang() === "zh" ? "日" : ""}` : show(to)}`
 }

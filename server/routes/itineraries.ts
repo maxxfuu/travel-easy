@@ -1,0 +1,428 @@
+import { and, asc, count, eq, inArray, max, sql } from "drizzle-orm"
+import { Hono, type Context } from "hono"
+import {
+  ApplyRoute,
+  Category,
+  CreateDay,
+  CreateItinerary,
+  CreatePlace,
+  FIRST_CATEGORIES,
+  FIRST_DISPLAY,
+  Id,
+  LIMITS,
+  ReorderStops,
+  Trip,
+  UpdateCategory,
+  UpdateDay,
+  UpdateItinerary,
+  UpdatePlace,
+  type Day,
+  type FullItinerary,
+  type ItineraryList,
+  type ItinerarySummary,
+} from "../../shared/api.js"
+import type { Tx } from "../db/client.js"
+import { category, day, dayStop, itinerary, place, travelLeg, userSettings } from "../db/schema.js"
+import { ApiFailure, body, notFound, type Env } from "../http.js"
+import { lockUser } from "../session.js"
+import { checkRoom, checkTrip, insertLegs, insertStops, insertTrip, loadDays, loadTrip, placeRow, toCategory, toPlace } from "./trip-data.js"
+
+type Row = typeof itinerary.$inferSelect
+type Param = "id" | "categoryId" | "placeId" | "dayId"
+
+const WHAT: Record<Param, string> = { id: "itinerary", categoryId: "category", placeId: "place", dayId: "day" }
+
+/** An id from the address. One that couldn't have been saved doesn't exist. */
+function param(c: Context<Env>, name: Param) {
+  const id = Id.safeParse(c.req.param(name))
+  if (!id.success) throw notFound(WHAT[name])
+  return id.data
+}
+
+const limitReached = (max: number, what: string) => new ApiFailure("limit_reached", `You can have up to ${max} ${what}.`)
+
+/** Several reads that all see the same moment. */
+const reading = <T>(c: Context<Env>, read: (tx: Tx) => Promise<T>) =>
+  c.var.db.transaction(read, { isolationLevel: "repeatable read", accessMode: "read only" })
+
+/** Runs a change to the itinerary in the address, one at a time, and undoes it if there's no room for it. */
+function changing<T>(c: Context<Env>, change: (tx: Tx, row: Row) => Promise<T>) {
+  const id = param(c, "id")
+  const userId = c.var.user.id
+  return c.var.db.transaction(async (tx) => {
+    await lockUser(tx, userId)
+    const [row] = await tx
+      .select()
+      .from(itinerary)
+      .where(and(eq(itinerary.id, id), eq(itinerary.userId, userId)))
+      .for("update")
+    if (!row) throw notFound("itinerary")
+    const answer = await change(tx, row)
+    if (c.req.method !== "DELETE") await checkRoom(tx, userId, id)
+    return answer
+  })
+}
+
+/** Saves that the itinerary changed. Always moves forward, even for two changes in the same millisecond. */
+async function touch(tx: Tx, id: string, fields: Partial<Pick<Row, "name" | "display">> = {}) {
+  const updatedAt = sql`greatest(clock_timestamp(), ${itinerary.updatedAt} + interval '1 millisecond')`
+  const [row] = await tx.update(itinerary).set({ ...fields, updatedAt }).where(eq(itinerary.id, id)).returning()
+  return row
+}
+
+const full = async (tx: Tx, { id, name, display, createdAt, updatedAt }: Row): Promise<FullItinerary> => ({
+  id,
+  name,
+  createdAt: createdAt.toISOString(),
+  updatedAt: updatedAt.toISOString(),
+  ...(await loadTrip(tx, id)),
+  display,
+})
+
+/** Someone's itineraries, oldest first, or only one of them. */
+async function summaries(tx: Tx, userId: string, id?: string): Promise<ItinerarySummary[]> {
+  const rows = await tx
+    .select({
+      id: itinerary.id,
+      name: itinerary.name,
+      placeCount: sql<number>`(select count(*)::int from "place" where "place"."itinerary_id" = "itinerary"."id")`,
+      dayCount: sql<number>`(select count(*)::int from "day" where "day"."itinerary_id" = "itinerary"."id")`,
+      createdAt: itinerary.createdAt,
+      updatedAt: itinerary.updatedAt,
+    })
+    .from(itinerary)
+    .where(and(eq(itinerary.userId, userId), id === undefined ? undefined : eq(itinerary.id, id)))
+    .orderBy(asc(itinerary.createdAt), asc(itinerary.id))
+  return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString() }))
+}
+
+async function currentIdOf(tx: Tx, userId: string) {
+  const [settings] = await tx.select({ id: userSettings.currentItineraryId }).from(userSettings).where(eq(userSettings.userId, userId))
+  return settings?.id ?? null
+}
+
+const setCurrent = (tx: Tx, userId: string, currentItineraryId: string) =>
+  tx.insert(userSettings).values({ userId, currentItineraryId }).onConflictDoUpdate({ target: userSettings.userId, set: { currentItineraryId } })
+
+/** Where the next category, place or day goes, if there's room for it. */
+async function nextPosition(tx: Tx, table: typeof category | typeof place | typeof day, itineraryId: string, limit: number, what: string) {
+  const [{ used, last }] = await tx.select({ used: count(), last: max(table.position) }).from(table).where(eq(table.itineraryId, itineraryId))
+  if (used >= limit) throw limitReached(limit, `${what} in an itinerary`)
+  return (last ?? -1) + 1
+}
+
+async function needCategory(tx: Tx, itineraryId: string, id: string) {
+  const [found] = await tx.select({ id: category.id }).from(category).where(and(eq(category.itineraryId, itineraryId), eq(category.id, id)))
+  if (!found) throw new ApiFailure("bad_request", "This category doesn't exist.")
+}
+
+async function needPlaces(tx: Tx, itineraryId: string, ids: string[]) {
+  const wanted = [...new Set(ids)]
+  const found = await tx.select({ id: place.id }).from(place).where(and(eq(place.itineraryId, itineraryId), inArray(place.id, wanted)))
+  if (found.length < wanted.length) throw new ApiFailure("bad_request", "One of these places doesn't exist.")
+}
+
+async function oneDay(tx: Tx, itineraryId: string, id: string) {
+  const [found] = await loadDays(tx, itineraryId, id)
+  if (!found) throw notFound("day")
+  return found
+}
+
+/** Adds a place to the end of days it isn't on yet. */
+async function addToDays(tx: Tx, itineraryId: string, placeId: string, dayIds: string[]) {
+  if (!dayIds.length) return
+  const ends = await tx
+    .select({ dayId: dayStop.dayId, used: count(), last: max(dayStop.position) })
+    .from(dayStop)
+    .where(and(eq(dayStop.itineraryId, itineraryId), inArray(dayStop.dayId, dayIds)))
+    .groupBy(dayStop.dayId)
+  if (ends.some((e) => e.used >= LIMITS.stops)) throw limitReached(LIMITS.stops, "places on a day")
+  const lastOf = new Map(ends.map((e) => [e.dayId, e.last ?? -1]))
+  await tx.insert(dayStop).values(dayIds.map((dayId) => ({ itineraryId, dayId, placeId, position: (lastOf.get(dayId) ?? -1) + 1 })))
+}
+
+/** Puts a day's stops in this order. One that isn't listed was added somewhere else meanwhile: it stays, at the end. */
+async function orderStops(tx: Tx, itineraryId: string, { id: dayId, placeIds: current }: Day, listed: string[]) {
+  const placeIds = [...new Set([...listed, ...current])]
+  if (placeIds.length > LIMITS.stops) throw limitReached(LIMITS.stops, "places on a day")
+  await tx.delete(dayStop).where(and(eq(dayStop.itineraryId, itineraryId), eq(dayStop.dayId, dayId)))
+  await insertStops(tx, itineraryId, [{ id: dayId, placeIds }])
+}
+
+export const itineraries = new Hono<Env>()
+
+// ---- Itineraries ----
+
+itineraries.get("/", async (c) => {
+  const userId = c.var.user.id
+  const list = await reading(c, async (tx) => ({ currentId: await currentIdOf(tx, userId), itineraries: await summaries(tx, userId) }))
+  return c.json(list satisfies ItineraryList)
+})
+
+itineraries.post("/", async (c) => {
+  const { id, name, trip, open } = await body(c, CreateItinerary)
+  if (trip) checkTrip(trip)
+  const userId = c.var.user.id
+  const { created, answer } = await c.var.db.transaction(async (tx) => {
+    await lockUser(tx, userId)
+    const taken = new ApiFailure("conflict", "This id is already used.")
+    const [existing] = await tx.select().from(itinerary).where(eq(itinerary.id, id))
+    if (existing) {
+      if (existing.userId !== userId) throw taken
+      return { created: false, answer: await full(tx, existing) }
+    }
+    const [{ used }] = await tx.select({ used: count() }).from(itinerary).where(eq(itinerary.userId, userId))
+    if (used >= LIMITS.itineraries) throw limitReached(LIMITS.itineraries, "itineraries")
+    // Someone else can still take the id in between.
+    const [row] = await tx
+      .insert(itinerary)
+      .values({ id, userId, name, display: trip?.display ?? FIRST_DISPLAY })
+      .onConflictDoNothing()
+      .returning()
+    if (!row) throw taken
+    await insertTrip(tx, id, trip ?? { categories: FIRST_CATEGORIES, places: [], days: [] })
+    await checkRoom(tx, userId, id)
+    if (open) await setCurrent(tx, userId, id)
+    return { created: true, answer: await full(tx, row) }
+  })
+  return c.json(answer, created ? 201 : 200)
+})
+
+itineraries.get("/:id", async (c) => {
+  const id = param(c, "id")
+  const answer = await reading(c, async (tx) => {
+    const [row] = await tx.select().from(itinerary).where(and(eq(itinerary.id, id), eq(itinerary.userId, c.var.user.id)))
+    if (!row) throw notFound("itinerary")
+    return full(tx, row)
+  })
+  return c.json(answer)
+})
+
+itineraries.patch("/:id", async (c) => {
+  const { name, display } = await body(c, UpdateItinerary)
+  const answer = await changing(c, async (tx, row) => {
+    if (name !== undefined || display) await touch(tx, row.id, { name, display: display && { ...row.display, ...display } })
+    const [summary] = await summaries(tx, row.userId, row.id)
+    return summary
+  })
+  return c.json(answer)
+})
+
+itineraries.put("/:id/trip", async (c) => {
+  const trip = await body(c, Trip)
+  checkTrip(trip)
+  const answer = await changing(c, async (tx, { id }) => {
+    // Their places, stops and legs go with them.
+    await tx.delete(day).where(eq(day.itineraryId, id))
+    await tx.delete(category).where(eq(category.itineraryId, id))
+    await insertTrip(tx, id, trip)
+    return full(tx, await touch(tx, id, { display: trip.display }))
+  })
+  return c.json(answer)
+})
+
+itineraries.delete("/:id", async (c) => {
+  const id = c.req.param("id")
+  const userId = c.var.user.id
+  const currentId = await c.var.db.transaction(async (tx) => {
+    await lockUser(tx, userId)
+    const mine = await tx
+      .select({ id: itinerary.id })
+      .from(itinerary)
+      .where(eq(itinerary.userId, userId))
+      .orderBy(asc(itinerary.createdAt), asc(itinerary.id))
+    const at = mine.findIndex((i) => i.id === id)
+    // Already gone, or someone else's: the same answer either way, so a delete can be sent again.
+    if (at < 0) return currentIdOf(tx, userId)
+    const neighbour = mine[at + 1] ?? mine[at - 1]
+    // With none left, deleting the row leaves nothing open.
+    if (neighbour && (await currentIdOf(tx, userId)) === id) await setCurrent(tx, userId, neighbour.id)
+    await tx.delete(itinerary).where(and(eq(itinerary.id, id), eq(itinerary.userId, userId)))
+    return currentIdOf(tx, userId)
+  })
+  return c.json({ currentId })
+})
+
+// ---- Categories ----
+
+itineraries.post("/:id/categories", async (c) => {
+  const added = await body(c, Category)
+  const { created, answer } = await changing(c, async (tx, { id }) => {
+    const [existing] = await tx.select().from(category).where(and(eq(category.itineraryId, id), eq(category.id, added.id)))
+    if (existing) return { created: false, answer: toCategory(existing) }
+    const position = await nextPosition(tx, category, id, LIMITS.categories, "categories")
+    const [row] = await tx.insert(category).values({ ...added, itineraryId: id, position }).returning()
+    await touch(tx, id)
+    return { created: true, answer: toCategory(row) }
+  })
+  return c.json(answer, created ? 201 : 200)
+})
+
+itineraries.patch("/:id/categories/:categoryId", async (c) => {
+  const patch = await body(c, UpdateCategory)
+  const categoryId = param(c, "categoryId")
+  const answer = await changing(c, async (tx, { id }) => {
+    const here = and(eq(category.itineraryId, id), eq(category.id, categoryId))
+    const isChange = Object.keys(patch).length > 0
+    const [row] = isChange ? await tx.update(category).set(patch).where(here).returning() : await tx.select().from(category).where(here)
+    if (!row) throw notFound("category")
+    if (isChange) await touch(tx, id)
+    return toCategory(row)
+  })
+  return c.json(answer)
+})
+
+itineraries.delete("/:id/categories/:categoryId", async (c) => {
+  const categoryId = param(c, "categoryId")
+  await changing(c, async (tx, { id }) => {
+    const gone = await tx.delete(category).where(and(eq(category.itineraryId, id), eq(category.id, categoryId))).returning({ id: category.id })
+    if (gone.length) await touch(tx, id)
+  })
+  return c.body(null, 204)
+})
+
+// ---- Places ----
+
+itineraries.post("/:id/places", async (c) => {
+  const { place: added, dayIds: listed } = await body(c, CreatePlace)
+  const dayIds = [...new Set(listed)]
+  const { created, answer } = await changing(c, async (tx, { id }) => {
+    const [existing] = await tx.select().from(place).where(and(eq(place.itineraryId, id), eq(place.id, added.id)))
+    if (existing) return { created: false, answer: toPlace(existing) }
+    await needCategory(tx, id, added.categoryId)
+    // One may have been deleted on another device. The place matters more, so it's saved without it.
+    const days = await tx.select({ id: day.id }).from(day).where(and(eq(day.itineraryId, id), inArray(day.id, dayIds)))
+    const position = await nextPosition(tx, place, id, LIMITS.places, "places")
+    const [row] = await tx.insert(place).values(placeRow(id, added, position)).returning()
+    await addToDays(tx, id, added.id, days.map((d) => d.id))
+    await touch(tx, id)
+    return { created: true, answer: toPlace(row) }
+  })
+  return c.json(answer, created ? 201 : 200)
+})
+
+itineraries.patch("/:id/places/:placeId", async (c) => {
+  const patch = await body(c, UpdatePlace)
+  const placeId = param(c, "placeId")
+  const answer = await changing(c, async (tx, { id }) => {
+    const here = and(eq(place.itineraryId, id), eq(place.id, placeId))
+    const [existing] = await tx.select().from(place).where(here)
+    if (!existing) throw notFound("place")
+    if (!Object.keys(patch).length) return toPlace(existing)
+    if (patch.categoryId !== undefined) await needCategory(tx, id, patch.categoryId)
+    const [row] = await tx.update(place).set(patch).where(here).returning()
+    await touch(tx, id)
+    return toPlace(row)
+  })
+  return c.json(answer)
+})
+
+itineraries.delete("/:id/places/:placeId", async (c) => {
+  const placeId = param(c, "placeId")
+  await changing(c, async (tx, { id }) => {
+    const gone = await tx.delete(place).where(and(eq(place.itineraryId, id), eq(place.id, placeId))).returning({ id: place.id })
+    if (gone.length) await touch(tx, id)
+  })
+  return c.body(null, 204)
+})
+
+// ---- Days ----
+
+itineraries.post("/:id/days", async (c) => {
+  const added = await body(c, CreateDay)
+  const { created, answer } = await changing(c, async (tx, { id }) => {
+    const [existing] = await loadDays(tx, id, added.id)
+    if (existing) return { created: false, answer: existing }
+    const position = await nextPosition(tx, day, id, LIMITS.days, "days")
+    await tx.insert(day).values({ ...added, date: added.date || null, itineraryId: id, position })
+    await touch(tx, id)
+    return { created: true, answer: await oneDay(tx, id, added.id) }
+  })
+  return c.json(answer, created ? 201 : 200)
+})
+
+itineraries.patch("/:id/days/:dayId", async (c) => {
+  const { name, date } = await body(c, UpdateDay)
+  const dayId = param(c, "dayId")
+  const answer = await changing(c, async (tx, { id }) => {
+    if (name !== undefined || date !== undefined) {
+      const changed = await tx
+        .update(day)
+        .set({ name, date: date === "" ? null : date })
+        .where(and(eq(day.itineraryId, id), eq(day.id, dayId)))
+        .returning({ id: day.id })
+      if (changed.length) await touch(tx, id)
+    }
+    return oneDay(tx, id, dayId)
+  })
+  return c.json(answer)
+})
+
+itineraries.delete("/:id/days/:dayId", async (c) => {
+  const dayId = param(c, "dayId")
+  await changing(c, async (tx, { id }) => {
+    const gone = await tx.delete(day).where(and(eq(day.itineraryId, id), eq(day.id, dayId))).returning({ id: day.id })
+    if (gone.length) await touch(tx, id)
+  })
+  return c.body(null, 204)
+})
+
+// ---- Stops ----
+// Travel legs stay when stops move or go: they only show between the two places they join, so undoing brings them back.
+
+itineraries.put("/:id/days/:dayId/stops/:placeId", async (c) => {
+  const dayId = param(c, "dayId")
+  const placeId = param(c, "placeId")
+  const answer = await changing(c, async (tx, { id }) => {
+    const { placeIds } = await oneDay(tx, id, dayId)
+    if (!placeIds.includes(placeId)) {
+      const [found] = await tx.select({ id: place.id }).from(place).where(and(eq(place.itineraryId, id), eq(place.id, placeId)))
+      if (!found) throw notFound("place")
+      await addToDays(tx, id, placeId, [dayId])
+      await touch(tx, id)
+    }
+    return oneDay(tx, id, dayId)
+  })
+  return c.json(answer)
+})
+
+itineraries.delete("/:id/days/:dayId/stops/:placeId", async (c) => {
+  const dayId = param(c, "dayId")
+  const placeId = param(c, "placeId")
+  await changing(c, async (tx, { id }) => {
+    const gone = await tx
+      .delete(dayStop)
+      .where(and(eq(dayStop.itineraryId, id), eq(dayStop.dayId, dayId), eq(dayStop.placeId, placeId)))
+      .returning({ id: dayStop.placeId })
+    if (gone.length) await touch(tx, id)
+  })
+  return c.body(null, 204)
+})
+
+itineraries.put("/:id/days/:dayId/stops", async (c) => {
+  const { placeIds } = await body(c, ReorderStops)
+  const dayId = param(c, "dayId")
+  const answer = await changing(c, async (tx, { id }) => {
+    const now = await oneDay(tx, id, dayId)
+    await needPlaces(tx, id, placeIds)
+    await orderStops(tx, id, now, placeIds)
+    await touch(tx, id)
+    return oneDay(tx, id, dayId)
+  })
+  return c.json(answer)
+})
+
+itineraries.put("/:id/days/:dayId/route", async (c) => {
+  const { placeIds, legs } = await body(c, ApplyRoute)
+  const dayId = param(c, "dayId")
+  const answer = await changing(c, async (tx, { id }) => {
+    const now = await oneDay(tx, id, dayId)
+    await needPlaces(tx, id, [...placeIds, ...legs.flatMap((l) => [l.fromId, l.toId])])
+    await orderStops(tx, id, now, placeIds)
+    await tx.delete(travelLeg).where(and(eq(travelLeg.itineraryId, id), eq(travelLeg.dayId, dayId)))
+    await insertLegs(tx, id, [{ id: dayId, legs }])
+    await touch(tx, id)
+    return oneDay(tx, id, dayId)
+  })
+  return c.json(answer)
+})

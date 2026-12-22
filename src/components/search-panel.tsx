@@ -7,6 +7,7 @@ import { parseCoordinates, searchLocations } from "@/lib/geo"
 import type { Suggestion } from "@/lib/google-search"
 import type { Candidate, Category, Day } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { msg, t, tr } from "@/lib/i18n"
 
 /** Live search-as-you-type source. */
 export type SuggestFn = (query: string, signal?: AbortSignal) => Promise<Suggestion[]>
@@ -82,7 +83,7 @@ export function SearchPanel({
       setDraftName(c.name)
       onCandidateChange(c)
     } catch (e) {
-      if (!ctrl.signal.aborted) setError((e as Error).message || "Couldn't load that place")
+      if (!ctrl.signal.aborted) setError((e as Error).message || msg("Couldn't load that place"))
     } finally {
       if (abortRef.current === ctrl) setLoading(false)
     }
@@ -100,8 +101,8 @@ export function SearchPanel({
       if (found.length === 0) {
         setError(
           source === "google" || deep
-            ? "No matches. Try adding the city, or paste a Google Maps link."
-            : "No matches yet. Press Enter to search deeper.",
+            ? msg("No matches. Try adding the city, or paste a Google Maps link.")
+            : msg("No matches yet. Press Enter to search deeper."),
         )
       } else if (autoPick || isDirect(q)) {
         if (abortRef.current === ctrl) setLoading(false)
@@ -110,7 +111,7 @@ export function SearchPanel({
       }
     } catch (e) {
       if (ctrl.signal.aborted || (e as Error).name === "AbortError") return
-      setError((e as Error).message || "Search failed")
+      setError((e as Error).message || msg("Search failed"))
       setResults(null)
     } finally {
       if (abortRef.current === ctrl) setLoading(false)
@@ -186,9 +187,9 @@ export function SearchPanel({
             setQuery(pasted.trim())
             find(pasted, { autoPick: false, deep: source === "osm" })
           }}
-          placeholder="Search places or paste a Maps link"
+          placeholder={t("Search places or paste a Maps link")}
           className="h-12 rounded-xl border-border pr-11 pl-11 shadow-md md:text-[15px]"
-          aria-label="Search for a location"
+          aria-label={t("Search for a location")}
         />
         {loading ? (
           <Loader2Icon className="absolute top-1/2 right-3.5 size-5 -translate-y-1/2 animate-spin text-muted-foreground" />
@@ -197,7 +198,7 @@ export function SearchPanel({
             <button
               type="button"
               onClick={reset}
-              aria-label="Clear search"
+              aria-label={t("Clear search")}
               className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 after:absolute after:-inset-2 text-muted-foreground hover:text-foreground"
             >
               <XIcon className="size-5" />
@@ -206,7 +207,7 @@ export function SearchPanel({
         )}
       </form>
 
-      {error && open && <p className={cn(PANEL, "px-3 py-2 text-xs text-destructive")}>{error}</p>}
+      {error && open && <p className={cn(PANEL, "px-3 py-2 text-xs text-destructive")}>{tr(error)}</p>}
 
       {candidate ? (
         <div
@@ -223,7 +224,7 @@ export function SearchPanel({
                 variant="ghost"
                 size="icon-xs"
                 className="-ml-1 shrink-0"
-                aria-label="Back to results"
+                aria-label={t("Back to results")}
                 onClick={() => onCandidateChange(null)}
               >
                 <ArrowLeftIcon />
@@ -233,7 +234,7 @@ export function SearchPanel({
               <input
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
-                aria-label="Place name"
+                aria-label={t("Place name")}
                 className="w-full rounded bg-transparent text-sm font-medium outline-none focus:ring-1 focus:ring-ring"
               />
               <p className="line-clamp-2 text-xs text-muted-foreground">{candidate.address}</p>
@@ -242,7 +243,7 @@ export function SearchPanel({
           {days.length > 0 && (
             <div className="grid gap-1.5">
               <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                Add to day <span className="normal-case">(optional)</span>
+                {t("Add to day")} <span className="normal-case">{t("(optional)")}</span>
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {days.map((d) => {
@@ -268,11 +269,11 @@ export function SearchPanel({
             </div>
           )}
           <div className="grid gap-1.5">
-            <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Save to category</span>
+            <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t("Save to category")}</span>
             <div className="flex flex-wrap gap-1.5">
               {categories.map((c) => (
                 <Button key={c.id} size="sm" variant="outline" onClick={() => save(c.id)}>
-                  <span className="size-2 rounded-full" style={{ background: c.color }} />
+                  <span className="size-2 shrink-0 rounded-full" style={{ background: c.color }} />
                   {c.name}
                 </Button>
               ))}
@@ -282,7 +283,7 @@ export function SearchPanel({
                 onClick={() => onNewCategory({ candidate: { ...candidate, name: draftName.trim() || candidate.name }, dayIds })}
               >
                 <PlusIcon />
-                New
+                {t("New")}
               </Button>
             </div>
           </div>
@@ -309,7 +310,7 @@ export function SearchPanel({
               </li>
             ))}
             {source !== "google" && (
-              <li className="px-2 pt-1 pb-0.5 text-right text-[10px] text-muted-foreground">Enter to search deeper</li>
+              <li className="px-2 pt-1 pb-0.5 text-right text-[10px] text-muted-foreground">{t("Enter to search deeper")}</li>
             )}
           </ul>
         )

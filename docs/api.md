@@ -1,0 +1,61 @@
+# API
+
+All under `/api`, JSON in and out, signed in with an http-only session cookie. Bodies and types: [`shared/api.ts`](../shared/api.ts).
+Tables: [`server/db/schema.ts`](../server/db/schema.ts).
+
+- Someone else's itinerary answers 404, exactly like one that doesn't exist.
+- Errors: `{ "error": { "code", "message" } }` with 400 `bad_request`, 401 `unauthorized`, 403 `forbidden`, 404 `not_found`,
+  409 `conflict`, 413 `too_large`, 422 `limit_reached`, 503 `unavailable`, 500 `internal`.
+- The browser makes the ids, so every request can safely be sent again: creating something that already exists with the same id
+  answers 200 with what's there and changes nothing, `PUT`s give the same result twice, and deleting something already gone
+  succeeds and changes nothing.
+- One itinerary holds up to 4 MB as JSON, and one account about 20 MB in the database (`LIMITS`). A change that goes over answers 422
+  `limit_reached` and saves nothing; deleting always works.
+- Signing up with an address that already has an account says so. Hiding that would mean confirming every address by email before the first login.
+- Every change inside an itinerary also moves its `updatedAt` forward.
+
+| Method and path | Body | Answer | |
+| --- | --- | --- | --- |
+| `GET /health` | | `{ ok }` | Database reachable, and its tables made |
+| `GET /config` | | `Config` | Which sign-ins are set up |
+| `* /auth/*` | | | [Better Auth](https://better-auth.com): sign up, sign in, sign out, Google, Apple, password reset, delete account |
+| `GET /me` | | `Me` | |
+| `PATCH /me` | `UpdateMe` | `Me` | |
+| `PATCH /me/settings` | `UpdateSettings` | `Settings` | Only what's sent changes. `language` is `en`, `zh` or `es`, null until chosen. 404 if `currentItineraryId` isn't theirs |
+| `PUT /me/avatar` | the image itself | `{ image }` | WebP, PNG or JPEG up to 512 KB, checked by content |
+| `GET /me/avatar` | | the image | `ETag`, private cache |
+| `DELETE /me/avatar` | | 204 | |
+| `GET /itineraries` | | `ItineraryList` | Oldest first |
+| `POST /itineraries` | `CreateItinerary` | 201 `FullItinerary` | Empty, or with a whole trip; `open` makes it the current one |
+| `GET /itineraries/:id` | | `FullItinerary` | |
+| `PATCH /itineraries/:id` | `UpdateItinerary` | `ItinerarySummary` | Name, and how it was left (merged) |
+| `PUT /itineraries/:id/trip` | `Trip` | `FullItinerary` | Replaces everything inside (import) |
+| `DELETE /itineraries/:id` | | `{ currentId }` | If it was open, its neighbour opens. Deleting the last one is allowed: `currentId` is then null and the browser makes a fresh unnamed one. One that is missing or someone else's gives the same 200 with the unchanged `currentId`, and nothing happens |
+| `POST /itineraries/:id/categories` | `Category` | 201 `Category` | |
+| `PATCH /itineraries/:id/categories/:categoryId` | `UpdateCategory` | `Category` | |
+| `DELETE /itineraries/:id/categories/:categoryId` | | 204 | Also deletes its places |
+| `POST /itineraries/:id/places` | `CreatePlace` | 201 `Place` | `dayIds` that no longer exist are skipped |
+| `PATCH /itineraries/:id/places/:placeId` | `UpdatePlace` | `Place` | `null` clears a field |
+| `DELETE /itineraries/:id/places/:placeId` | | 204 | Also off every day |
+| `POST /itineraries/:id/days` | `CreateDay` | 201 `Day` | |
+| `PATCH /itineraries/:id/days/:dayId` | `UpdateDay` | `Day` | |
+| `DELETE /itineraries/:id/days/:dayId` | | 204 | Its places stay |
+| `PUT /itineraries/:id/days/:dayId/stops/:placeId` | | `Day` | Adds to the end; already there changes nothing |
+| `DELETE /itineraries/:id/days/:dayId/stops/:placeId` | | 204 | |
+| `PUT /itineraries/:id/days/:dayId/stops` | `ReorderStops` | `Day` | The stops in this order. Any on the day that aren't listed stay, at the end: they were added somewhere else meanwhile. Take one off with `DELETE` |
+| `PUT /itineraries/:id/days/:dayId/route` | `ApplyRoute` | `Day` | The same, plus how to travel between them |
+
+## Hosting decision: Supabase
+
+The hosted database is Supabase Postgres. It is used only as a Postgres database, reached from the server;
+Better Auth keeps the accounts, and the browser never talks to Supabase.
+
+- **Row level security must be on for every table, with no policies.** Supabase publishes the `public` schema through its Data API,
+  so without it anyone holding the project's public key could read accounts and trips. The server connects as the tables' owner, which it doesn't affect.
+- The app connects through the transaction pooler (port 6543): no named prepared statements, no session state between queries.
+  Migrations need a session (advisory lock): the session pooler or direct connection (port 5432). The direct one may be IPv6 only.
+- Accept both our names and those Supabase's Vercel integration adds: `DATABASE_URL` or `POSTGRES_URL` for the app,
+  `DATABASE_URL_UNPOOLED` or `POSTGRES_URL_NON_POOLING` for migrations. Ours win as a pair, so both are always the same database.
+  Development only reads `DATABASE_URL`, so a pulled `.env.local` never points it at the real data.
+- Connections use TLS, with the certificate and host name always checked. Supabase has its own certificate authority, which is built in
+  ([`server/db/connection.ts`](../server/db/connection.ts)); `sslmode` and the like in an address are ignored, except on this computer.

@@ -4,6 +4,7 @@ import { useGoogle } from "./google"
 import { findGooglePhoto } from "./google-photos"
 import type { Candidate } from "./types"
 import { findYelpPhoto } from "./yelp-photos"
+import { getLang } from "./i18n"
 
 /** What a lookup needs, so search results can show a photo before they're saved. */
 type Place = Candidate
@@ -107,13 +108,37 @@ function toInfo(page: WikiPage): PlaceInfo {
   }
 }
 
+/** The same article in the app's language, when there is one. */
+async function inLanguage(info: PlaceInfo, title: string, signal: AbortSignal): Promise<PlaceInfo> {
+  const lang = getLang()
+  if (lang === "en") return info
+  try {
+    const links = await fetch(`${API}?action=query&titles=${encodeURIComponent(title)}&prop=langlinks&lllang=${lang}&format=json&formatversion=2&origin=*`, { signal })
+    const { query } = (await links.json()) as { query?: { pages?: { langlinks?: { title: string }[] }[] } }
+    const found = query?.pages?.[0]?.langlinks?.[0]?.title
+    if (!found) return info
+    const res = await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(found)}&redirects=1${lang === "zh" ? "&variant=zh-cn" : ""}&${PAGE_PROPS}`, { signal })
+    const page = ((await res.json()) as { query?: { pages?: WikiPage[] } }).query?.pages?.[0]
+    if (!page?.extract) return info
+    return {
+      ...info,
+      description: page.extract.trim(),
+      tagline: page.description ?? null,
+      url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, "_"))}`,
+    }
+  } catch {
+    signal.throwIfAborted()
+    return info
+  }
+}
+
 async function fetchWikipedia(place: Place, signal: AbortSignal): Promise<PlaceInfo> {
   // 0. Exact link from OpenStreetMap, when the place was saved from search.
   if (place.wikidata) {
     const title = await enwikiTitle(place.wikidata, signal)
     if (title) {
       const [page] = await query(`titles=${encodeURIComponent(title)}`, signal)
-      if (page && !("missing" in page)) return toInfo(page)
+      if (page && !("missing" in page)) return inLanguage(toInfo(page), page.title, signal)
     }
   }
   // 1. Articles geotagged near the pin, matched by name.
@@ -127,7 +152,7 @@ async function fetchWikipedia(place: Place, signal: AbortSignal): Promise<PlaceI
     const searched = await query(`generator=search&gsrsearch=${encodeURIComponent(place.name)}&gsrlimit=5`, signal)
     page = best(place, searched, 5)
   }
-  return page ? toInfo(page) : EMPTY
+  return page ? inLanguage(toInfo(page), page.title, signal) : EMPTY
 }
 
 type CommonsFile = {
@@ -204,8 +229,10 @@ async function fetchSiteInfo(website: string, signal: AbortSignal): Promise<Plac
   if (!res.ok || !res.headers.get("content-type")?.includes("json")) return null
   const { image, description } = (await res.json()) as { image: string | null; description: string | null }
   if (!image) return null
-  // The app is in English, and hotel sites often aren't.
-  const readable = description && /^[\u0020-\u024f\u2010-\u2122\s]+$/.test(description) ? description : null
+  // Hotel sites are often in a language that the app isn't.
+  const latin = (s: string) => /^[\u0020-\u024f\u2010-\u2122\s]+$/.test(s)
+  const chinese = (s: string) => /\p{Script=Han}/u.test(s) && !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(s)
+  const readable = description && (latin(description) || (getLang() === "zh" && chinese(description))) ? description : null
   return { image, credit: new URL(website).hostname.replace(/^www\./, ""), description: readable, tagline: null, url: website }
 }
 
@@ -273,7 +300,7 @@ function readCache(): Record<string, PlaceInfo> {
 }
 
 /** Cache by name + rounded position, so renaming a place looks it up again. */
-const cacheKey = (p: Place) => `${p.name}@${p.lat.toFixed(4)},${p.lng.toFixed(4)}${p.wikidata ? `#${p.wikidata}` : ""}${p.website ? "#site" : ""}`
+const cacheKey = (p: Place) => `${p.name}@${p.lat.toFixed(4)},${p.lng.toFixed(4)}${p.wikidata ? `#${p.wikidata}` : ""}${p.website ? "#site" : ""}${getLang() === "en" ? "" : `#${getLang()}`}`
 
 /** Looks up (and caches) a photo and description for a place. `undefined` while loading. */
 export function usePlaceInfo(place: Place, { restaurant = false, enabled = true, nearby = false } = {}): PlaceInfo | undefined {

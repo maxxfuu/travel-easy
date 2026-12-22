@@ -1,0 +1,247 @@
+import { sql } from "drizzle-orm"
+import {
+  bigint,
+  boolean,
+  check,
+  customType,
+  date,
+  doublePrecision,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core"
+import type { Display, StayFilters, TravelLeg } from "../../shared/api.js"
+
+const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
+  dataType: () => "bytea",
+  fromDriver: (value) => Buffer.from(value),
+})
+const at = (name: string) => timestamp(name, { withTimezone: true, mode: "date" })
+const createdAt = () => at("created_at").notNull().defaultNow()
+const updatedAt = () => at("updated_at").notNull().defaultNow().$onUpdate(() => new Date())
+
+// Supabase puts every table here on the web through its Data API. Row level security with no policies closes them to
+// everyone but their owner, which is who the server connects as. tests/contract.test.ts checks that none is missed.
+
+// ---- Accounts: the tables Better Auth reads and writes ----
+
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  /** Better Auth lowercases it before every read and write. */
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  /** A Google photo's address, or /api/me/avatar once they upload their own. */
+  image: text("image"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}).enableRLS()
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    expiresAt: at("expires_at").notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("session_user_idx").on(t.userId), index("session_expires_idx").on(t.expiresAt)],
+).enableRLS()
+
+/** One way of signing in: a password (hashed), Google or Apple. Someone can have several. */
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: at("access_token_expires_at"),
+    refreshTokenExpiresAt: at("refresh_token_expires_at"),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("account_user_idx").on(t.userId), uniqueIndex("account_provider_key").on(t.providerId, t.accountId)],
+).enableRLS()
+
+/** Short-lived tokens: password resets, email checks, sign-ins in progress. */
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: at("expires_at").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+).enableRLS()
+
+/** Counts sign-in attempts. In the database because each serverless instance has its own memory. */
+export const rateLimit = pgTable("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+}).enableRLS()
+
+// ---- Profile ----
+
+/** An uploaded profile picture, already shrunk by the browser. */
+export const avatar = pgTable("avatar", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  contentType: text("content_type").notNull(),
+  data: bytea("data").notNull(),
+  hash: text("hash").notNull(),
+  updatedAt: updatedAt(),
+}).enableRLS()
+
+/** Preferences that follow someone between devices. */
+export const userSettings = pgTable(
+  "user_settings",
+  {
+    userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+    /** Which itinerary opens. */
+    currentItineraryId: text("current_itinerary_id").references(() => itinerary.id, { onDelete: "set null" }),
+    sidebarWidth: integer("sidebar_width"),
+    routeBikes: boolean("route_bikes").notNull().default(true),
+    stayFilters: jsonb("stay_filters").$type<StayFilters>(),
+    /** Null until they choose one. */
+    language: text("language", { enum: ["en", "zh", "es"] }),
+    updatedAt: updatedAt(),
+  },
+  // For clearing current_itinerary_id when an itinerary is deleted.
+  (t) => [index("user_settings_current_itinerary_idx").on(t.currentItineraryId), check("user_settings_language_check", sql`${t.language} in ('en', 'zh', 'es')`)],
+).enableRLS()
+
+// ---- Trips ----
+// Ids inside an itinerary are only unique there ("stays", "eat" and "destinations" are in every one, and an
+// exported file can be imported twice), so its tables are keyed by (itinerary_id, id).
+
+export const itinerary = pgTable(
+  "itinerary",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    /** Null until it's named. */
+    name: text("name"),
+    /** The tab, filters and folded sections it was left on. */
+    display: jsonb("display").$type<Display>().notNull(),
+    createdAt: createdAt(),
+    /** Also moved forward by changes to anything inside it. */
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("itinerary_user_idx").on(t.userId, t.createdAt)],
+).enableRLS()
+
+const itineraryId = () => text("itinerary_id").notNull().references(() => itinerary.id, { onDelete: "cascade" })
+
+export const category = pgTable(
+  "category",
+  {
+    itineraryId: itineraryId(),
+    id: text("id").notNull(),
+    name: text("name").notNull(),
+    color: text("color").notNull(),
+    position: integer("position").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.itineraryId, t.id] }), check("category_color_check", sql`${t.color} ~* '^#[0-9a-f]{6}$'`)],
+).enableRLS()
+
+export const place = pgTable(
+  "place",
+  {
+    itineraryId: itineraryId(),
+    id: text("id").notNull(),
+    categoryId: text("category_id").notNull(),
+    name: text("name").notNull(),
+    address: text("address").notNull(),
+    lat: doublePrecision("lat").notNull(),
+    lng: doublePrecision("lng").notNull(),
+    wikidata: text("wikidata"),
+    googlePlaceId: text("google_place_id"),
+    website: text("website"),
+    meal: text("meal", { enum: ["breakfast", "lunch", "dinner", "unsure"] }),
+    notes: text("notes"),
+    position: integer("position").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.itineraryId, t.id] }),
+    // Deleting a category deletes its places.
+    foreignKey({ name: "place_category_fk", columns: [t.itineraryId, t.categoryId], foreignColumns: [category.itineraryId, category.id] }).onDelete("cascade"),
+    index("place_category_idx").on(t.itineraryId, t.categoryId),
+    check("place_lat_check", sql`${t.lat} between -90 and 90`),
+    check("place_lng_check", sql`${t.lng} between -180 and 180`),
+    check("place_meal_check", sql`${t.meal} in ('breakfast', 'lunch', 'dinner', 'unsure')`),
+  ],
+).enableRLS()
+
+export const day = pgTable(
+  "day",
+  {
+    itineraryId: itineraryId(),
+    id: text("id").notNull(),
+    name: text("name").notNull(),
+    date: date("date", { mode: "string" }),
+    position: integer("position").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.itineraryId, t.id] })],
+).enableRLS()
+
+/** A place on a day, in visiting order. Positions only need to sort; they may have gaps. */
+export const dayStop = pgTable(
+  "day_stop",
+  {
+    itineraryId: text("itinerary_id").notNull(),
+    dayId: text("day_id").notNull(),
+    placeId: text("place_id").notNull(),
+    position: integer("position").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.itineraryId, t.dayId, t.placeId] }),
+    foreignKey({ name: "day_stop_day_fk", columns: [t.itineraryId, t.dayId], foreignColumns: [day.itineraryId, day.id] }).onDelete("cascade"),
+    foreignKey({ name: "day_stop_place_fk", columns: [t.itineraryId, t.placeId], foreignColumns: [place.itineraryId, place.id] }).onDelete("cascade"),
+    index("day_stop_place_idx").on(t.itineraryId, t.placeId),
+  ],
+).enableRLS()
+
+/** How to get from one stop to another on a day, from Find best route. */
+export const travelLeg = pgTable(
+  "travel_leg",
+  {
+    itineraryId: text("itinerary_id").notNull(),
+    dayId: text("day_id").notNull(),
+    fromId: text("from_id").notNull(),
+    toId: text("to_id").notNull(),
+    position: integer("position").notNull(),
+    minutes: doublePrecision("minutes").notNull(),
+    steps: jsonb("steps").$type<TravelLeg["steps"]>().notNull(),
+    noTransit: boolean("no_transit"),
+    others: jsonb("others").$type<NonNullable<TravelLeg["others"]>>(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.itineraryId, t.dayId, t.fromId, t.toId] }),
+    foreignKey({ name: "travel_leg_day_fk", columns: [t.itineraryId, t.dayId], foreignColumns: [day.itineraryId, day.id] }).onDelete("cascade"),
+    foreignKey({ name: "travel_leg_from_fk", columns: [t.itineraryId, t.fromId], foreignColumns: [place.itineraryId, place.id] }).onDelete("cascade"),
+    foreignKey({ name: "travel_leg_to_fk", columns: [t.itineraryId, t.toId], foreignColumns: [place.itineraryId, place.id] }).onDelete("cascade"),
+    index("travel_leg_from_idx").on(t.itineraryId, t.fromId),
+    index("travel_leg_to_idx").on(t.itineraryId, t.toId),
+  ],
+).enableRLS()

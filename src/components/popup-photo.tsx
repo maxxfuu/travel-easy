@@ -5,6 +5,7 @@ import { YelpLink } from "@/components/yelp-link"
 import { useSignatureDish } from "@/lib/dishes"
 import { mapPreviewTile, usePlaceInfo } from "@/lib/place-info"
 import type { Place } from "@/lib/types"
+import { t, tr } from "@/lib/i18n"
 
 /**
  * The photo at the top of a pin's card. Its height never changes, so the card doesn't jump when the photo arrives.
@@ -16,7 +17,7 @@ export function PopupPhoto({ place, isFood }: { place: Place; isFood: boolean })
   const [broken, setBroken] = useState<string[]>([])
 
   const own = info?.image && !broken.includes(info.image) ? { image: info.image, credit: info.credit, alt: place.name } : null
-  const example = dish?.photo && !broken.includes(dish.photo.image) ? { ...dish.photo, alt: dish.name } : null
+  const example = dish?.photo && !broken.includes(dish.photo.image) ? { ...dish.photo, alt: tr(dish.name) } : null
   const photo = own ?? example
   const loading = info === undefined || (!own && dish === undefined)
 
@@ -36,7 +37,7 @@ export function PopupPhoto({ place, isFood }: { place: Place; isFood: boolean })
           />
           {photo === example && (
             <span className="absolute top-2 left-2 rounded-full bg-black/65 px-2 py-0.5 text-[11px] font-medium text-white">
-              Example: {dish?.name}
+              {t("Example: {dish}", { dish: tr(dish!.name) })}
             </span>
           )}
           {photo.credit && <PhotoCredit credit={photo.credit} />}

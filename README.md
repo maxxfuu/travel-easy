@@ -22,10 +22,10 @@ npm install
 npm run dev
 ```
 
-Open `localhost:5173`, then click **Use the web version** and **Continue**. No account or keys needed.
-Your trips stay in your browser.
+Open `localhost:5173`, click **Use the web version**, and sign up with any email. No keys needed.
+On your computer, accounts and trips are kept in the project's `.data` folder.
 
-[Setup and details](docs/guide.md)
+[Setup and details](docs/guide.md) · [Going live](docs/deploy.md) · [API](docs/api.md)
 
 <sub>Maps © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [OpenMapTiles](https://openmaptiles.org), [OpenFreeMap](https://openfreemap.org).
 Photos in the clips, cropped:

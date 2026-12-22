@@ -11,6 +11,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { Day } from "@/lib/types"
+import { t } from "@/lib/i18n"
 
 /** Create or edit a day. The parent remounts it (via key) each time it opens. */
 export function DayDialog({
@@ -45,23 +46,23 @@ export function DayDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle>{initial ? "Edit day" : "New day"}</DialogTitle>
-            <DialogDescription>Plan which saved places you'll visit on this day.</DialogDescription>
+            <DialogTitle>{t(initial ? "Edit day" : "New day")}</DialogTitle>
+            <DialogDescription>{t("Plan which saved places you'll visit on this day.")}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
-            <Label htmlFor="day-name">Name</Label>
-            <Input id="day-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+            <Label htmlFor="day-name">{t("Name")}</Label>
+            <Input id="day-name" autoFocus maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="day-date">Date (optional)</Label>
+            <Label htmlFor="day-date">{t("Date (optional)")}</Label>
             <Input id="day-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" disabled={!trimmed}>
-              {initial ? "Save" : "Create"}
+              {t(initial ? "Save" : "Create")}
             </Button>
           </DialogFooter>
         </form>

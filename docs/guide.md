@@ -10,7 +10,11 @@ npm install
 npm run dev
 ```
 
-The landing page is at `/` (`src/landing`). It leads to `/login` (`src/login`), which has no accounts behind it yet, so every button there opens the planner at `/app`.
+The landing page is at `/` (`src/landing`). It leads to `/login` (`src/login`), and from there to the planner at `/app`.
+
+`npm run dev` also runs the API and a database, with nothing to set up. Sign up with any email and password. Everything is kept in `.data`;
+delete that folder to start over. Google, Apple and password reset emails need keys: [Going live](deploy.md) has the steps, and
+`.env.example` lists the names.
 
 - **Search / paste** — the box at the top of the map takes place names, addresses, `lat, lng` pairs, or Google Maps links (pasting searches immediately).
 - **Categories** — create, rename, recolour and delete; filter the map and list by category with the chips.
@@ -31,8 +35,11 @@ The landing page is at `/` (`src/landing`). It leads to `/login` (`src/login`), 
 - **Distances** — select a place to see straight-line distances to every other pin.
 - **Import and export** — **Advanced**, at the bottom of the sidebar, saves the whole itinerary as a file. Importing it in another
   browser replaces what's there and shows the same trip: places, notes, days, routes, and the tab and sections you had open.
-- **Several itineraries** — **Advanced** also starts a new itinerary, switches between the ones you have, and renames or deletes the open one. Double-click its name at the top to rename it too.
-- Data is saved in your browser (localStorage).
+- **Several itineraries** — **Advanced** also starts a new itinerary, switches between the ones you have, and renames or deletes the open one. Deleting your only itinerary leaves you with an empty planner. Double-click its name at the top to rename it too.
+- **Language** — switch between English, Mandarin Chinese and Spanish at the top right of the map; your account remembers it. Place names you've saved stay as they are.
+- **Accounts** — the picture at the top right of the sidebar opens your profile and logs you out.
+- Data is saved to your account in the database, so it's the same on every device. Each change is sent on its own through the [API](api.md),
+  and waits in your browser until it can be sent.
 
 ## Hotel prices
 
@@ -92,5 +99,19 @@ Without a key, or when Yelp has no listing with the same name nearby, the other 
 content to be kept for 24 hours at most, so photos are never saved with your trip. The key is only used by the local server
 (`server/yelp.ts`); hosting the built site elsewhere needs the same small proxy.
 
+## Tests
+
+```bash
+npm test
+```
+
+They use a temporary database in memory. To also run the ones about overlapping requests, point `TEST_DATABASE_URL` at a Postgres
+server on your computer. The tests make their own databases and two roles there, and leave them behind:
+
+```bash
+TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres npm test
+```
+
 Stack: Vite, React, TypeScript, Tailwind v4, shadcn/ui (sidebar), Leaflet + MapLibre with the
 [OpenFreeMap](https://openfreemap.org) dark style, and OpenStreetMap (Geoapify or Photon, and Nominatim) for geocoding. No API keys needed on your own computer.
+The API is Hono with Better Auth and Drizzle on Postgres (`server/`, `shared/api.ts`).

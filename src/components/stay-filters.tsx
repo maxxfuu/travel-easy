@@ -9,6 +9,7 @@ import { Slider } from "@/components/ui/slider"
 import type { StayState } from "@/hooks/use-stay"
 import { formatDateRange } from "@/lib/geo"
 import { clearFilters, countFilters, CURRENCIES, formatPrice, PERKS, RATINGS, SORTS, type StayFilters as Filters } from "@/lib/hotels"
+import { count as counted, t, tr } from "@/lib/i18n"
 
 const SEGMENT =
   "flex h-full items-center justify-center gap-1.5 px-2.5 text-xs font-medium tabular-nums outline-none transition-[background-color] duration-150 first:rounded-l-[7px] last:rounded-r-[7px] hover:bg-muted active:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
@@ -26,13 +27,13 @@ export function StayFilters({ stay }: { stay: StayState }) {
 
   return (
     <div className="px-3 pt-3 pb-1">
-      <div role="group" aria-label="Dates, guests and filters" className="flex h-8 divide-x divide-border rounded-lg border border-border bg-background pointer-coarse:h-10">
+      <div role="group" aria-label={t("Dates, guests and filters")} className="flex h-8 divide-x divide-border rounded-lg border border-border bg-background pointer-coarse:h-10">
         <Popover open={datesOpen} onOpenChange={setDatesOpen}>
-          <PopoverTrigger className={`${SEGMENT} min-w-0 flex-1`} aria-label={checkIn ? `Dates: ${formatDateRange(checkIn, checkOut)}` : "Add dates"}>
+          <PopoverTrigger className={`${SEGMENT} min-w-0 flex-1`} aria-label={checkIn ? t("Dates: {dates}", { dates: formatDateRange(checkIn, checkOut) }) : t("Add dates")}>
             <CalendarIcon />
-            <span className="truncate">{checkIn ? formatDateRange(checkIn, checkOut) : "Add dates"}</span>
+            <span className="truncate">{checkIn ? formatDateRange(checkIn, checkOut) : t("Add dates")}</span>
           </PopoverTrigger>
-          <PopoverContent aria-label="Dates">
+          <PopoverContent aria-label={t("Dates")}>
             <DateRange
               from={checkIn}
               to={checkOut}
@@ -45,24 +46,24 @@ export function StayFilters({ stay }: { stay: StayState }) {
         </Popover>
 
         <Popover>
-          <PopoverTrigger className={SEGMENT} aria-label={`Guests: ${filters.adults} adults, ${filters.rooms} rooms`}>
+          <PopoverTrigger className={SEGMENT} aria-label={t("Guests: {adults} adults, {rooms} rooms", { adults: filters.adults, rooms: filters.rooms })}>
             <UsersIcon />
             {filters.adults}
           </PopoverTrigger>
-          <PopoverContent aria-label="Guests" className="grid w-56 gap-2">
-            <Stepper label="Adults" value={filters.adults} max={8} onChange={(adults) => set({ adults, rooms: Math.min(filters.rooms, adults) })} />
-            <Stepper label="Rooms" value={filters.rooms} max={Math.min(6, filters.adults)} onChange={(rooms) => set({ rooms })} />
+          <PopoverContent aria-label={t("Guests")} className="grid w-56 gap-2">
+            <Stepper label={t("Adults")} value={filters.adults} max={8} onChange={(adults) => set({ adults, rooms: Math.min(filters.rooms, adults) })} />
+            <Stepper label={t("Rooms")} value={filters.rooms} max={Math.min(6, filters.adults)} onChange={(rooms) => set({ rooms })} />
           </PopoverContent>
         </Popover>
 
         <Popover>
-          <PopoverTrigger className={SEGMENT} aria-label={active ? `Filters, ${active} on` : "Filters"}>
+          <PopoverTrigger className={SEGMENT} aria-label={active ? t("Filters, {n} on", { n: active }) : t("Filters")}>
             <SlidersHorizontalIcon />
             {active > 0 && (
               <span className="flex size-4 items-center justify-center rounded-full bg-primary text-[10px] text-primary-foreground">{active}</span>
             )}
           </PopoverTrigger>
-          <PopoverContent aria-label="Filters" className="flex w-80 flex-col overflow-hidden p-0">
+          <PopoverContent aria-label={t("Filters")} className="flex w-80 flex-col overflow-hidden p-0">
             <FilterPanel stay={stay} set={set} active={active} />
           </PopoverContent>
         </Popover>
@@ -80,31 +81,31 @@ function FilterPanel({ stay, set, active }: { stay: StayState; set: (change: Par
       <div className="grid min-h-0 gap-5 overflow-y-auto p-4">
         {/* It keeps its own handles, so it starts over when something else changes the price. */}
         <PriceRange key={`${filters.currency} ${cleared}`} filters={filters} set={set} />
-        <Chips label="Guest rating">
+        <Chips label={t("Guest rating")}>
           {RATINGS.map(([value, name]) => (
             <FilterChip key={value} active={filters.rating === value} onClick={() => set({ rating: value })}>
-              {name}
+              {tr(name)}
             </FilterChip>
           ))}
         </Chips>
-        <Chips label="Hotel stars">
+        <Chips label={t("Hotel stars")}>
           {[2, 3, 4, 5].map((n) => (
             <FilterChip key={n} active={filters.stars.includes(n)} onClick={() => set({ stars: toggled(filters.stars, n) })}>
               {n} <Star />
             </FilterChip>
           ))}
         </Chips>
-        <Chips label="Must have">
+        <Chips label={t("Must have")}>
           {PERKS.map(([id, name]) => (
             <FilterChip key={id} active={filters.perks.includes(id)} onClick={() => set({ perks: toggled(filters.perks, id) })}>
-              {name}
+              {tr(name)}
             </FilterChip>
           ))}
         </Chips>
       </div>
       <div className="flex items-center justify-between border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
         <span role="status" className="tabular-nums">
-          {hotels === "loading" ? "Finding prices…" : hotels === "ready" ? `${count} stay${count === 1 ? "" : "s"}` : hotels === "empty" ? "No matches" : ""}
+          {hotels === "loading" ? t("Finding prices…") : hotels === "ready" ? counted(count, "stay") : hotels === "empty" ? t("No matches") : ""}
         </span>
         <Button
           size="sm"
@@ -115,7 +116,7 @@ function FilterPanel({ stay, set, active }: { stay: StayState; set: (change: Par
             setCleared(cleared + 1)
           }}
         >
-          Clear all
+          {t("Clear all")}
         </Button>
       </div>
     </>
@@ -130,14 +131,14 @@ function PriceRange({ filters, set }: { filters: Filters; set: (change: Partial<
   return (
     <div className="grid gap-2">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium">Price a night</span>
-        <Picker label="Currency" value={filters.currency} options={Object.keys(CURRENCIES).map((c) => [c, c])} onChange={(currency) => set({ currency, price: [0, CURRENCIES[currency].max] })} />
+        <span className="text-xs font-medium">{t("Price a night")}</span>
+        <Picker label={t("Currency")} value={filters.currency} options={Object.keys(CURRENCIES).map((c) => [c, c])} onChange={(currency) => set({ currency, price: [0, CURRENCIES[currency].max] })} />
       </div>
       <span className="text-lg leading-none font-semibold tracking-tight tabular-nums">
-        {from === 0 && to === max ? "Any price" : to === max ? `${show(from)} or more` : from === 0 ? `Up to ${show(to)}` : `${show(from)} – ${show(to)}`}
+        {from === 0 && to === max ? t("Any price") : to === max ? t("{price} or more", { price: show(from) }) : from === 0 ? t("Up to {price}", { price: show(to) }) : `${show(from)} – ${show(to)}`}
       </span>
       <Slider
-        labels={["Lowest price", "Highest price"]}
+        labels={[t("Lowest price"), t("Highest price")]}
         min={0}
         max={max}
         step={step}
@@ -174,7 +175,7 @@ function Picker({ label, value, options, onChange }: { label: string; value: str
 }
 
 export function StaySort({ stay: { filters, setFilters } }: { stay: StayState }) {
-  return <Picker label="Sort by" value={filters.sort} options={Object.entries(SORTS)} onChange={(sort) => setFilters({ ...filters, sort: sort as Filters["sort"] })} />
+  return <Picker label={t("Sort by")} value={filters.sort} options={Object.entries(SORTS).map(([id, name]) => [id, tr(name)])} onChange={(sort) => setFilters({ ...filters, sort: sort as Filters["sort"] })} />
 }
 
 const Chips = ({ label, children }: { label: string; children: React.ReactNode }) => (
@@ -189,13 +190,13 @@ function Stepper({ label, value, max, onChange }: { label: string; value: number
     <div className="flex items-center justify-between" role="group" aria-label={label}>
       <span>{label}</span>
       <span className="flex items-center gap-1">
-        <Button size="icon-sm" variant="outline" className="rounded-full after:inset-x-0" aria-label={`Fewer ${label.toLowerCase()}`} disabled={value <= 1} onClick={() => onChange(value - 1)}>
+        <Button size="icon-sm" variant="outline" className="rounded-full after:inset-x-0" aria-label={t("Fewer {what}", { what: label.toLowerCase() })} disabled={value <= 1} onClick={() => onChange(value - 1)}>
           <MinusIcon />
         </Button>
         <span className="w-7 text-center tabular-nums" aria-live="polite">
           {value}
         </span>
-        <Button size="icon-sm" variant="outline" className="rounded-full after:inset-x-0" aria-label={`More ${label.toLowerCase()}`} disabled={value >= max} onClick={() => onChange(value + 1)}>
+        <Button size="icon-sm" variant="outline" className="rounded-full after:inset-x-0" aria-label={t("More {what}", { what: label.toLowerCase() })} disabled={value >= max} onClick={() => onChange(value + 1)}>
           <PlusIcon />
         </Button>
       </span>

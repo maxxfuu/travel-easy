@@ -3,6 +3,7 @@ import { FareCompare } from "@/components/fare-compare"
 import { canCompareFares } from "@/lib/fares"
 import { describeOthers, describeStep, directionsUrl, formatMinutes, legSummary } from "@/lib/route"
 import type { Place, TravelLeg, TravelStep } from "@/lib/types"
+import { t } from "@/lib/i18n"
 
 const ICONS: Record<TravelStep["mode"], typeof BusIcon> = {
   walk: FootprintsIcon,
@@ -44,7 +45,7 @@ export function TravelLegNote({
           <p key={i}>{describeStep(s)}</p>
         ))}
         {describeOthers(leg) && <p>{describeOthers(leg)}</p>}
-        {leg.noTransit && <p>No train or bus found in the open timetables. Check Google Maps.</p>}
+        {leg.noTransit && <p>{t("No train or bus found in the open timetables. Check Google Maps.")}</p>}
         {canCompareFares(from, to, leg) && (
           <FareCompare key={`${from.id} ${to.id} ${date}`} from={from} to={to} leg={leg} date={date} />
         )}
@@ -54,7 +55,7 @@ export function TravelLegNote({
           rel="noreferrer"
           className="inline-flex items-center gap-1 text-foreground underline underline-offset-2"
         >
-          Directions in Google Maps
+          {t("Directions in Google Maps")}
           <ExternalLinkIcon className="size-3" />
         </a>
       </div>

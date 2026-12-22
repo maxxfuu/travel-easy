@@ -1,6 +1,13 @@
 import { useState } from "react"
+import { setDisplay, useData } from "./library"
 
-export function loadCollapsed(key: string): string[] {
+/** Saved with the itinerary, which keeps the folded ones. Anything else is only remembered in this browser, by what's open. */
+const SAVED: Record<string, "collapsedCategories" | "collapsedDays" | undefined> = {
+  "travel-easy:open-categories": "collapsedCategories",
+  "travel-easy:open-days": "collapsedDays",
+}
+
+function loadOpen(key: string): string[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "[]")
     return Array.isArray(saved) ? saved : []
@@ -9,15 +16,28 @@ export function loadCollapsed(key: string): string[] {
   }
 }
 
-/** Which sidebar sections are collapsed, remembered under `key`. Ids that no longer exist are dropped on save. */
+const flip = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
+
+/** Which sidebar sections are collapsed: all of them, until opened. Ids that no longer exist are dropped on save. */
 export function useCollapsed(key: string, sections: { id: string }[]) {
-  const [collapsed, setCollapsed] = useState(() => loadCollapsed(key))
-  const toggle = (id: string) => {
-    const next = collapsed.includes(id) ? collapsed.filter((x) => x !== id) : [...collapsed, id]
-    setCollapsed(next)
-    localStorage.setItem(key, JSON.stringify(next.filter((x) => sections.some((s) => s.id === x))))
+  const field = SAVED[key]
+  const display = useData()?.trip.display
+  const [open, setOpen] = useState(() => (field ? [] : loadOpen(key)))
+  const existing = (ids: string[]) => ids.filter((x) => sections.some((s) => s.id === x))
+  if (field) {
+    const collapsed = display?.[field] ?? []
+    return { collapsed, toggle: (id: string) => setDisplay({ [field]: existing(flip(collapsed, id)) }) }
   }
-  return { collapsed, toggle }
+  const toggle = (id: string) => {
+    const next = flip(open, id)
+    setOpen(next)
+    try {
+      localStorage.setItem(key, JSON.stringify(existing(next)))
+    } catch {
+      // Full: it stays open until the page is closed.
+    }
+  }
+  return { collapsed: sections.map((s) => s.id).filter((id) => !open.includes(id)), toggle }
 }
 
 /** Styles for a section title that collapses its section. */

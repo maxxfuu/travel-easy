@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { t } from "@/lib/i18n"
 
 /** Name a new itinerary, or rename the open one. The parent remounts it (via key) each time it opens. */
 export function ItineraryDialog({
@@ -33,19 +34,19 @@ export function ItineraryDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle>{renaming ? "Rename itinerary" : "New itinerary"}</DialogTitle>
-            {!renaming && <DialogDescription>Starts empty. Your current one stays saved under Advanced.</DialogDescription>}
+            <DialogTitle>{t(renaming ? "Rename itinerary" : "New itinerary")}</DialogTitle>
+            {!renaming && <DialogDescription>{t("Starts empty. Your current one stays saved under Advanced.")}</DialogDescription>}
           </DialogHeader>
           <div className="grid gap-2">
-            <Label htmlFor="itinerary-name">Name</Label>
-            <Input id="itinerary-name" autoFocus maxLength={60} placeholder="Summer in Italy" value={name} onChange={(e) => setName(e.target.value)} />
+            <Label htmlFor="itinerary-name">{t("Name")}</Label>
+            <Input id="itinerary-name" autoFocus maxLength={60} placeholder={t("Summer in Italy")} value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" disabled={!trimmed}>
-              {renaming ? "Save" : "Create"}
+              {t(renaming ? "Save" : "Create")}
             </Button>
           </DialogFooter>
         </form>

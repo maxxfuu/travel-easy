@@ -9,6 +9,7 @@ import {
 import { isFoodCategory, MEALS } from "@/lib/meals"
 import type { TravelStore } from "@/lib/store"
 import type { Category, Place } from "@/lib/types"
+import { getLang, t } from "@/lib/i18n"
 
 /** "Add to day", "Move to category", "Meal" (food places), "Notes" and "Open in Google Maps" — shared by the Places and Days views. */
 export function PlaceMenuItems({
@@ -27,11 +28,11 @@ export function PlaceMenuItems({
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
           <CalendarPlusIcon />
-          Add to day
+          {t("Add to day")}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="w-48">
           {store.days.length === 0 && (
-            <div className="px-2 py-1.5 text-xs text-muted-foreground">No days yet — create one in the Days tab.</div>
+            <div className="px-2 py-1.5 text-xs text-muted-foreground">{t("No days yet — create one in the Days tab.")}</div>
           )}
           {store.days.map((d) => {
             const on = d.placeIds.includes(place.id)
@@ -50,14 +51,14 @@ export function PlaceMenuItems({
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
           <FolderInputIcon />
-          Move to category
+          {t("Move to category")}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="w-44">
           {store.categories
             .filter((c) => c.id !== place.categoryId)
             .map((c) => (
               <DropdownMenuItem key={c.id} onClick={() => onMovePlace(place.id, c)}>
-                <span className="size-2 rounded-full" style={{ background: c.color }} />
+                <span className="size-2 shrink-0 rounded-full" style={{ background: c.color }} />
                 {c.name}
               </DropdownMenuItem>
             ))}
@@ -67,7 +68,7 @@ export function PlaceMenuItems({
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <UtensilsIcon />
-            Meal
+            {t("Meal")}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-36">
             {MEALS.map((m) => (
@@ -76,7 +77,7 @@ export function PlaceMenuItems({
                 checked={place.meal === m.id}
                 onCheckedChange={(on) => store.updatePlace(place.id, { meal: on ? m.id : undefined })}
               >
-                {m.label}
+                {t(m.label)}
               </DropdownMenuCheckboxItem>
             ))}
           </DropdownMenuSubContent>
@@ -84,7 +85,7 @@ export function PlaceMenuItems({
       )}
       <DropdownMenuItem onClick={() => onEditNotes(place.id)}>
         <NotebookPenIcon />
-        Notes
+        {t("Notes")}
       </DropdownMenuItem>
       <DropdownMenuItem
         render={
@@ -92,16 +93,16 @@ export function PlaceMenuItems({
         }
       >
         <ExternalLinkIcon />
-        Open in Google Maps
+        {t("Open in Google Maps")}
       </DropdownMenuItem>
       {isFoodCategory(store.categories.find((c) => c.id === place.categoryId)) && (
         <DropdownMenuItem
           render={
-            <a href={`https://tabelog.com/en/rstLst/?sw=${encodeURIComponent(place.name)}`} target="_blank" rel="noreferrer" />
+            <a href={`https://tabelog.com/${getLang() === "zh" ? "cn" : "en"}/rstLst/?sw=${encodeURIComponent(place.name)}`} target="_blank" rel="noreferrer" />
           }
         >
           <ExternalLinkIcon />
-          Search Tabelog
+          {t("Search Tabelog")}
         </DropdownMenuItem>
       )}
     </>

@@ -251,35 +251,12 @@
   color: var(--muted-foreground);
 }
 
-.leaflet-container .leaflet-bar {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
-}
-
-.leaflet-container .leaflet-bar a {
-  background: var(--background);
-  color: var(--foreground);
-  border-bottom-color: var(--border);
-}
-
 @media (pointer: coarse) {
   /* iPhones zoom the page into any field with smaller text. */
   input,
   textarea {
     font-size: 16px !important;
   }
-
-  .leaflet-container.leaflet-touch .leaflet-bar a {
-    width: 40px;
-    height: 40px;
-    line-height: 40px;
-  }
-}
-
-.leaflet-container .leaflet-bar a:hover {
-  background: var(--accent);
 }
 
 .leaflet-container .leaflet-control-attribution {
@@ -318,13 +295,10 @@
   }
 }
 
-/* On phones the search box runs to the map's edge, so the zoom buttons sit under it. */
+/* On phones the search box runs to the map's edge, so the language switch sits under it. */
 @media (width < 40rem) {
   .map-search {
     --box: calc(100vw - 4.5rem);
     right: 0.75rem;
-  }
-  .leaflet-container .leaflet-top {
-    top: 3.5rem;
   }
 }

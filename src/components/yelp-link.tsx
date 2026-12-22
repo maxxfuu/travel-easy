@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils"
+import { t } from "@/lib/i18n"
 
 /** Yelp's terms ask for its logo, linked to the business's Yelp page, wherever its photos are shown. */
 export const YelpLink = ({ href, name, className }: { href: string; name: string; className?: string }) => (
@@ -6,8 +7,8 @@ export const YelpLink = ({ href, name, className }: { href: string; name: string
     href={href}
     target="_blank"
     rel="noreferrer"
-    aria-label={`${name} on Yelp`}
-    title="Photo from Yelp"
+    aria-label={t("{name} on Yelp", { name })}
+    title={t("Photo from Yelp")}
     className={cn("flex items-center gap-1 rounded bg-white px-1.5 py-0.5 text-xs font-bold text-black shadow-md hover:underline", className)}
   >
     <svg viewBox="0 0 24 24" className="size-3.5 fill-[#ff1a1a]" aria-hidden>

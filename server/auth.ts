@@ -1,0 +1,175 @@
+import { createPrivateKey, sign } from "node:crypto"
+import { betterAuth } from "better-auth"
+import { drizzleAdapter } from "better-auth/adapters/drizzle"
+import { and, eq, like } from "drizzle-orm"
+import type { Config } from "../shared/api.js"
+import type { Db } from "./db/client.js"
+import * as schema from "./db/schema.js"
+import { canSendEmail, sendPasswordReset } from "./email.js"
+import { forLog } from "./http.js"
+
+const DAY = 60 * 60 * 24
+
+const google = () => {
+  const { GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret } = process.env
+  return clientId && clientSecret ? { clientId, clientSecret, prompt: "select_account" as const } : null
+}
+
+/** Apple's client secret is a token signed with your key. Apple allows six months; this one lasts 30 days, and every new instance makes its own. */
+function appleSecret(clientId: string) {
+  const { APPLE_CLIENT_SECRET, APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY } = process.env
+  if (APPLE_CLIENT_SECRET) return APPLE_CLIENT_SECRET
+  if (!APPLE_TEAM_ID || !APPLE_KEY_ID || !APPLE_PRIVATE_KEY) return null
+  try {
+    // Env vars often hold the key on one line, with \n written out.
+    const key = createPrivateKey(APPLE_PRIVATE_KEY.replaceAll("\\n", "\n"))
+    const now = Math.floor(Date.now() / 1000)
+    const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url")
+    const content = `${part({ alg: "ES256", kid: APPLE_KEY_ID })}.${part({ iss: APPLE_TEAM_ID, iat: now, exp: now + 30 * DAY, aud: "https://appleid.apple.com", sub: clientId })}`
+    return `${content}.${sign("sha256", Buffer.from(content), { key, dsaEncoding: "ieee-p1363" }).toString("base64url")}`
+  } catch {
+    // A bad key shouldn't take the other ways of signing in down with it.
+    console.error("auth: APPLE_PRIVATE_KEY can't be read, so Apple sign-in is off.")
+    return null
+  }
+}
+
+const apple = () => {
+  const clientId = process.env.APPLE_CLIENT_ID
+  const clientSecret = clientId && appleSecret(clientId)
+  return clientId && clientSecret ? { clientId, clientSecret } : null
+}
+
+/** Which ways of signing in are set up on this server. */
+export const authConfig = (): Config => ({ google: google() !== null, apple: apple() !== null, passwordReset: canSendEmail() })
+
+/** The addresses Vercel gives this deployment, the one people use first. */
+function hostedUrls() {
+  const { BETTER_AUTH_URL, VERCEL_ENV, VERCEL_PROJECT_PRODUCTION_URL, VERCEL_BRANCH_URL, VERCEL_URL } = process.env
+  const production = VERCEL_ENV === "preview" ? undefined : VERCEL_PROJECT_PRODUCTION_URL
+  const hosts = [production, VERCEL_BRANCH_URL, VERCEL_URL].filter((host) => host !== undefined && host !== "")
+  // A preview has its own address, so the main site's setting doesn't apply there.
+  const own = VERCEL_ENV === "preview" ? undefined : BETTER_AUTH_URL
+  if (own && !/^https?:\/\/[^/]/.test(own)) throw new Error("BETTER_AUTH_URL must be the site's full address, like https://example.com")
+  return [...(own ? [new URL(own).origin] : []), ...hosts.map((host) => `https://${host}`)]
+}
+
+function secretFor(production: boolean) {
+  const secret = process.env.BETTER_AUTH_SECRET
+  if (!production) return secret || "only-for-development-never-on-a-real-site"
+  if (!secret || secret.length < 32) throw new Error("BETTER_AUTH_SECRET is missing or shorter than 32 characters. Make one with: openssl rand -base64 32")
+  return secret
+}
+
+/** Lets work finish after the answer is sent. Vercel would otherwise pause the function; elsewhere it just runs. */
+function afterwards(work: Promise<unknown>) {
+  const vercel = (globalThis as Record<symbol, { get?: () => { waitUntil?: (work: Promise<unknown>) => void } | undefined } | undefined>)[
+    Symbol.for("@vercel/request-context")
+  ]
+  vercel?.get?.()?.waitUntil?.(work)
+}
+
+type Options = {
+  /** Requires a real secret and https, and limits attempts. */
+  production?: boolean
+}
+
+export function createAuth(db: Db, { production = process.env.NODE_ENV === "production" }: Options = {}) {
+  const secret = secretFor(production)
+  const urls = production ? hostedUrls() : []
+  if (production && urls.length === 0) throw new Error("Set BETTER_AUTH_URL to the site's address, like https://example.com")
+  const [googleOptions, appleOptions] = [google(), apple()]
+
+  return betterAuth({
+    appName: "Travel Easy",
+    secret,
+    // In development the port can be anything, so it comes from the request.
+    baseURL: production ? urls[0] : { allowedHosts: ["localhost", "localhost:*", "127.0.0.1", "127.0.0.1:*"], protocol: "http", fallback: "http://localhost:5173" },
+    trustedOrigins: (request) => {
+      // The site's own address is always fine, whichever of its domains it was opened on. A browser can't fake Host.
+      const host = request?.headers.get("host")
+      return [
+        ...urls,
+        ...(production ? [] : ["http://localhost:*", "http://127.0.0.1:*"]),
+        ...(host && /^[\w.:[\]-]+$/.test(host) ? [`${production ? "https" : "http"}://${host}`] : []),
+        // Apple posts its answer from its own site.
+        ...(appleOptions ? ["https://appleid.apple.com"] : []),
+      ]
+    },
+    database: drizzleAdapter(db, {
+      provider: "pg",
+      transaction: true,
+      schema: { user: schema.user, session: schema.session, account: schema.account, verification: schema.verification, rateLimit: schema.rateLimit },
+    }),
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 8,
+      maxPasswordLength: 128,
+      revokeSessionsOnPasswordReset: true,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      ...(canSendEmail() && {
+        sendResetPassword: ({ user, url, token }: { user: { email: string }; url: string; token: string }) =>
+          sendPasswordReset(user.email, `${new URL(url).origin}/login?reset=${token}`),
+      }),
+      onPasswordReset: async ({ user }) => {
+        // The link went to their inbox, so the address is theirs. Google and Apple can now join this account.
+        await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, user.id))
+        // Links from earlier emails stop working too.
+        await db.delete(schema.verification).where(and(eq(schema.verification.value, user.id), like(schema.verification.identifier, "reset-password:%")))
+      },
+    },
+    socialProviders: { ...(googleOptions && { google: googleOptions }), ...(appleOptions && { apple: appleOptions }) },
+    account: {
+      accountLinking: {
+        enabled: true,
+        // Someone can sign up with a stranger's address and a password. Nothing joins that account until its address
+        // is proven, so the real owner never ends up sharing it. No provider is trusted without a verified address.
+        requireLocalEmailVerified: true,
+        trustedProviders: [],
+        allowDifferentEmails: false,
+      },
+      updateAccountOnSignIn: false,
+    },
+    // No cookie cache: signing out and deleting an account work at once, everywhere.
+    session: { expiresIn: 30 * DAY, updateAge: DAY, cookieCache: { enabled: false } },
+    user: { deleteUser: { enabled: true } },
+    rateLimit: {
+      enabled: production,
+      storage: "database",
+      // Checking who's signed in happens on every page and shouldn't write to the database.
+      customRules: { "/get-session": false, "/sign-in/email": { window: 60, max: 10 }, "/sign-up/email": { window: 60, max: 5 }, "/delete-user": { window: 60, max: 5 } },
+    },
+    advanced: {
+      useSecureCookies: production,
+      disableOriginCheck: false,
+      // Vercel sets both itself and drops whatever a visitor sends.
+      ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for", "x-forwarded-for"] },
+      // Emails go out after the answer, so its timing doesn't tell whether an address has an account.
+      backgroundTasks: { handler: afterwards },
+    },
+    // The name and picture change through /api/me, which checks them. Provider tokens are never used.
+    // Checking a password on its own isn't either, and would allow far more guesses than changing it does.
+    disabledPaths: ["/verify-password", "/update-user", "/get-access-token", "/refresh-token", "/account-info"],
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            // Apple may give no name, and neither provider follows our limits.
+            const name = user.name.replaceAll("\0", "").trim().slice(0, 100) || user.email.split("@")[0].slice(0, 100)
+            const image = user.image && user.image.length <= 2000 && /^https:\/\/[^\0]+$/.test(user.image) ? user.image : null
+            return { data: { ...user, name, image } }
+          },
+        },
+      },
+      // Only who they are matters, so the keys to their Google or Apple account aren't kept.
+      account: { create: { before: async (account) => ({ data: { ...account, accessToken: null, refreshToken: null, idToken: null } }) } },
+    },
+    // Our login page explains what went wrong when Google or Apple sends someone back without a usable answer.
+    // Anything unexpected is thrown on to the app, which logs it without the values in it.
+    onAPIError: { errorURL: "/login", throw: true },
+    logger: { log: (level, message, ...details) => console[level]("auth:", forLog(message), ...details.map(forLog)) },
+    telemetry: { enabled: false },
+  })
+}
+
+export type Auth = ReturnType<typeof createAuth>

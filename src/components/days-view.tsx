@@ -40,8 +40,9 @@ import { MAX_ROUTE_STOPS } from "@/lib/route"
 import type { TravelStore } from "@/lib/store"
 import type { Category, Day, Place } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { count, t } from "@/lib/i18n"
 
-const COLLAPSED_KEY = "travel-easy:collapsed-days"
+const OPEN_KEY = "travel-easy:open-days"
 
 export function DaysView({
   store,
@@ -65,13 +66,13 @@ export function DaysView({
   onDeleteDay: (d: Day) => void
 }) {
   const { days } = store
-  const { collapsed, toggle } = useCollapsed(COLLAPSED_KEY, days)
+  const { collapsed, toggle } = useCollapsed(OPEN_KEY, days)
 
   if (days.length === 0) {
     return (
       <div className="flex flex-col items-center gap-2 px-6 py-8 text-center text-sm text-muted-foreground">
         <CalendarDaysIcon className="size-6 opacity-60" />
-        <p>No days yet. Create a day, then add your saved places to it.</p>
+        <p>{t("No days yet. Create a day, then add your saved places to it.")}</p>
       </div>
     )
   }
@@ -136,7 +137,7 @@ function DayGroup({
       <SidebarGroupLabel
         render={
           onToggle ? (
-            <button type="button" onClick={onToggle} aria-expanded={!collapsed} title={collapsed ? "Show stops" : "Hide stops"} />
+            <button type="button" onClick={onToggle} aria-expanded={!collapsed} title={t(collapsed ? "Show stops" : "Hide stops")} />
           ) : (
             <div />
           )
@@ -151,14 +152,14 @@ function DayGroup({
             )}
           </span>
           <span className="block truncate font-normal">
-            {[formatDayDate(day.date), `${stops.length} stop${stops.length === 1 ? "" : "s"}`, stops.length > 1 && formatDistance(totalKm)]
+            {[formatDayDate(day.date), count(stops.length, "stop"), stops.length > 1 && formatDistance(totalKm)]
               .filter(Boolean)
               .join(" · ")}
           </span>
         </span>
       </SidebarGroupLabel>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<SidebarGroupAction aria-label={`${day.name} options`} />}>
+        <DropdownMenuTrigger render={<SidebarGroupAction aria-label={t("{name} options", { name: day.name })} />}>
           <MoreHorizontalIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
@@ -170,16 +171,16 @@ function DayGroup({
             }}
           >
             <RouteIcon />
-            Find best route
+            {t("Find best route")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={onEdit}>
             <PencilIcon />
-            Edit day
+            {t("Edit day")}
           </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" onClick={onDelete}>
             <Trash2Icon />
-            Delete day
+            {t("Delete day")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -225,7 +226,7 @@ function DayGroup({
                       {leg && (
                         <span
                           className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums group-hover/menu-item:hidden"
-                          title={`Straight-line distance from stop ${i}`}
+                          title={t("Straight-line distance from stop {n}", { n: i })}
                         >
                           +{leg}
                         </span>
@@ -233,25 +234,25 @@ function DayGroup({
                     </span>
                     {category && (
                       <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <span className="size-1.5 rounded-full" style={{ background: category.color }} />
-                        {[category.name, mealLabel(p, category)].filter(Boolean).join(" · ")}
+                        <span className="size-1.5 shrink-0 rounded-full" style={{ background: category.color }} />
+                        <span className="truncate">{[category.name, mealLabel(p, category)].filter(Boolean).join(" · ")}</span>
                       </span>
                     )}
                     {p.notes && <PlaceNotes notes={p.notes} />}
                   </span>
                 </SidebarMenuButton>
                 <DropdownMenu>
-                  <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={`${p.name} options`} />}>
+                  <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={t("{name} options", { name: p.name })} />}>
                     <MoreHorizontalIcon />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent side="right" align="start" className="w-52">
                     <DropdownMenuItem disabled={i === 0} onClick={() => store.moveStop(day.id, p.id, -1)}>
                       <ArrowUpIcon />
-                      Move earlier
+                      {t("Move earlier")}
                     </DropdownMenuItem>
                     <DropdownMenuItem disabled={i === stops.length - 1} onClick={() => store.moveStop(day.id, p.id, 1)}>
                       <ArrowDownIcon />
-                      Move later
+                      {t("Move later")}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <PlaceMenuItems place={p} store={store} onMovePlace={onMovePlace} onEditNotes={onEditNotes} />
@@ -264,7 +265,7 @@ function DayGroup({
                       }}
                     >
                       <MinusCircleIcon />
-                      Remove
+                      {t("Remove")}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -280,11 +281,11 @@ function DayGroup({
                 disabled={store.places.length === 0}
               >
                 <PlusIcon />
-                <span>{store.places.length === 0 ? "Save a place first to add it" : "Add place"}</span>
+                <span>{t(store.places.length === 0 ? "Save a place first to add it" : "Add place")}</span>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="max-h-80 w-60">
                 {available.length === 0 && (
-                  <div className="px-2 py-1.5 text-xs text-muted-foreground">Every saved place is already on this day.</div>
+                  <div className="px-2 py-1.5 text-xs text-muted-foreground">{t("Every saved place is already on this day.")}</div>
                 )}
                 {store.categories.map((c) => {
                   const options = available.filter((p) => p.categoryId === c.id)
@@ -292,7 +293,7 @@ function DayGroup({
                   return (
                     <DropdownMenuGroup key={c.id}>
                       <DropdownMenuLabel className="flex items-center gap-1.5">
-                        <span className="size-2 rounded-full" style={{ background: c.color }} />
+                        <span className="size-2 shrink-0 rounded-full" style={{ background: c.color }} />
                         {c.name}
                       </DropdownMenuLabel>
                       {options.map((p) => (

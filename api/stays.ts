@@ -6,6 +6,7 @@
 const TRIVAGO = "https://mcp.trivago.com/mcp"
 
 export const AMENITIES = ["breakfastIncluded", "freeCancellation", "freeWiFi", "gym", "kitchen", "parking", "pool", "spa"]
+const LANGUAGES: Record<string, string> = { zh: "ZH_HANS_CN", es: "ES_ES" }
 const RATINGS = ["70", "75", "80", "85"]
 
 type Deal = { advertiser: string; price_per_night: string; price_per_stay: string; deal_url: string; price_attributes?: { id: string }[] }
@@ -63,7 +64,7 @@ export function readQuery(q: URLSearchParams) {
     rooms: Math.min(whole("rooms", 1, 6) ?? 1, adults),
     country: code("country", 2, "US"),
     currency: code("currency", 3, "USD"),
-    language: "EN_US",
+    language: LANGUAGES[q.get("lang") ?? ""] ?? "EN_US",
     ...(stars.length > 0 && { hotel_rating: Object.fromEntries(stars.map((s) => [`${s}star`, true])) }),
     ...(rating && { review_rating: { [`rating${rating}`]: true } }),
     ...(amenities.length > 0 && { filters: Object.fromEntries(amenities.map((a) => [a, true])) }),

@@ -1,6 +1,7 @@
 import { useCallback, useRef } from "react"
 import { useMap, useMapsLibrary } from "@vis.gl/react-google-maps"
 import type { Candidate } from "./types"
+import { msg, searchLanguage } from "./i18n"
 
 /** A search result that is resolved to exact coordinates only when picked. */
 export type Suggestion = {
@@ -26,7 +27,7 @@ export function useGooglePlacesSearch() {
       const request: google.maps.places.AutocompleteRequest = {
         input,
         sessionToken: tokenRef.current,
-        language: navigator.language || "en",
+        language: searchLanguage(),
       }
       // Prefer results around what's on screen (e.g. "Rokuen" while looking at Nara).
       const bounds = map?.getBounds()
@@ -45,7 +46,7 @@ export function useGooglePlacesSearch() {
               const { place } = await p.toPlace().fetchFields({ fields: ["displayName", "formattedAddress", "location"] })
               tokenRef.current = null // the session ends with this lookup
               const loc = place.location
-              if (!loc) throw new Error("Google didn't return a location for this place")
+              if (!loc) throw new Error(msg("Google didn't return a location for this place"))
               return {
                 name: place.displayName ?? p.mainText?.text ?? p.text.text,
                 address: place.formattedAddress ?? p.text.text,

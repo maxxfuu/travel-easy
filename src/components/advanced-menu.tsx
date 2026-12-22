@@ -15,27 +15,29 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { downloadItinerary, readItinerary, snapshot, type Itinerary, type Look } from "@/lib/itinerary"
-import type { Library } from "@/lib/library"
+import { readItinerary, type Itinerary } from "@/lib/itinerary"
+import { errorText } from "@/lib/api"
+import { exportTrip, getTrip, isBlank, nameOf, nameOr, type Library } from "@/lib/library"
+import { loadSidebarWidth } from "@/lib/sidebar-width"
 import type { TravelStore } from "@/lib/store"
+import { count, t } from "@/lib/i18n"
 
-const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
-
-/** `current` is the open itinerary, to put away before another takes its place. */
 export type Itineraries = {
   library: Library
   onImport: (i: Itinerary) => void
-  onSwitch: (id: string, current: Itinerary) => void
-  onCreate: (name: string, current: Itinerary) => void
+  onSwitch: (id: string) => void
+  onCreate: (name: string) => void
   onRename: (name: string) => void
-  onDelete: (current: Itinerary) => void
+  onDelete: () => void
 }
 
 /** Choose between itineraries or start a new one, and move the open one in and out as a file. */
-export function AdvancedMenu({ store, look, itineraries }: { store: TravelStore; look: Look; itineraries: Itineraries }) {
+export function AdvancedMenu({ store, itineraries }: { store: TravelStore; itineraries: Itineraries }) {
   const { library, onImport, onSwitch, onCreate, onRename, onDelete } = itineraries
   const { currentId, items } = library
-  const currentName = items.find((i) => i.id === currentId)!.name
+  const currentName = nameOf(library)
+  /** Everything has been deleted, or nothing started yet. */
+  const none = items.length === 1 && isBlank(getTrip())
   const [naming, setNaming] = useState({ open: false, rename: false, session: 0 })
   const [deleting, setDeleting] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -48,7 +50,7 @@ export function AdvancedMenu({ store, look, itineraries }: { store: TravelStore;
       if (isEmpty) onImport(itinerary)
       else setPending(itinerary)
     } catch (e) {
-      toast.error("Couldn't import", { description: (e as Error).message })
+      toast.error(t("Couldn't import"), { description: errorText(e) })
     }
   }
 
@@ -57,21 +59,22 @@ export function AdvancedMenu({ store, look, itineraries }: { store: TravelStore;
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" className="w-full text-muted-foreground" />}>
           <Settings2Icon />
-          Advanced
+          {t("Advanced")}
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" className="min-w-52">
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Itineraries</DropdownMenuLabel>
+            <DropdownMenuLabel>{t("Itineraries")}</DropdownMenuLabel>
+            {none && <p className="px-2 py-1.5 text-xs text-muted-foreground">{t("No itineraries yet")}</p>}
             <DropdownMenuRadioGroup
               value={currentId}
-              onValueChange={(id: string) => id !== currentId && onSwitch(id, snapshot(store, look))}
+              onValueChange={(id: string) => id !== currentId && onSwitch(id)}
               className="max-h-52 overflow-y-auto overscroll-contain"
             >
-              {items.map((item) => {
-                const places = (item.id === currentId ? store : item.trip)?.places.length ?? 0
+              {(none ? [] : items).map((item) => {
+                const places = item.id === currentId ? store.places.length : item.placeCount
                 return (
                   <DropdownMenuRadioItem key={item.id} value={item.id} closeOnClick>
-                    <span className="truncate">{item.name}</span>
+                    <span className="truncate">{nameOr(item.name)}</span>
                     <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground tabular-nums">{count(places, "place")}</span>
                   </DropdownMenuRadioItem>
                 )
@@ -80,33 +83,31 @@ export function AdvancedMenu({ store, look, itineraries }: { store: TravelStore;
           </DropdownMenuGroup>
           <DropdownMenuItem onClick={() => setNaming((n) => ({ open: true, rename: false, session: n.session + 1 }))}>
             <PlusIcon />
-            New itinerary
+            {t("New itinerary")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setNaming((n) => ({ open: true, rename: true, session: n.session + 1 }))}>
             <PencilIcon />
-            Rename itinerary
+            {t("Rename itinerary")}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => fileRef.current?.click()}>
             <UploadIcon />
-            Import itinerary
+            {t("Import itinerary")}
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={isEmpty}
             onClick={() => {
-              downloadItinerary(snapshot(store, look))
-              toast.success("Itinerary exported", { description: "The file includes your notes." })
+              exportTrip(loadSidebarWidth())
+              toast.success(t("Itinerary exported"), { description: t("The file includes your notes.") })
             }}
           >
             <DownloadIcon />
-            Export itinerary
+            {t("Export itinerary")}
           </DropdownMenuItem>
-          {items.length > 1 && (
-            <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}>
-              <Trash2Icon />
-              Delete itinerary
-            </DropdownMenuItem>
-          )}
+          <DropdownMenuItem variant="destructive" disabled={none} onClick={() => setDeleting(true)}>
+            <Trash2Icon />
+            {t("Delete itinerary")}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -114,7 +115,7 @@ export function AdvancedMenu({ store, look, itineraries }: { store: TravelStore;
         ref={fileRef}
         type="file"
         accept=".json,application/json"
-        aria-label="Itinerary file"
+        aria-label={t("Itinerary file")}
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0]
@@ -126,22 +127,18 @@ export function AdvancedMenu({ store, look, itineraries }: { store: TravelStore;
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => !open && setPending(null)}
-        title={`Replace “${currentName}”?`}
-        description={
-          pending
-            ? `The file has ${count(pending.places.length, "place")} and ${count(pending.days.length, "day")}. It replaces everything in this itinerary. To keep both, start a new itinerary first.`
-            : ""
-        }
-        confirmLabel="Replace"
+        title={t("Replace “{name}”?", { name: currentName })}
+        description={t("The file replaces everything in it. It's permanent!")}
+        confirmLabel={t("Replace")}
         onConfirm={() => pending && onImport(pending)}
       />
 
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}
-        title={`Delete “${currentName}”?`}
-        description={`This deletes its ${count(store.places.length, "place")} and ${count(store.days.length, "day")} for good. Your other itineraries stay.`}
-        onConfirm={() => onDelete(snapshot(store, look))}
+        title={t("Are you sure you want to delete “{name}”?", { name: currentName })}
+        description={t("It's permanent!")}
+        onConfirm={() => onDelete()}
       />
 
       <ItineraryDialog
@@ -149,7 +146,10 @@ export function AdvancedMenu({ store, look, itineraries }: { store: TravelStore;
         open={naming.open}
         onOpenChange={(open) => setNaming((n) => ({ ...n, open }))}
         initialName={naming.rename ? currentName : undefined}
-        onSubmit={(name) => (naming.rename ? onRename(name) : onCreate(name, snapshot(store, look)))}
+        onSubmit={(name) => {
+          if (!naming.rename) onCreate(name)
+          else if (name !== currentName) onRename(name)
+        }}
       />
     </>
   )

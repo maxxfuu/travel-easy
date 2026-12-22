@@ -1,186 +1,108 @@
-import { useCallback, useEffect, useState } from "react"
-import { CATEGORY_COLORS, type Candidate, type Category, type Day, type Place, type TravelLeg } from "./types"
-
-export const STORAGE_KEY = "travel-easy:v1"
-/** Saved alongside the data so each upgrade in `load` runs only once. 2 = added "Places to Eat". */
-export const DATA_VERSION = 2
-
-export type State = {
-  categories: Category[]
-  places: Place[]
-  days: Day[]
-}
+import type { Display } from "@shared/api"
+import { change, getTrip, setDisplay, useData } from "./library"
+import { cleanCategoryName, cleanDayName, cleanNotes, cleanPlace } from "./itinerary"
+import type { Candidate, Category, Day, Place, TravelLeg } from "./types"
 
 const uid = () => crypto.randomUUID()
 
-const EAT_CATEGORY: Category = { id: "eat", name: "Places to Eat", color: CATEGORY_COLORS[2] }
-
-export const EMPTY_TRIP: State = {
-  categories: [
-    { id: "destinations", name: "Destinations", color: CATEGORY_COLORS[0] },
-    { id: "stays", name: "Places to Stay", color: CATEGORY_COLORS[1] },
-    EAT_CATEGORY,
-  ],
-  places: [],
-  days: [],
+/** A new section starts folded, like the others did. */
+function fold(field: "collapsedCategories" | "collapsedDays", sections: { id: string }[], id: string) {
+  const folded = getTrip().display[field]
+  setDisplay({ [field]: sections.map((s) => s.id).filter((x) => x === id || folded.includes(x)) })
 }
 
-/** Adds "Places to Eat" to data saved before it existed, in a colour that isn't taken. */
-function withEatCategory(categories: Category[]): Category[] {
-  if (categories.some((c) => c.id === EAT_CATEGORY.id || c.name.trim().toLowerCase() === "places to eat")) return categories
-  const isFree = (color: string) => !categories.some((c) => c.color === color)
-  const color = isFree(EAT_CATEGORY.color) ? EAT_CATEGORY.color : (CATEGORY_COLORS.find(isFree) ?? EAT_CATEGORY.color)
-  return [...categories, { ...EAT_CATEGORY, color }]
-}
-
-function load(): State {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return EMPTY_TRIP
-    const parsed = JSON.parse(raw) as Partial<State> & { version?: number }
-    if (!Array.isArray(parsed.categories) || !Array.isArray(parsed.places)) return EMPTY_TRIP
-    // Data saved before days existed has no `days` key.
-    const categories = (parsed.version ?? 1) < 2 ? withEatCategory(parsed.categories) : parsed.categories
-    return { categories, places: parsed.places, days: parsed.days ?? [] }
-  } catch {
-    return EMPTY_TRIP
-  }
-}
-
-/** Drops references to places that no longer exist. */
-function pruneDays(days: Day[], places: Place[]): Day[] {
-  const ids = new Set(places.map((p) => p.id))
-  return days.map((d) => ({ ...d, placeIds: d.placeIds.filter((id) => ids.has(id)) }))
-}
-
-/** All trip data, persisted to localStorage on every change. */
-export function useTravelStore() {
-  const [state, setState] = useState<State>(load)
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, version: DATA_VERSION }))
-  }, [state])
-
+// Each of these shows its change at once and queues one request, see `change`.
+export const actions = {
   // ---- Categories ----
 
-  const addCategory = useCallback((name: string, color: string) => {
-    const category: Category = { id: uid(), name, color }
-    setState((s) => ({ ...s, categories: [...s.categories, category] }))
+  addCategory(name: string, color: string) {
+    const category: Category = { id: uid(), name: cleanCategoryName(name), color }
+    change("POST", "/categories", category)
+    fold("collapsedCategories", getTrip().categories, category.id)
     return category
-  }, [])
+  },
 
-  const updateCategory = useCallback((id: string, patch: Partial<Omit<Category, "id">>) => {
-    setState((s) => ({
-      ...s,
-      categories: s.categories.map((c) => (c.id === id ? { ...c, ...patch } : c)),
-    }))
-  }, [])
+  updateCategory(id: string, patch: Partial<Omit<Category, "id">>) {
+    change("PATCH", `/categories/${id}`, { ...patch, ...(patch.name !== undefined && { name: cleanCategoryName(patch.name) }) })
+  },
 
   /** Deletes a category and every place saved under it. */
-  const deleteCategory = useCallback((id: string) => {
-    setState((s) => {
-      const places = s.places.filter((p) => p.categoryId !== id)
-      return { categories: s.categories.filter((c) => c.id !== id), places, days: pruneDays(s.days, places) }
-    })
-  }, [])
+  deleteCategory(id: string) {
+    change("DELETE", `/categories/${id}`)
+  },
 
   // ---- Places ----
 
-  const addPlace = useCallback((candidate: Candidate, categoryId: string, dayIds: string[] = []) => {
-    const place: Place = { ...candidate, id: uid(), categoryId, createdAt: Date.now() }
-    setState((s) => ({
-      ...s,
-      places: [...s.places, place],
-      days: s.days.map((d) => (dayIds.includes(d.id) ? { ...d, placeIds: [...d.placeIds, place.id] } : d)),
-    }))
+  addPlace(candidate: Candidate, categoryId: string, dayIds: string[] = []) {
+    const place: Place = { ...cleanPlace({ ...candidate, createdAt: Date.now() }), id: uid(), categoryId }
+    change("POST", "/places", { place, dayIds })
     return place
-  }, [])
+  },
 
-  const updatePlace = useCallback((id: string, patch: Partial<Omit<Place, "id">>) => {
-    setState((s) => ({
-      ...s,
-      places: s.places.map((p) => (p.id === id ? { ...p, ...patch } : p)),
-    }))
-  }, [])
+  /** A field set to undefined is cleared. */
+  updatePlace(id: string, patch: Partial<Omit<Place, "id" | "createdAt">>) {
+    const clean = "notes" in patch ? { ...patch, notes: cleanNotes(patch.notes) } : patch
+    change("PATCH", `/places/${id}`, Object.fromEntries(Object.entries(clean).map(([k, v]) => [k, v ?? null])))
+  },
 
   /** Deletes a place everywhere, including from any days it was planned on. */
-  const deletePlace = useCallback((id: string) => {
-    setState((s) => {
-      const places = s.places.filter((p) => p.id !== id)
-      return { ...s, places, days: pruneDays(s.days, places) }
-    })
-  }, [])
+  deletePlace(id: string) {
+    change("DELETE", `/places/${id}`)
+  },
 
   // ---- Days ----
 
-  const addDay = useCallback((name: string, date: string) => {
-    const day: Day = { id: uid(), name, date, placeIds: [] }
-    setState((s) => ({ ...s, days: [...s.days, day] }))
-    return day
-  }, [])
+  addDay(name: string, date: string) {
+    const day = { id: uid(), name: cleanDayName(name), date }
+    change("POST", "/days", day)
+    fold("collapsedDays", getTrip().days, day.id)
+    return { ...day, placeIds: [] } as Day
+  },
 
-  const updateDay = useCallback((id: string, patch: Partial<Pick<Day, "name" | "date">>) => {
-    setState((s) => ({ ...s, days: s.days.map((d) => (d.id === id ? { ...d, ...patch } : d)) }))
-  }, [])
+  updateDay(id: string, patch: Partial<Pick<Day, "name" | "date">>) {
+    change("PATCH", `/days/${id}`, { ...patch, ...(patch.name !== undefined && { name: cleanDayName(patch.name) }) })
+  },
 
   /** Deletes the day only; its places stay saved. */
-  const deleteDay = useCallback((id: string) => {
-    setState((s) => ({ ...s, days: s.days.filter((d) => d.id !== id) }))
-  }, [])
+  deleteDay(id: string) {
+    change("DELETE", `/days/${id}`)
+  },
 
-  const addPlaceToDay = useCallback((dayId: string, placeId: string) => {
-    setState((s) => ({
-      ...s,
-      days: s.days.map((d) =>
-        d.id === dayId && !d.placeIds.includes(placeId) ? { ...d, placeIds: [...d.placeIds, placeId] } : d,
-      ),
-    }))
-  }, [])
+  addPlaceToDay(dayId: string, placeId: string) {
+    const day = getTrip().days.find((d) => d.id === dayId)
+    if (day && !day.placeIds.includes(placeId)) change("PUT", `/days/${dayId}/stops/${placeId}`)
+  },
 
-  const removePlaceFromDay = useCallback((dayId: string, placeId: string) => {
-    setState((s) => ({
-      ...s,
-      days: s.days.map((d) => (d.id === dayId ? { ...d, placeIds: d.placeIds.filter((id) => id !== placeId) } : d)),
-    }))
-  }, [])
+  removePlaceFromDay(dayId: string, placeId: string) {
+    change("DELETE", `/days/${dayId}/stops/${placeId}`)
+  },
 
   /** Reorders a day's stops and saves how to travel between them. */
-  const applyRoute = useCallback((dayId: string, placeIds: string[], legs: TravelLeg[]) => {
-    setState((s) => ({ ...s, days: s.days.map((d) => (d.id === dayId ? { ...d, placeIds, legs } : d)) }))
-  }, [])
+  applyRoute(dayId: string, placeIds: string[], legs: TravelLeg[]) {
+    // Some may have been deleted, here or on another device, while the route was worked out.
+    const { places } = getTrip()
+    const known = new Set(places.map((p) => p.id))
+    change("PUT", `/days/${dayId}/route`, { placeIds: placeIds.filter((id) => known.has(id)), legs: legs.filter((l) => known.has(l.fromId) && known.has(l.toId)) })
+  },
 
   /** Moves a stop within a day by `delta` positions (−1 = earlier, +1 = later). */
-  const moveStop = useCallback((dayId: string, placeId: string, delta: number) => {
-    setState((s) => ({
-      ...s,
-      days: s.days.map((d) => {
-        if (d.id !== dayId) return d
-        const from = d.placeIds.indexOf(placeId)
-        const to = from + delta
-        if (from < 0 || to < 0 || to >= d.placeIds.length) return d
-        const placeIds = [...d.placeIds]
-        placeIds.splice(to, 0, ...placeIds.splice(from, 1))
-        return { ...d, placeIds }
-      }),
-    }))
-  }, [])
+  moveStop(dayId: string, placeId: string, delta: number) {
+    const placeIds = [...(getTrip().days.find((d) => d.id === dayId)?.placeIds ?? [])]
+    const from = placeIds.indexOf(placeId)
+    const to = from + delta
+    if (from < 0 || to < 0 || to >= placeIds.length) return
+    placeIds.splice(to, 0, ...placeIds.splice(from, 1))
+    change("PUT", `/days/${dayId}/stops`, { placeIds })
+  },
 
-  return {
-    ...state,
-    addCategory,
-    updateCategory,
-    deleteCategory,
-    addPlace,
-    updatePlace,
-    deletePlace,
-    addDay,
-    updateDay,
-    deleteDay,
-    addPlaceToDay,
-    removePlaceFromDay,
-    moveStop,
-    applyRoute,
-  }
+  /** How it's being looked at: the tab, filters and folded sections. */
+  setDisplay: (display: Partial<Display>) => setDisplay(display),
+}
+
+/** The open itinerary and everything that can be done to it. Only for once it's loaded. */
+export function useTravelStore() {
+  const { categories, places, days, display } = useData()!.trip
+  return { categories: categories as Category[], places: places as Place[], days: days as Day[], display, ...actions }
 }
 
 export type TravelStore = ReturnType<typeof useTravelStore>

@@ -1,15 +1,43 @@
-import { useEffect, useRef, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { LoginForm } from "@/components/login-form"
+import { getConfig } from "@/lib/api"
+import { authClient } from "@/lib/auth-client"
 import { cn } from "@/lib/utils"
+import type { Config } from "@shared/api"
+import { ForgotForm, ResetForm } from "./password-forms"
 import { DaySky, SunsetSky } from "./skies"
+import { msg, t, useLang } from "@/lib/i18n"
+
+const TITLES = { login: "Log in", signup: "Sign up", forgot: "Forgot password", reset: "New password" } as const
+type Mode = keyof typeof TITLES
+
+const params = new URLSearchParams(location.search)
+/** From the link in a password reset email. */
+const resetToken = params.get("reset")
+
+/** Google and Apple come back here with ?error= when it didn't work. */
+function readProblem() {
+  const error = params.get("error")
+  if (!error) return undefined
+  if (error === "INVALID_TOKEN") return msg("This link has expired or was already used.")
+  if (error === "access_denied" || error === "user_cancelled_authorize") return msg("Signing in was cancelled.")
+  if (error === "account_not_linked") return msg("That email already has an account. Log in the way you did before.")
+  return msg("Couldn't sign you in. Try again.")
+}
+const problem = readProblem()
+// Shown once, not again after a reload.
+if (problem) history.replaceState(null, "", location.pathname + location.hash)
 
 const watch = (changed: () => void) => {
   addEventListener("hashchange", changed)
   return () => removeEventListener("hashchange", changed)
 }
-const readMode = () => (location.hash === "#signup" ? "signup" : "login")
+const readMode = (): Mode => {
+  const hash = location.hash.slice(1)
+  if (hash === "signup" || hash === "forgot" || hash === "login") return hash
+  return resetToken ? "reset" : "login"
+}
 
-/** There are no accounts yet, so every way in leads to the planner. */
 const enter = () => location.assign("/app")
 
 /**
@@ -18,17 +46,59 @@ const enter = () => location.assign("/app")
  */
 export function Login() {
   // Part of the address, so Back returns to the other form.
-  const mode = useSyncExternalStore(watch, readMode)
+  const asked = useSyncExternalStore(watch, readMode)
+  const lang = useLang()
+  const [config, setConfig] = useState<Config | null>(null)
+  const [email, setEmail] = useState("")
+  const [changed, setChanged] = useState(false)
+  const mode = asked === "forgot" && !config?.passwordReset ? "login" : asked
   const signup = mode === "signup"
   const panel = useRef<HTMLDivElement>(null)
   const before = useRef(mode)
   useEffect(() => {
-    document.title = `${signup ? "Sign up" : "Log in"} – Travel Easy`
+    document.title = `${t(TITLES[mode])} – Travel Easy`
+  }, [mode, lang])
+  useEffect(() => {
     if (before.current === mode) return
     before.current = mode
     // Carry on from the new form. Its title rather than a field, which would open a phone's keyboard.
     panel.current?.querySelector<HTMLElement>("form:not([inert] *) h1")?.focus({ preventScroll: true })
-  }, [mode, signup])
+  }, [mode])
+
+  useEffect(() => {
+    getConfig().then(setConfig, () => {}) // Without it, the buttons ask again when they're used.
+    // Already signed in. Someone with a reset link still gets to use it.
+    if (!resetToken) authClient.getSession().then(({ data }) => data && location.replace("/app"), () => {})
+    // Back from Google or the planner shows this page as it was left, still busy.
+    const restored = (e: PageTransitionEvent) => e.persisted && location.reload()
+    addEventListener("pageshow", restored)
+    return () => removeEventListener("pageshow", restored)
+  }, [])
+
+  const forms: Partial<Record<Mode, React.ReactNode>> = {
+    login: (
+      <LoginForm
+        mode="login"
+        config={config}
+        email={email}
+        onEmailChange={setEmail}
+        notice={changed ? t("Your password is changed. Log in with the new one.") : undefined}
+        problem={problem && t(problem)}
+        onContinue={enter}
+      />
+    ),
+    signup: <LoginForm mode="signup" config={config} email={email} onEmailChange={setEmail} onContinue={enter} />,
+    forgot: config?.passwordReset && <ForgotForm email={email} onEmailChange={setEmail} />,
+    reset: resetToken && (
+      <ResetForm
+        token={resetToken}
+        onDone={() => {
+          setChanged(true)
+          location.replace("#login")
+        }}
+      />
+    ),
+  }
 
   return (
     <div className="relative isolate min-h-svh overflow-x-clip bg-background">
@@ -45,7 +115,7 @@ export function Login() {
           <img src="/app-icon.svg" alt="" width={28} height={28} /> Travel Easy
         </a>
         <div className="grid flex-1 items-center justify-items-center max-lg:pt-24">
-          {(["login", "signup"] as const).map((m) => (
+          {(Object.keys(forms) as Mode[]).map((m) => (
             <div
               key={m}
               inert={m !== mode}
@@ -55,7 +125,7 @@ export function Login() {
                 m === mode ? "opacity-100 delay-150 duration-250 ease-out" : "opacity-0 duration-150 ease-out",
               )}
             >
-              <LoginForm mode={m} onContinue={enter} />
+              {forms[m]}
             </div>
           ))}
         </div>

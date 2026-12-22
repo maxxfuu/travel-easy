@@ -1,0 +1,194 @@
+/**
+ * What the browser and the server say to each other: every request body is checked against these on the server,
+ * and both sides take their types from here. The endpoints themselves are listed in docs/api.md.
+ */
+import { z } from "zod"
+
+const MB = 1024 * 1024
+export const LIMITS = {
+  itineraries: 100,
+  categories: 100,
+  places: 2000,
+  days: 400,
+  stops: 200,
+  avatarBytes: MB / 2,
+  bodyBytes: 4 * MB,
+  /** One itinerary, as JSON. Vercel can't send an answer over 4.5 MB. */
+  itineraryBytes: 4 * MB,
+  /** All of someone's itineraries, in the database. */
+  accountBytes: 20 * MB,
+} as const
+
+export const AVATAR_TYPES = ["image/webp", "image/png", "image/jpeg"] as const
+
+// Postgres can't store a null character, nor half an emoji (left by cutting text short) in JSON.
+const text = (max: number) => z.string().max(max).overwrite((s) => s.replace(/\p{Surrogate}/gu, "\ufffd")).refine((s) => !s.includes("\0"), "Contains a character that can't be saved.")
+export const Id = text(100).regex(/^[\w-]+$/)
+const Name = text(200).trim().min(1)
+// Postgres has no year 0.
+const IsoDate = z.iso.date().refine((d) => !d.startsWith("0000"), "Invalid date")
+
+export const Category = z.object({ id: Id, name: Name, color: z.string().regex(/^#[0-9a-f]{6}$/i) })
+
+export const Meal = z.enum(["breakfast", "lunch", "dinner", "unsure"])
+
+export const Place = z.object({
+  id: Id,
+  name: text(500),
+  address: text(1000),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  wikidata: text(50).optional(),
+  googlePlaceId: text(500).optional(),
+  website: text(2000).optional(),
+  categoryId: Id,
+  meal: Meal.optional(),
+  notes: text(20_000).optional(),
+  /** Milliseconds since 1970, up to the year 9999. */
+  createdAt: z.number().int().min(0).max(253_402_300_799_999),
+})
+
+export const TravelStep = z.object({
+  mode: z.enum(["walk", "bike", "train", "subway", "tram", "bus", "ferry", "flight"]),
+  minutes: z.number().min(0),
+  line: text(500).optional(),
+  from: text(500).optional(),
+  to: text(500).optional(),
+  toward: text(500).optional(),
+})
+
+export const TravelLeg = z.object({
+  fromId: Id,
+  toId: Id,
+  minutes: z.number().min(0),
+  steps: z.array(TravelStep).max(100),
+  noTransit: z.boolean().optional(),
+  others: z.array(z.object({ mode: z.enum(["walk", "bike", "transit"]), minutes: z.number().min(0) })).max(10).optional(),
+})
+
+export const Day = z.object({
+  id: Id,
+  name: Name,
+  /** yyyy-mm-dd, or "" for no date. */
+  date: z.union([IsoDate, z.literal("")]),
+  placeIds: z.array(Id).max(LIMITS.stops),
+  legs: z.array(TravelLeg).max(LIMITS.stops).optional(),
+})
+
+/** How an itinerary was left: its tab, filters and folded sections. */
+export const Display = z.object({
+  view: z.enum(["places", "days", "stay"]),
+  categoryFilter: text(100),
+  dayFilter: text(100),
+  collapsedCategories: z.array(Id).max(LIMITS.categories),
+  collapsedDays: z.array(Id).max(LIMITS.days),
+})
+
+export const StayFilters = z.object({
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  price: z.tuple([z.number().min(0), z.number().min(0)]),
+  rating: z.number().min(0).max(100),
+  stars: z.array(z.number().int().min(1).max(5)).max(5),
+  perks: z.array(text(50)).max(20),
+  adults: z.number().int().min(1).max(16),
+  rooms: z.number().int().min(1).max(8),
+  sort: z.enum(["best", "price", "rating", "near"]),
+})
+
+/** Everything in an itinerary. Places must be in one of its categories; stops and legs must be its places. */
+export const Trip = z.object({
+  categories: z.array(Category).max(LIMITS.categories),
+  places: z.array(Place).max(LIMITS.places),
+  days: z.array(Day).max(LIMITS.days),
+  display: Display,
+})
+
+// ---- Request bodies ----
+
+const ItineraryName = text(60).trim().min(1)
+export const CreateItinerary = z.object({
+  id: Id,
+  /** Null until it's named. */
+  name: ItineraryName.nullable(),
+  /** Its contents, when it comes from a browser or a file. Otherwise it starts with the usual three categories. */
+  trip: Trip.optional(),
+  /** Open it from now on. */
+  open: z.boolean().default(true),
+})
+export const UpdateItinerary = z.object({ name: ItineraryName, display: Display.partial() }).partial()
+
+export const UpdateCategory = Category.omit({ id: true }).partial()
+
+export const CreatePlace = z.object({ place: Place, /** Days to add it to the end of. */ dayIds: z.array(Id).max(LIMITS.days).default([]) })
+/** `null` clears an optional field. */
+export const UpdatePlace = Place.omit({ id: true, createdAt: true })
+  .partial()
+  .extend({
+    wikidata: Place.shape.wikidata.nullable(),
+    googlePlaceId: Place.shape.googlePlaceId.nullable(),
+    website: Place.shape.website.nullable(),
+    meal: Meal.nullish(),
+    notes: Place.shape.notes.nullable(),
+  })
+
+export const CreateDay = Day.pick({ id: true, name: true, date: true })
+export const UpdateDay = Day.pick({ name: true, date: true }).partial()
+/** The day's stops in their new order. Any that aren't listed stay, at the end. */
+export const ReorderStops = z.object({ placeIds: z.array(Id).max(LIMITS.stops) })
+export const ApplyRoute = z.object({ placeIds: z.array(Id).max(LIMITS.stops), legs: z.array(TravelLeg).max(LIMITS.stops) })
+
+export const UpdateMe = z.object({ name: text(100).trim().min(1) })
+export const Language = z.enum(["en", "zh", "es"])
+export const UpdateSettings = z
+  .object({
+    currentItineraryId: Id,
+    sidebarWidth: z.number().int().min(100).max(4000),
+    routeBikes: z.boolean(),
+    stayFilters: StayFilters,
+    language: Language,
+  })
+  .partial()
+
+// ---- Types and answers ----
+
+export type Category = z.infer<typeof Category>
+export type Place = z.infer<typeof Place>
+export type TravelLeg = z.infer<typeof TravelLeg>
+export type Day = z.infer<typeof Day>
+export type Display = z.infer<typeof Display>
+export type StayFilters = z.infer<typeof StayFilters>
+export type Trip = z.infer<typeof Trip>
+export type Language = z.infer<typeof Language>
+
+export type User = { id: string; name: string; email: string; image: string | null }
+export type Settings = {
+  currentItineraryId: string | null
+  sidebarWidth: number | null
+  routeBikes: boolean
+  stayFilters: StayFilters | null
+  /** Null until they choose one. */
+  language: Language | null
+}
+export type Me = { user: User; settings: Settings }
+export type ItinerarySummary = { id: string; name: string | null; placeCount: number; dayCount: number; createdAt: string; updatedAt: string }
+export type ItineraryList = { currentId: string | null; itineraries: ItinerarySummary[] }
+export type FullItinerary = Trip & { id: string; name: string | null; createdAt: string; updatedAt: string }
+/** Which ways of signing in are set up on this server. */
+export type Config = { google: boolean; apple: boolean; passwordReset: boolean }
+
+export type ErrorCode = "bad_request" | "unauthorized" | "forbidden" | "not_found" | "conflict" | "too_large" | "limit_reached" | "unavailable" | "internal"
+export type ApiError = { error: { code: ErrorCode; message: string } }
+
+export const FIRST_CATEGORIES: Category[] = [
+  { id: "destinations", name: "Destinations", color: "#3b82f6" },
+  { id: "stays", name: "Places to Stay", color: "#f59e0b" },
+  { id: "eat", name: "Places to Eat", color: "#10b981" },
+]
+/** Sections start folded. */
+export const FIRST_DISPLAY: Display = {
+  view: "places",
+  categoryFilter: "all",
+  dayFilter: "all",
+  collapsedCategories: FIRST_CATEGORIES.map((c) => c.id),
+  collapsedDays: [],
+}

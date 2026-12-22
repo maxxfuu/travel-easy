@@ -26,8 +26,9 @@ import { mealLabel } from "@/lib/meals"
 import type { TravelStore } from "@/lib/store"
 import type { Category } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { t } from "@/lib/i18n"
 
-const COLLAPSED_KEY = "travel-easy:collapsed-categories"
+const OPEN_KEY = "travel-easy:open-categories"
 
 export function PlacesView({
   store,
@@ -49,7 +50,7 @@ export function PlacesView({
   onDeleteCategory: (c: Category) => void
 }) {
   const { categories, places } = store
-  const { collapsed, toggle } = useCollapsed(COLLAPSED_KEY, categories)
+  const { collapsed, toggle } = useCollapsed(OPEN_KEY, categories)
   const [draggedId, setDraggedId] = useState<string | null>(null)
   /** Category under the pointer while dragging. */
   const [overId, setOverId] = useState<string | null>(null)
@@ -62,7 +63,7 @@ export function PlacesView({
   const visible = filter === "all" ? categories : categories.filter((c) => c.id === filter)
 
   if (categories.length === 0) {
-    return <p className="px-4 py-6 text-center text-sm text-muted-foreground">Create a category to start saving places.</p>
+    return <p className="px-4 py-6 text-center text-sm text-muted-foreground">{t("Create a category to start saving places.")}</p>
   }
 
   return visible.map((category) => {
@@ -94,7 +95,7 @@ export function PlacesView({
           if (!canDrop || !dragged) return
           e.preventDefault()
           onMovePlace(dragged.id, category)
-          toast.success(`Moved “${dragged.name}” to ${category.name}`)
+          toast.success(t("Moved “{name}” to {category}", { name: dragged.name, category: category.name }))
           endDrag()
         }}
       >
@@ -105,7 +106,7 @@ export function PlacesView({
                 type="button"
                 onClick={() => toggle(category.id)}
                 aria-expanded={!isCollapsed}
-                title={isCollapsed ? "Show places" : "Hide places"}
+                title={t(isCollapsed ? "Show places" : "Hide places")}
               />
             ) : (
               <div />
@@ -120,17 +121,17 @@ export function PlacesView({
           </span>
         </SidebarGroupLabel>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<SidebarGroupAction aria-label={`${category.name} options`} />}>
+          <DropdownMenuTrigger render={<SidebarGroupAction aria-label={t("{name} options", { name: category.name })} />}>
             <MoreHorizontalIcon />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-44">
             <DropdownMenuItem onClick={() => onEditCategory(category)}>
               <PencilIcon />
-              Rename / recolour
+              {t("Rename / Recolor")}
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={() => onDeleteCategory(category)}>
               <Trash2Icon />
-              Delete category
+              {t("Delete category")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -139,7 +140,7 @@ export function PlacesView({
             {items.length === 0 && (
               <li className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
                 <MapPinnedIcon className="size-3.5" />
-                Nothing saved yet
+                {t("Nothing saved yet")}
               </li>
             )}
             {items.map((p) => {
@@ -174,7 +175,7 @@ export function PlacesView({
                         {distance && (
                           <span
                             className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums group-hover/menu-item:hidden"
-                            title={`Straight-line distance from ${selected?.name}`}
+                            title={t("Straight-line distance from {name}", { name: selected!.name })}
                           >
                             {distance}
                           </span>
@@ -185,7 +186,7 @@ export function PlacesView({
                     </span>
                   </SidebarMenuButton>
                   <DropdownMenu>
-                    <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={`${p.name} options`} />}>
+                    <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={t("{name} options", { name: p.name })} />}>
                       <MoreHorizontalIcon />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent side="right" align="start" className="w-52">
@@ -199,7 +200,7 @@ export function PlacesView({
                         }}
                       >
                         <Trash2Icon />
-                        Delete place
+                        {t("Delete place")}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>

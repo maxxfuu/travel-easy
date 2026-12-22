@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { Place } from "@/lib/types"
+import { t } from "@/lib/i18n"
 
 /** Free-form notes about a place. Mount it to open; saving an empty note removes it. */
 export function NotesDialog({ place, onSave, onClose }: { place: Place; onSave: (notes: string) => void; onClose: () => void }) {
@@ -36,15 +37,16 @@ export function NotesDialog({ place, onSave, onClose }: { place: Place; onSave: 
               }
             }}
             rows={5}
-            aria-label={`Notes about ${place.name}`}
-            placeholder="Opening hours, what to order, booking details…"
+            maxLength={20_000}
+            aria-label={t("Notes about {name}", { name: place.name })}
+            placeholder={t("Opening hours, what to order, booking details…")}
             className="max-h-[50svh] w-full resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
-            <Button type="submit">Save</Button>
+            <Button type="submit">{t("Save")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

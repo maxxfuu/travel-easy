@@ -15,96 +15,139 @@ import { StayCarousel } from "@/components/stay-carousel"
 import { TravelMap } from "@/components/travel-map"
 import { NotesDialog } from "@/components/notes-dialog"
 import { MapSidebarTrigger } from "@/components/map-sidebar-trigger"
+import { LanguageToggle } from "@/components/language-toggle"
 import { MealDialog } from "@/components/meal-dialog"
 import { isFoodCategory } from "@/lib/meals"
 import { loadSidebarWidth } from "@/lib/sidebar-width"
 import { GOOGLE_MAPS_API_KEY, useGoogle } from "@/lib/google"
+import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useStay } from "@/hooks/use-stay"
 import { nextIsoDate } from "@/lib/geo"
-import { createItinerary, deleteItinerary, LIBRARY_KEY, loadLibrary, renameItinerary, switchItinerary } from "@/lib/library"
+import {
+  createItinerary,
+  deleteItinerary,
+  follow,
+  getLibrary,
+  importTrip,
+  nameOf,
+  openItinerary,
+  renameItinerary,
+  start,
+  useData,
+} from "@/lib/library"
 import { nightsOf, type Stay } from "@/lib/stay"
-import { saveItinerary, type Itinerary, type Look } from "@/lib/itinerary"
 import { useTravelStore } from "@/lib/store"
+import { errorText } from "@/lib/api"
 import { CATEGORY_COLORS, type Candidate, type Category, type Day, type Place } from "@/lib/types"
+import { categoryName, count, dayName, searchLanguage, t, useLang } from "@/lib/i18n"
 
 type PendingSave = { candidate: Candidate; dayIds: string[] }
 
-const FIRST_LOOK: Look = { view: "places", categoryFilter: "all", dayFilter: "all" }
-
 export default function App() {
-  const [library, setLibrary] = useState(loadLibrary)
-  // Importing or changing itinerary swaps out all the saved data, so the planner starts over from it, like a fresh page load.
-  const [session, setSession] = useState({ id: 0, look: FIRST_LOOK })
-  const importItinerary = (itinerary: Itinerary) => {
-    try {
-      saveItinerary(itinerary)
-    } catch {
-      toast.error("Couldn't import", { description: "There isn't enough space in this browser." })
-      return
-    }
-    setSession((s) => ({ id: s.id + 1, look: itinerary.display }))
-    toast.success("Itinerary imported")
-  }
+  useLang()
+  const data = useData()
+  const [failure, setFailure] = useState<Error | null>(null)
+  const begin = () => void start().catch(setFailure)
+  useEffect(begin, [])
+  useEffect(follow, [])
 
-  /** Runs a change of itinerary, then shows the one it opened. */
-  const change = (run: () => ReturnType<typeof switchItinerary>, done: (name: string) => string) => {
+  /** Opens another itinerary. `done` says what happened, given its name. */
+  const change = async (run: () => Promise<boolean>, done: (name: string) => string) => {
     try {
-      const { library, look } = run()
-      setLibrary(library)
-      setSession((s) => ({ id: s.id + 1, look }))
-      toast.success(done(library.items.find((i) => i.id === library.currentId)!.name))
+      if (await run()) toast.success(done(nameOf(getLibrary())))
     } catch (e) {
-      const full = e instanceof DOMException
-      toast.error("Couldn't open the itinerary", { description: full ? "There isn't enough space in this browser." : (e as Error).message })
+      toast.error(t("Couldn't open the itinerary"), { description: errorText(e) })
     }
   }
 
-  const itineraries: Itineraries = {
-    library,
-    onImport: importItinerary,
-    onSwitch: (id, current) => change(() => switchItinerary(id, current), (name) => `Opened “${name}”`),
-    onCreate: (name, current) => change(() => createItinerary(name, current), () => `Created “${name}”`),
-    onRename: (name) => setLibrary(renameItinerary(name)),
-    onDelete: (current) => change(() => deleteItinerary(current), (name) => `Deleted. Opened “${name}”`),
-  }
-
-  // Another tab changed itinerary: follow it, or this tab would save its trip over the one now open.
-  const currentId = library.currentId
-  useEffect(() => {
-    const follow = (e: StorageEvent) => {
-      if (e.key !== LIBRARY_KEY) return
-      const next = loadLibrary()
-      setLibrary(next)
-      if (next.currentId !== currentId) setSession((s) => ({ id: s.id + 1, look: FIRST_LOOK }))
-    }
-    addEventListener("storage", follow)
-    return () => removeEventListener("storage", follow)
-  }, [currentId])
-
-  const app = (
+  const planner = data && (
+    <Planner
+      // Importing or changing itinerary starts the planner over, like a fresh page load.
+      key={data.session}
+      itineraries={{
+        library: data.library,
+        onImport: (itinerary) => {
+          importTrip(itinerary)
+          toast.success(t("Itinerary imported"))
+        },
+        onSwitch: (id) => void change(() => openItinerary(id), (name) => t("Opened “{name}”", { name })),
+        onCreate: (name) =>
+          void change(
+            async () => {
+              createItinerary(name)
+              return true
+            },
+            () => t("Created “{name}”", { name }),
+          ),
+        onRename: renameItinerary,
+        onDelete: () => {
+          const isLast = data.library.items.length === 1
+          void change(deleteItinerary, (name) => (isLast ? t("Itinerary deleted") : t("Deleted. Opened “{name}”", { name })))
+        },
+      }}
+    />
+  )
+  return (
     <>
-      <Planner key={session.id} look={session.look} itineraries={itineraries} />
+      {!planner ? (
+        <Loading
+          failure={failure}
+          onRetry={() => {
+            setFailure(null)
+            begin()
+          }}
+        />
+      ) : useGoogle ? (
+        // Google Maps can only be loaded in one language per visit, so not before the account has said which.
+        <APIProvider apiKey={GOOGLE_MAPS_API_KEY} language={searchLanguage()} libraries={["places", "marker"]}>
+          {planner}
+        </APIProvider>
+      ) : (
+        planner
+      )}
       <Toaster theme="light" position="bottom-right" />
     </>
   )
-  return useGoogle ? (
-    <APIProvider apiKey={GOOGLE_MAPS_API_KEY} libraries={["places", "marker"]}>
-      {app}
-    </APIProvider>
-  ) : (
-    app
+}
+
+/** Before the itinerary is here. Usually too short to need words, so they only fade in after a moment. */
+function Loading({ failure, onRetry }: { failure: Error | null; onRetry: () => void }) {
+  return (
+    <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center text-sm text-muted-foreground">
+      <img src="/app-icon.svg" alt="" width={40} height={40} />
+      {failure ? (
+        <>
+          <p role="alert">{errorText(failure)}</p>
+          <Button variant="outline" onClick={onRetry}>
+            {t("Try again")}
+          </Button>
+        </>
+      ) : (
+        <p role="status" className="transition-opacity delay-500 duration-300 starting:opacity-0">
+          {t("Loading your itinerary…")}
+        </p>
+      )}
+    </main>
   )
 }
 
-function Planner({ look, itineraries }: { look: Look; itineraries: Itineraries }) {
-  const store = useTravelStore()
+function Planner({ itineraries }: { itineraries: Itineraries }) {
+  const saved = useTravelStore()
+  const lang = useLang()
+  // Common category names and "Day 1" are shown in the chosen language, whichever one they were saved in.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const categories = useMemo(() => saved.categories.map((c) => ({ ...c, name: categoryName(c.name) })), [saved.categories, lang])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const days = useMemo(() => saved.days.map((d) => ({ ...d, name: dayName(d.name) })), [saved.days, lang])
+  const store = { ...saved, categories, days }
   const stay = useStay(store)
-  const [view, setView] = useState<View>(look.view)
-  const [categoryFilter, setCategoryFilter] = useState(look.categoryFilter)
-  const [dayFilter, setDayFilter] = useState(look.dayFilter)
+  const { view, categoryFilter, dayFilter } = store.display
+  const setView = (view: View) => store.setDisplay({ view })
+  const setCategoryFilter = (categoryFilter: string) => store.setDisplay({ categoryFilter })
+  const setDayFilter = (dayFilter: string) => store.setDisplay({ dayFilter })
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [candidate, setCandidate] = useState<Candidate | null>(null)
   const [searchKey, setSearchKey] = useState(0)
@@ -181,7 +224,7 @@ function Planner({ look, itineraries }: { look: Look; itineraries: Itineraries }
     setSelectedId(place.id)
     if (isFoodCategory(category)) setMealPlaceId(place.id)
     const dayNames = store.days.filter((d) => dayIds.includes(d.id)).map((d) => d.name)
-    toast.success(`Saved “${place.name}”`, {
+    toast.success(t("Saved “{name}”", { name: place.name }), {
       description: [category?.name, ...dayNames].filter(Boolean).join(" · ") || undefined,
     })
   }
@@ -198,9 +241,9 @@ function Planner({ look, itineraries }: { look: Look; itineraries: Itineraries }
       return
     }
     const place = store.addPlace(found, category.id, dayIds)
-    toast.success(`Added “${name}”`, {
+    toast.success(t("Added “{name}”", { name }), {
       description: [category.name, ...nights.map((d) => d.name)].join(" · "),
-      action: { label: "Undo", onClick: () => store.deletePlace(place.id) },
+      action: { label: t("Undo"), onClick: () => store.deletePlace(place.id) },
     })
   }
 
@@ -290,6 +333,8 @@ function Planner({ look, itineraries }: { look: Look; itineraries: Itineraries }
           )}
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[1000] p-3">
             <MapSidebarTrigger />
+            {/* Before the search box, whose results cover it on phones. */}
+            <LanguageToggle className="pointer-events-auto absolute top-3 right-3 max-sm:top-[4.25rem]" />
             <div className="map-search">
               <Search
                 key={searchKey}
@@ -313,14 +358,16 @@ function Planner({ look, itineraries }: { look: Look; itineraries: Itineraries }
         initial={categoryDialog.editing}
         suggestedColor={unusedColor}
         onSubmit={(name, color) => {
-          if (categoryDialog.editing) {
-            store.updateCategory(categoryDialog.editing.id, { name, color })
+          const { editing } = categoryDialog
+          if (editing) {
+            // Left as it was shown, which may be a translation: the saved name stays.
+            store.updateCategory(editing.id, name === editing.name ? { color } : { name, color })
             return
           }
           const created = store.addCategory(name, color)
           const pending = categoryDialog.pending
           if (pending) savePlace(pending.candidate, created.id, pending.dayIds, created)
-          else toast.success(`Created “${name}”`)
+          else toast.success(t("Created “{name}”", { name }))
         }}
       />
 
@@ -347,11 +394,12 @@ function Planner({ look, itineraries }: { look: Look; itineraries: Itineraries }
         open={dayDialog.open}
         onOpenChange={(open) => setDayDialog((d) => ({ ...d, open }))}
         initial={dayDialog.editing}
-        suggestedName={`Day ${store.days.length + 1}`}
+        suggestedName={t("Day {n}", { n: store.days.length + 1 })}
         suggestedDate={lastDay ? nextIsoDate(lastDay.date) : ""}
         onSubmit={(name, date) => {
-          if (dayDialog.editing) {
-            store.updateDay(dayDialog.editing.id, { name, date })
+          const { editing } = dayDialog
+          if (editing) {
+            store.updateDay(editing.id, name === editing.name ? { date } : { name, date })
             return
           }
           const day = store.addDay(name, date)
@@ -364,12 +412,10 @@ function Planner({ look, itineraries }: { look: Look; itineraries: Itineraries }
       <ConfirmDialog
         open={deletingCategory !== null}
         onOpenChange={(open) => !open && setDeletingCategory(null)}
-        title={`Delete “${deletingCategory?.name}”?`}
+        title={t("Are you sure you want to delete “{name}”?", { name: deletingCategory?.name ?? "" })}
         description={(() => {
           const n = store.places.filter((p) => p.categoryId === deletingCategory?.id).length
-          return n > 0
-            ? `This also removes the ${n} place${n === 1 ? "" : "s"} saved in it (and from any days). This can't be undone.`
-            : "This category is empty. This can't be undone."
+          return n > 0 ? t("Its {places} go too. It's permanent!", { places: count(n, "place") }) : t("It's permanent!")
         })()}
         onConfirm={() => {
           if (!deletingCategory) return
@@ -381,8 +427,8 @@ function Planner({ look, itineraries }: { look: Look; itineraries: Itineraries }
       <ConfirmDialog
         open={deletingDay !== null}
         onOpenChange={(open) => !open && setDeletingDay(null)}
-        title={`Delete “${deletingDay?.name}”?`}
-        description="The places on this day stay saved; only the day plan is removed."
+        title={t("Are you sure you want to delete “{name}”?", { name: deletingDay?.name ?? "" })}
+        description={t("Its places stay saved.")}
         onConfirm={() => deletingDay && store.deleteDay(deletingDay.id)}
       />
     </TooltipProvider>

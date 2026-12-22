@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { compareFares, YEN_PER_MINUTE } from "@/lib/fares"
 import { formatMinutes } from "@/lib/route"
 import type { Place, TravelLeg } from "@/lib/types"
+import { locale, t, tr } from "@/lib/i18n"
 
 type Result = Awaited<ReturnType<typeof compareFares>>
 
@@ -31,11 +32,11 @@ export function FareCompare({ from, to, leg, date }: { from: Place; to: Place; l
       <div className="grid gap-1 py-1">
         <Button variant="outline" size="sm" className="w-fit" disabled={loading} onClick={load}>
           {loading && <Loader2Icon className="animate-spin" />}
-          {loading ? "Comparing fares…" : "Compare fares"}
+          {t(loading ? "Comparing fares…" : "Compare fares")}
         </Button>
         {error && (
           <p role="alert" className="text-destructive">
-            {error}
+            {tr(error)}
           </p>
         )}
       </div>
@@ -44,33 +45,34 @@ export function FareCompare({ from, to, leg, date }: { from: Place; to: Place; l
 
   return (
     <div className="grid gap-1.5 py-1">
-      {result.length === 0 && <p>NAVITIME found no train routes for this trip.</p>}
+      {result.length === 0 && <p>{t("NAVITIME found no train routes for this trip.")}</p>}
       {result.map(({ option, labels }) => (
         <div key={labels.join()} className="grid gap-1 rounded-md border border-border p-2">
           <div className="flex flex-wrap items-center gap-1">
             {labels.map((l) => (
               <Badge key={l} variant="secondary">
-                {l}
+                {t(l)}
               </Badge>
             ))}
             <span className="ml-auto font-medium text-foreground tabular-nums">
-              {option.yen === undefined ? "Fare unknown" : option.yen === 0 ? "Free" : `¥${option.yen.toLocaleString("en-US")}`}
+              {option.yen === undefined ? t("Fare unknown") : option.yen === 0 ? t("Free") : `¥${option.yen.toLocaleString(locale())}`}
               {" · "}
               {formatMinutes(option.minutes)}
             </span>
           </div>
-          {option.rides.length === 0 && <p>Walk</p>}
+          {option.rides.length === 0 && <p>{t("Walk")}</p>}
           {option.rides.map((r, i) => (
             <p key={i}>
-              {r.line}
+              {tr(r.line)}
               {r.from && r.to && `: ${r.from} → ${r.to}`}
             </p>
           ))}
         </div>
       ))}
       <p>
-        IC card fares and typical times. Local buses aren't included. Best value counts an hour saved as worth ¥
-        {(YEN_PER_MINUTE * 60).toLocaleString("en-US")}.
+        {t("IC card fares and typical times. Local buses aren't included. Best value counts an hour saved as worth ¥{yen}.", {
+          yen: (YEN_PER_MINUTE * 60).toLocaleString(locale()),
+        })}
       </p>
     </div>
   )

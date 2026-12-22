@@ -1,4 +1,5 @@
 import type { Place } from "./types"
+import { msg, t, type Message } from "./i18n"
 
 /** Works out which meal an untagged food place suits, from its name, notes, cuisine, opening hours and country. */
 export type MealTime = "breakfast" | "lunch" | "dinner"
@@ -6,7 +7,7 @@ export type PlannedMeal = { meal: MealTime; /** Why, when it wasn't the user's o
 type Facts = { text: string; hours: string }
 type Scores = Record<MealTime, number>
 
-type Clue = { match: RegExp; score: Partial<Scores>; reason: string; where?: "japan" | "elsewhere" }
+type Clue = { match: RegExp; score: Partial<Scores>; reason: Message; where?: "japan" | "elsewhere" }
 
 /** Checked in order; every match counts, and the strongest one for the chosen meal is given as the reason. */
 const CLUES: Clue[] = [
@@ -28,7 +29,16 @@ const CLUES: Clue[] = [
 const inJapan = (p: Place) =>
   /japan|日本/i.test(p.address) || (p.lat > 30 && p.lat < 45.6 && p.lng > 129.6 && p.lng < 146)
 
-const SUIT: Record<MealTime, string> = { breakfast: "breakfast", lunch: "lunch", dinner: "dinner" }
+const SUITS: Record<MealTime, Message> = {
+  breakfast: msg("it suits breakfast best alongside your other meals"),
+  lunch: msg("it suits lunch best alongside your other meals"),
+  dinner: msg("it suits dinner best alongside your other meals"),
+}
+const FILLS: Record<MealTime, Message> = {
+  breakfast: msg("no clear clues, so it fills the breakfast slot"),
+  lunch: msg("no clear clues, so it fills the lunch slot"),
+  dinner: msg("no clear clues, so it fills the dinner slot"),
+}
 
 /** Opening hours are the strongest clue, mostly for ruling meals out. */
 function scoreHours(hours: string): { score: Scores; reason: string } | null {
@@ -44,7 +54,7 @@ function scoreHours(hours: string): { score: Scores; reason: string } | null {
     lunch: openAt(12, 13) ? 1 : -20,
     dinner: openAt(18.5, 19.5) ? 1 : -20,
   }
-  return { score, reason: `it's open ${hours.length > 40 ? `${hours.slice(0, 40)}…` : hours}` }
+  return { score, reason: t("it's open {hours}", { hours: hours.length > 40 ? `${hours.slice(0, 40)}…` : hours }) }
 }
 
 export function guessMeal(place: Place, facts: Facts, taken: MealTime[] = []): Required<PlannedMeal> & { confidence: number } {
@@ -74,7 +84,7 @@ export function guessMeal(place: Place, facts: Facts, taken: MealTime[] = []): R
       .sort((a, b) => b.score[meal]! - a.score[meal]!)[0] ?? hours
   return {
     meal,
-    reason: known && why ? why.reason : known ? `it suits ${SUIT[meal]} best alongside your other meals` : `no clear clues, so it fills the ${SUIT[meal]} slot`,
+    reason: known && why ? why.reason : known ? SUITS[meal] : FILLS[meal],
     confidence: total[meal] - total[ranked[1]],
   }
 }

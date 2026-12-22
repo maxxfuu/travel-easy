@@ -1,5 +1,6 @@
 import { useRef, useState } from "react"
 import { clampWidth, DEFAULT_WIDTH, loadSidebarWidth, maxWidth, MIN_WIDTH, saveSidebarWidth } from "@/lib/sidebar-width"
+import { t } from "@/lib/i18n"
 
 /**
  * Drag handle on the sidebar's right edge; double-click resets it, arrow keys nudge it.
@@ -29,12 +30,12 @@ export function SidebarResizer() {
       ref={ref}
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize sidebar"
+      aria-label={t("Resize sidebar")}
       aria-valuemin={MIN_WIDTH}
       aria-valuemax={maxWidth()}
       aria-valuenow={width}
       tabIndex={0}
-      title="Drag to resize, double-click to reset"
+      title={t("Drag to resize, double-click to reset")}
       className="absolute inset-y-0 -right-1.5 z-20 hidden w-3 cursor-col-resize touch-none outline-none group-data-[state=collapsed]:hidden after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors hover:after:bg-foreground/30 focus-visible:after:bg-ring active:after:bg-foreground/50 md:block"
       onPointerDown={(e) => {
         if (e.button !== 0) return

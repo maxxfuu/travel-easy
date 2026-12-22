@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { MEALS } from "@/lib/meals"
 import type { Meal, Place } from "@/lib/types"
+import { t } from "@/lib/i18n"
 
 const ICONS = { breakfast: CoffeeIcon, lunch: SunIcon, dinner: MoonIcon, unsure: CircleHelpIcon }
 
@@ -15,8 +16,8 @@ export function MealDialog({ place, onPick, onClose }: { place: Place; onPick: (
     <Dialog open={open} onOpenChange={setOpen} onOpenChangeComplete={(isOpen) => !isOpen && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Which meal is {place.name} for?</DialogTitle>
-          <DialogDescription>You can change this later from the place's menu.</DialogDescription>
+          <DialogTitle>{t("Which meal is {name} for?", { name: place.name })}</DialogTitle>
+          <DialogDescription>{t("You can change this later from the place's menu.")}</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-2">
           {MEALS.map(({ id, label }) => {
@@ -32,7 +33,7 @@ export function MealDialog({ place, onPick, onClose }: { place: Place; onPick: (
                 }}
               >
                 <Icon className="size-5" />
-                {label}
+                {t(label)}
               </Button>
             )
           })}

@@ -5,12 +5,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { TravelLegNote } from "@/components/travel-leg"
+import { getSettings, saveSettings } from "@/lib/library"
 import { isFoodCategory } from "@/lib/meals"
 import { planMeals, type MealTime, type PlannedMeal } from "@/lib/meal-guess"
 import { formatClock, formatMinutes, planRoute, type RoutePlan, type StopKind } from "@/lib/route"
 import type { Category, Day, Place, TravelLeg } from "@/lib/types"
-
-const BIKES_KEY = "travel-easy:route-bikes"
+import { msg, t, tr } from "@/lib/i18n"
 
 /** Works out the best order for a day, meals included, and previews it. Mount it to start; nothing changes until applied. */
 export function RouteDialog({
@@ -30,11 +30,11 @@ export function RouteDialog({
   const [open, setOpen] = useState(true)
   // The plan is for the stops as they were when the dialog opened.
   const [input] = useState({ stops, date: day.date, categories })
-  const [bikes, setBikes] = useState(() => localStorage.getItem(BIKES_KEY) !== "off")
+  const [bikes, setBikes] = useState(() => getSettings()?.routeBikes ?? true)
   /** Meals the user corrected here; they win over tags and guesses. */
   const [chosenMeals, setChosenMeals] = useState<Record<string, MealTime>>({})
   const [meals, setMeals] = useState<Map<string, PlannedMeal>>(new Map())
-  const [progress, setProgress] = useState("Starting…")
+  const [progress, setProgress] = useState<string>(msg("Starting…"))
   const [plan, setPlan] = useState<RoutePlan | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -44,7 +44,7 @@ export function RouteDialog({
     const run = async () => {
       const category = (p: Place) => input.categories.find((c) => c.id === p.categoryId)
       const food = input.stops.filter((p) => isFoodCategory(category(p)))
-      onProgress("Working out which meal each food place suits…")
+      onProgress(msg("Working out which meal each food place suits…"))
       const planned = await planMeals(food.map((p) => (chosenMeals[p.id] ? { ...p, meal: chosenMeals[p.id] } : p)), ctrl.signal)
       const kinds = input.stops.map((p): StopKind => planned.get(p.id)?.meal ?? (p.categoryId === "stays" ? "stay" : "sight"))
       const result = await planRoute(input.stops, { date: input.date, kinds, bikes, signal: ctrl.signal, onProgress })
@@ -55,7 +55,7 @@ export function RouteDialog({
     run()
       .catch((e: Error) => {
         if (ctrl.signal.aborted) return
-        setError(e.message.startsWith("The timetable") ? e.message : "Couldn't reach the route services. Check your connection and try again.")
+        setError(e.message.startsWith("The timetable") ? e.message : msg("Couldn't reach the route services. Check your connection and try again."))
       })
     return () => ctrl.abort()
   }, [input, bikes, chosenMeals])
@@ -69,24 +69,24 @@ export function RouteDialog({
     <Dialog open={open} onOpenChange={setOpen} onOpenChangeComplete={(isOpen) => !isOpen && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Best route for {day.name}</DialogTitle>
+          <DialogTitle>{t("Best route for {day}", { day: day.name })}</DialogTitle>
           <DialogDescription>
             {plan
               ? plan.unchanged
-                ? `Your current order is already the best found: about ${formatMinutes(plan.minutes)} of travel.`
+                ? t("Your current order is already the best found: about {time} of travel.", { time: formatMinutes(plan.minutes) })
                 : plan.minutes < plan.currentMinutes
-                  ? `About ${formatMinutes(plan.minutes)} of travel, down from ${formatMinutes(plan.currentMinutes)}.`
-                  : `About ${formatMinutes(plan.minutes)} of travel (${formatMinutes(plan.currentMinutes)} now), with meals at better times.`
-              : "Planning around your meals and comparing ways to get between stops."}
+                  ? t("About {time} of travel, down from {before}.", { time: formatMinutes(plan.minutes), before: formatMinutes(plan.currentMinutes) })
+                  : t("About {time} of travel ({before} now), with meals at better times.", { time: formatMinutes(plan.minutes), before: formatMinutes(plan.currentMinutes) })
+              : t("Planning around your meals and comparing ways to get between stops.")}
           </DialogDescription>
         </DialogHeader>
 
         {error ? (
-          <p className="text-sm text-destructive">{error}</p>
+          <p className="text-sm text-destructive">{tr(error)}</p>
         ) : !plan ? (
           <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground" role="status">
             <Loader2Icon className="size-4 animate-spin" />
-            {progress}
+            {tr(progress)}
           </p>
         ) : (
           <>
@@ -114,7 +114,7 @@ export function RouteDialog({
                   {meals.has(p.id) && (
                     <div className="ml-7 grid gap-1 text-xs text-muted-foreground">
                       <select
-                        aria-label={`Meal at ${p.name}`}
+                        aria-label={t("Meal at {name}", { name: p.name })}
                         value={meals.get(p.id)!.meal}
                         onChange={(e) => {
                           setChosenMeals((m) => ({ ...m, [p.id]: e.target.value as MealTime }))
@@ -122,34 +122,33 @@ export function RouteDialog({
                         }}
                         className="h-6 w-fit rounded-md border border-input bg-background px-1 text-xs text-foreground"
                       >
-                        <option value="breakfast">Breakfast</option>
-                        <option value="lunch">Lunch</option>
-                        <option value="dinner">Dinner</option>
+                        <option value="breakfast">{t("Breakfast")}</option>
+                        <option value="lunch">{t("Lunch")}</option>
+                        <option value="dinner">{t("Dinner")}</option>
                       </select>
-                      {meals.get(p.id)!.reason && <p>Best guess: {meals.get(p.id)!.reason}.</p>}
+                      {meals.get(p.id)!.reason && <p>{t("Best guess: {reason}.", { reason: tr(meals.get(p.id)!.reason!) })}</p>}
                     </div>
                   )}
                 </li>
               ))}
             </ol>
             <p className="text-xs text-muted-foreground">
-              Times are rough: they assume about 75 min per sight and mid-morning timetables. Sights' opening hours aren't
-              checked, and some bus routes may be missing.
+              {t("Times are rough: they assume about 75 min per sight and mid-morning timetables. Sights' opening hours aren't checked, and some bus routes may be missing.")}
             </p>
           </>
         )}
 
         <div className="flex items-center justify-between gap-4">
           <Label htmlFor="route-bikes" className="grid gap-1 leading-tight">
-            Include cycling
-            <span className="text-xs font-normal text-muted-foreground">Rental or shared bikes</span>
+            {t("Include cycling")}
+            <span className="text-xs font-normal text-muted-foreground">{t("Rental or shared bikes")}</span>
           </Label>
           <Switch
             id="route-bikes"
             checked={bikes}
             onCheckedChange={(on) => {
               setBikes(on)
-              localStorage.setItem(BIKES_KEY, on ? "on" : "off")
+              saveSettings({ routeBikes: on })
               restart()
             }}
           />
@@ -157,7 +156,7 @@ export function RouteDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             disabled={!plan}
@@ -167,7 +166,7 @@ export function RouteDialog({
               setOpen(false)
             }}
           >
-            {plan?.unchanged ? "Save travel notes" : "Use this route"}
+            {t(plan?.unchanged ? "Save travel notes" : "Use this route")}
           </Button>
         </DialogFooter>
       </DialogContent>

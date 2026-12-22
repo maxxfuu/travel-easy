@@ -1,4 +1,4 @@
-import { BikeIcon, CoffeeIcon, FootprintsIcon, LinkIcon, MapPinIcon, MoonIcon, SearchIcon, StickyNoteIcon, SunIcon, TrainFrontIcon } from "lucide-react"
+import { BedDoubleIcon, BikeIcon, ChevronRightIcon, FootprintsIcon, LinkIcon, MapPinIcon, SearchIcon, StarIcon, TrainFrontIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
@@ -33,43 +33,68 @@ const Tile = ({ Icon }: { Icon: typeof SearchIcon }) => (
 )
 
 const QUERIES = [
-  { text: "nishiki market", Icon: SearchIcon, name: "Nishiki Market", detail: "Food market · Kyoto, Japan" },
-  { text: "34.9949, 135.7850", Icon: MapPinIcon, name: "Kiyomizu-dera", detail: "From coordinates" },
-  { text: "maps.google.com/…/Fushimi+Inari", Icon: LinkIcon, name: "Fushimi Inari", detail: "From a Google Maps link" },
+  { text: "nishiki market", Icon: SearchIcon, name: "Nishiki Market", detail: "Food market · Kyoto, Japan", x: 104, y: 206 },
+  { text: "34.9949, 135.7850", Icon: MapPinIcon, name: "Kiyomizu-dera", detail: "From coordinates", x: 384, y: 192 },
+  { text: "maps.google.com/…/Fushimi+Inari", Icon: LinkIcon, name: "Fushimi Inari", detail: "From a Google Maps link", x: 236, y: 236 },
 ]
+/** How long each search takes, and when in it the place is added. */
+const SEARCH = 3600
+const ADD = 2450
 
 export function FindCard() {
   return (
     <Feature
       title="Search or paste"
       text="A name, address, coordinates or Google Maps link."
-      label="A name, coordinates and a map link each turning into a place"
-      length={9600}
-      still={2600}
+      label="Places found by name, coordinates and a map link, each added as a pin on the map"
+      length={SEARCH * QUERIES.length + 1000}
+      still={SEARCH * 2 + 2200}
     >
       {(t) => {
-        const q = QUERIES[Math.floor(t / 3200)]
-        const s = t % 3200
+        const n = Math.min(Math.floor(t / SEARCH), QUERIES.length - 1)
+        const q = QUERIES[n]
+        const s = t - n * SEARCH
+        const added = s >= ADD
         // Names are typed; the other two arrive in one go, as a paste does.
-        const text = t < 3200 ? typed(q.text, s, 300, 65) : s > 450 ? q.text : ""
-        const done = s > (t < 3200 ? 1500 : 800) && s < 3000
+        const text = added ? "" : n === 0 ? typed(q.text, s, 300, 65) : s > 450 ? q.text : ""
+        const done = s > (n === 0 ? 1450 : 800) && !added
+        const aim = s > 1600 && s < ADD + 300
         return (
-          <div className={cn("absolute top-[76px] left-[49px] h-[127px] w-[410px] rounded-xl", PANEL)}>
-            <div className="flex h-[50px] items-center border-b px-4 text-[15px]">
+          <>
+            <MapArt />
+            {QUERIES.map(({ name, x, y }, i) => {
+              const on = t > i * SEARCH + ADD && t < SEARCH * QUERIES.length + 700
+              return (
+                <div key={name}>
+                  <Pin x={x} y={y} show={on} />
+                  <span
+                    data-show={on || undefined}
+                    style={{ left: x, top: y + 5 }}
+                    className={cn("absolute -translate-x-1/2 rounded-full px-2 py-0.5 text-[11px]/[15px] font-semibold whitespace-nowrap", PANEL, "shadow-sm", FADE)}
+                  >
+                    {name}
+                  </span>
+                </div>
+              )
+            })}
+            <div className={cn("absolute top-[18px] left-[49px] flex h-[46px] w-[410px] items-center rounded-xl px-4 text-[15px]", PANEL)}>
               <SearchIcon className="mr-2.5 size-4 text-muted-foreground" />
               {text}
               <Caret />
               {!text && <span className="text-muted-foreground">Search places</span>}
             </div>
-            <div data-show={done || undefined} className={cn("m-2 flex items-center gap-3 rounded-lg p-2.5", PICKED, FADE)}>
-              <Tile Icon={q.Icon} />
-              <span className="font-semibold">
-                {q.name}
-                <Sub>{q.detail}</Sub>
-              </span>
-              <Badge className="ml-auto">Add</Badge>
+            <div data-show={done || undefined} className={cn("absolute top-[70px] left-[49px] w-[410px] rounded-xl p-2", PANEL, FADE)}>
+              <div className={cn("flex items-center gap-3 rounded-lg p-2.5", PICKED)}>
+                <Tile Icon={q.Icon} />
+                <span className="font-semibold">
+                  {q.name}
+                  <Sub>{q.detail}</Sub>
+                </span>
+                <Badge className={cn("ml-auto transition-[scale] duration-150 ease-out", s > ADD - 170 && "scale-[0.92]")}>Add</Badge>
+              </div>
             </div>
-          </div>
+            <Cursor x={aim ? 424 : 462} y={aim ? 101 : 232} />
+          </>
         )
       }}
     </Feature>
@@ -195,63 +220,130 @@ export function WaysCard() {
   )
 }
 
-const MEALS = [
-  { Icon: CoffeeIcon, meal: "Breakfast", name: "Salmon House", why: "Grilled fish suits breakfast in Japan", at: "8:00" },
-  { Icon: SunIcon, meal: "Lunch", name: "Nishiki Market", why: "Busiest around midday", at: "12:15" },
-  { Icon: MoonIcon, meal: "Dinner", name: "Wagyu Hokusai", why: "Opens in the evening", at: "18:30" },
+const HOTELS = [
+  { name: "Lantern House", rating: "9.2", away: "300 m", price: "$84" },
+  { name: "Hotel Kamo View", rating: "8.9", away: "450 m", price: "$71" },
+  { name: "Maple Stay", rating: "8.7", away: "600 m", price: "$58" },
 ]
 
-export function MealsCard() {
+export function StayCard() {
   return (
-    <Feature title="Meals on time" text="Tag breakfast, lunch or dinner, or let it guess." label="Three restaurants placed at breakfast, lunch and dinner" length={6400} still={4400}>
-      {(t) => (
-        <div className="absolute inset-x-10 top-[38px] grid gap-2">
-          {MEALS.map(({ Icon, meal, name, why, at }, i) => (
-            <div key={meal} data-show={(t > 400 + i * 900 && t < 6100) || undefined} className={cn("flex items-center gap-3 rounded-xl px-3.5 py-3", PANEL, "shadow-sm", FADE)}>
-              <Time className="w-8">{at}</Time>
-              <Tile Icon={Icon} />
-              <span className="font-semibold">
-                {name}
-                <Sub>{why}</Sub>
+    <Feature title="Where to stay" text="The best area for your trip, with hotels and live prices." label="The best area to stay drawn on the map, with three hotels and their prices" length={6800} still={4800}>
+      {(t) => {
+        const found = t > 1700 && t < 6400
+        return (
+          <>
+            <MapArt />
+            <svg className="absolute inset-0 size-full" viewBox={`0 0 ${W} ${H}`}>
+              <path
+                d="M92 92 138 74 186 96 204 142 184 196 132 212 84 186 70 134Z"
+                data-show={found || undefined}
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeDasharray=".1 8"
+                className="origin-[137px_143px] scale-95 fill-[#ea4335]/15 stroke-[#ea4335] opacity-0 transition-[opacity,scale] duration-300 ease-out data-show:scale-100 data-show:opacity-100 motion-reduce:scale-100"
+              />
+            </svg>
+            <Pin x={112} y={134} />
+            <Pin x={166} y={176} />
+            <Pin x={46} y={238} />
+            <Status show={t > 300 && t < 1700}>
+              <Spinner /> Finding the best area to stay…
+            </Status>
+            <div data-show={found || undefined} className={cn("absolute top-[27px] right-6 w-[248px] rounded-xl p-2", PANEL, FADE)}>
+              <span className="block px-2 pt-1 pb-1.5 font-semibold">
+                Gion
+                <Sub>Closest to everything</Sub>
               </span>
-              <Badge variant="secondary" className="ml-auto">
-                {meal}
-              </Badge>
+              {HOTELS.map(({ name, rating, away, price }, i) => (
+                <div
+                  key={name}
+                  data-show={(found && t > 2100 + i * 250) || undefined}
+                  className={cn("flex items-center gap-2.5 rounded-lg px-2 py-2", FADE, i === 0 && t > 3400 && PICKED)}
+                >
+                  <Tile Icon={BedDoubleIcon} />
+                  <span className="font-semibold">
+                    {name}
+                    <Sub className="flex items-center gap-1">
+                      <StarIcon className="size-2.5 fill-amber-400 text-amber-400" /> {rating} · {away}
+                    </Sub>
+                  </span>
+                  <b className="ml-auto font-semibold tabular-nums">{price}</b>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      )}
+          </>
+        )
+      }}
     </Feature>
   )
 }
 
-const NOTE = "Go before 8 am. Cash only at the food stalls."
+/** The planner's own words in each language. */
+const LANGUAGES = [
+  { id: "en", button: "EN", trip: "My itinerary", tabs: ["Places", "Days", "Stays"], groups: ["Destinations", "Places to Stay", "Places to Eat"] },
+  { id: "zh-CN", button: "中文", trip: "我的行程", tabs: ["地点", "日程", "住宿"], groups: ["目的地", "住宿", "餐饮"] },
+  { id: "es", button: "ES", trip: "Mi itinerario", tabs: ["Lugares", "Días", "Dormir"], groups: ["Destinos", "Alojamiento", "Dónde comer"] },
+]
+const COLORS = ["#3b82f6", "#f59e0b", "#10b981"]
+const EACH = 2400
 
-export function NotesCard() {
+export function LanguageCard() {
   return (
-    <Feature title="Notes" text="Opening times, bookings, what to order." label="A note being written for Fushimi Inari" length={6400} still={4800}>
-      {(t) => (
-        <div className={cn("absolute top-[38px] left-[49px] w-[410px] rounded-xl p-4", PANEL)}>
-          <b className="block font-semibold">Fushimi Inari</b>
-          <div className="mt-3 h-24 rounded-lg bg-background px-3 py-2.5 text-sm/5 ring-3 ring-ring/40">
-            {typed(NOTE, t, 500, 60)}
-            <Caret />
-          </div>
-          <div className="mt-4 flex items-center">
-            <span data-show={(t > 3700 && t < 6200) || undefined} className={cn("flex items-center gap-1.5 text-xs text-muted-foreground", FADE)}>
-              <StickyNoteIcon className="size-3.5" /> Saved
-            </span>
-            <span
-              className={cn(
-                "ml-auto rounded-lg bg-primary px-3 py-1.5 font-medium text-primary-foreground transition-[scale] duration-150 ease-out",
-                t > 3450 && t < 3650 && "scale-[0.97]",
-              )}
-            >
-              Save
-            </span>
-          </div>
-        </div>
-      )}
+    <Feature
+      title="Your language"
+      text="English, 中文 or Español. One click switches it all."
+      label="The planner switching between English, Chinese and Spanish"
+      length={EACH * LANGUAGES.length}
+      still={EACH + 800}
+    >
+      {(t) => {
+        const now = Math.floor(t / EACH)
+        const s = t % EACH
+        const pressed = s > EACH - 200
+        return (
+          <>
+            <div className={cn("absolute top-[38px] left-[49px] h-[204px] w-[318px] rounded-xl", PANEL)}>
+              {LANGUAGES.map(({ id, trip, tabs, groups }, i) => (
+                <div
+                  key={id}
+                  lang={id}
+                  className={cn("absolute inset-0 p-4 transition-[opacity,filter] duration-250 ease-out motion-reduce:transition-none", i !== now && "opacity-0 blur-[3px]")}
+                >
+                  <b className="block text-[15px] font-semibold">{trip}</b>
+                  <div className="mt-3 grid grid-cols-3 rounded-lg bg-muted p-1 text-center text-xs font-medium text-muted-foreground">
+                    {tabs.map((tab, n) => (
+                      <span key={tab} className={cn("rounded-md py-1", n === 0 && "bg-background text-foreground shadow-xs")}>
+                        {tab}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="mt-2.5 grid">
+                    {groups.map((group, n) => (
+                      <span key={group} className="flex h-8 items-center gap-2 font-medium">
+                        <Dot color={COLORS[n]} /> {group}
+                        <ChevronRightIcon className="size-3 text-muted-foreground" />
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className={cn("absolute top-[38px] right-[49px] grid size-14 place-items-center rounded-xl text-[15px] font-semibold transition-[scale] duration-150 ease-out", PANEL, pressed && "scale-[0.94]")}>
+              {LANGUAGES.map(({ id, button }, i) => (
+                <span
+                  key={id}
+                  className={cn("col-start-1 row-start-1 transition-[opacity,scale,filter] duration-250 ease-out motion-reduce:transition-none", i !== now && "scale-50 opacity-0 blur-[3px]")}
+                >
+                  {button}
+                </span>
+              ))}
+            </div>
+            <Cursor x={s > 1300 || s < 350 ? 438 : 420} y={s > 1300 || s < 350 ? 72 : 168} />
+          </>
+        )
+      }}
     </Feature>
   )
 }

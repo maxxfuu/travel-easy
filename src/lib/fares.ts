@@ -1,4 +1,5 @@
 import type { Place, TravelLeg } from "./types"
+import { msg } from "./i18n"
 
 /**
  * Compares train routes in Japan by time and price, using NAVITIME through /api/fares (see server/fares.ts).
@@ -43,7 +44,7 @@ export function toOption({ summary: { move }, sections }: NavitimeItem): FareOpt
   }
   const moves = sections.filter((s) => s.type === "move")
   const rides = sections.flatMap((s, i) =>
-    s.type === "move" && s.move !== "walk" ? [{ line: s.line_name ?? "Train", from: stationAt(i - 1), to: stationAt(i + 1) }] : [],
+    s.type === "move" && s.move !== "walk" ? [{ line: s.line_name ?? msg("Train"), from: stationAt(i - 1), to: stationAt(i + 1) }] : [],
   )
   // The basic fare alone would understate a trip with an express surcharge.
   const basic = moves.some((s) => EXTRA_FARE.test(s.move)) ? undefined : (move.fare?.unit_48 ?? move.fare?.unit_0)
@@ -92,7 +93,7 @@ export async function compareFares(from: Place, to: Place, leg: TravelLeg, date:
   })
   const res = await fetch(`/api/fares?${params}`, { cache: "no-store" }).catch(() => null)
   const body = (await res?.json().catch(() => null)) as { items?: NavitimeItem[]; error?: string } | null | undefined
-  if (!res?.ok || !body?.items) throw new Error(body?.error ?? "Fares aren't available here. Run the app with npm run dev.")
+  if (!res?.ok || !body?.items) throw new Error(body?.error ?? msg("Fares aren't available here. Run the app with npm run dev."))
 
   const options = body.items.map(toOption)
   const walk = leg.steps.every((s) => s.mode === "walk") ? leg.minutes : leg.others?.find((o) => o.mode === "walk")?.minutes

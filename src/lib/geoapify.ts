@@ -1,4 +1,5 @@
 import type { Candidate } from "./types"
+import { getLang, msg, searchLanguage } from "./i18n"
 
 /**
  * Geoapify: OpenStreetMap search that any site can call with a free key (VITE_GEOAPIFY_API_KEY).
@@ -11,7 +12,7 @@ const API = "https://api.geoapify.com"
 
 async function get<T>(path: string, params: Record<string, string>, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`${API}${path}?${new URLSearchParams({ ...params, apiKey: KEY })}`, { signal })
-  if (!res.ok) throw new Error(`Search failed (${res.status})`)
+  if (!res.ok) throw new Error(msg("Search failed"))
   return (await res.json()) as T
 }
 
@@ -19,7 +20,7 @@ type Found = { place_id: string; name?: string; address_line1?: string; address_
 
 /** Search as you type, places near `near` first. */
 export async function autocomplete(text: string, near: { lat: number; lng: number } | null, signal?: AbortSignal) {
-  const params: Record<string, string> = { text, limit: "10", format: "json", lang: (navigator.language || "en").slice(0, 2) }
+  const params: Record<string, string> = { text, limit: "10", format: "json", lang: searchLanguage().slice(0, 2) }
   if (near) params.bias = `proximity:${near.lng},${near.lat}`
   const { results } = await get<{ results: Found[] }>("/v1/geocode/autocomplete", params, signal)
   return results.flatMap((r) => {
@@ -50,7 +51,7 @@ export type Nearby = {
   lat: number
   lon: number
   website?: string
-  datasource?: { raw?: { osm_type?: string; osm_id?: number; railway?: string; tourism?: string; "name:en"?: string } }
+  datasource?: { raw?: { osm_type?: string; osm_id?: number; railway?: string; tourism?: string; "name:en"?: string; "name:es"?: string; "name:zh"?: string; "name:zh-Hans"?: string } }
 }
 
 /** Places of some kinds around a point, nearest first. Every 20 found cost one credit. */
@@ -58,7 +59,7 @@ export async function placesNear(at: { lat: number; lng: number }, km: number, c
   const point = `${at.lng.toFixed(5)},${at.lat.toFixed(5)}`
   const { features } = await get<{ features: { properties: Nearby }[] }>(
     "/v2/places",
-    { categories: categories.join(","), filter: `circle:${point},${Math.round(km * 1000)}`, bias: `proximity:${point}`, limit: String(limit), lang: "en" },
+    { categories: categories.join(","), filter: `circle:${point},${Math.round(km * 1000)}`, bias: `proximity:${point}`, limit: String(limit), lang: getLang() },
     signal,
   )
   return features.map((f) => f.properties)
@@ -68,7 +69,7 @@ export async function placesNear(at: { lat: number; lng: number }, km: number, c
 export async function areaAt(at: { lat: number; lng: number }, signal: AbortSignal) {
   const { results } = await get<{ results: Nearby[] }>(
     "/v1/geocode/reverse",
-    { lat: at.lat.toFixed(5), lon: at.lng.toFixed(5), format: "json", lang: "en" },
+    { lat: at.lat.toFixed(5), lon: at.lng.toFixed(5), format: "json", lang: getLang() },
     signal,
   )
   return results[0]

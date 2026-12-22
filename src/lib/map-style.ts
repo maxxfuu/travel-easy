@@ -1,4 +1,5 @@
 import type { StyleSpecification } from "maplibre-gl"
+import { getLang } from "./i18n"
 
 // OpenFreeMap's colourful "liberty" style (free, no API key), recoloured to read like Google Maps.
 const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
@@ -28,6 +29,21 @@ const PAINT_OVERRIDES: Record<string, Record<string, unknown>> = {
 }
 
 let cached: Promise<StyleSpecification | string> | null = null
+
+/** Names places in Chinese or Spanish where the map data has it; other names stay as the style writes them. */
+export function withLabels(style: StyleSpecification | string): StyleSpecification | string {
+  const lang = getLang()
+  if (lang === "en" || typeof style === "string") return style
+  const names = lang === "zh" ? ["name:zh-Hans", "name:zh"] : ["name:es"]
+  return {
+    ...style,
+    layers: style.layers.map((layer) => {
+      const text = layer.type === "symbol" && layer.layout?.["text-field"]
+      if (!text || !JSON.stringify(text).includes('"name')) return layer
+      return { ...layer, layout: { ...layer.layout, "text-field": ["coalesce", ...names.map((n) => ["get", n] as ["get", string]), text] } } as typeof layer
+    }),
+  }
+}
 
 /** Resolves to the recoloured style; falls back to the stock style URL if the fetch fails. */
 export function loadMapStyle(): Promise<StyleSpecification | string> {

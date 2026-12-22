@@ -17,12 +17,14 @@ import { FilterChip, FilterChips } from "@/components/filter-chip"
 import { PlacesView } from "@/components/places-view"
 import { StayChips, StayFooter, StayView } from "@/components/stay-view"
 import { SidebarResizer } from "@/components/sidebar-resizer"
+import { UserMenu } from "@/components/user-menu"
 import { StayFilters } from "@/components/stay-filters"
 import { focusOther } from "@/components/map-sidebar-trigger"
 import type { StayState } from "@/hooks/use-stay"
 import type { Stay } from "@/lib/stay"
 import type { TravelStore } from "@/lib/store"
 import type { Category, Day } from "@/lib/types"
+import { t } from "@/lib/i18n"
 
 export type View = "places" | "days" | "stay"
 
@@ -97,21 +99,24 @@ export function AppSidebar({
         <div className="flex items-center gap-2 text-lg font-semibold tracking-tight">
           <img src="/app-icon.svg" alt="" width={28} height={28} className="shrink-0" />
           <ItineraryTitle library={itineraries.library} isEmpty={places.length === 0 && days.length === 0} onRename={itineraries.onRename} />
+          <div className="ml-auto flex shrink-0 pl-1">
+            <UserMenu />
+          </div>
         </div>
         <div className="flex items-center gap-1.5">
           <Tabs className="min-w-0 flex-1" value={view} onValueChange={(v) => onViewChange(v as View)}>
             <TabsList className="w-full pointer-coarse:h-10!">
-              <TabsTrigger value="places" className={TAB} title="Places">
+              <TabsTrigger value="places" className={TAB} title={t("Places")}>
                 <MapPinIcon />
-                <span className={TAB_NAME}>Places</span>
+                <span className={TAB_NAME}>{t("Places")}</span>
               </TabsTrigger>
-              <TabsTrigger value="days" className={TAB} title="Days">
+              <TabsTrigger value="days" className={TAB} title={t("Days")}>
                 <CalendarDaysIcon />
-                <span className={TAB_NAME}>Days</span>
+                <span className={TAB_NAME}>{t("Days")}</span>
               </TabsTrigger>
-              <TabsTrigger value="stay" className={TAB} title="Stays">
+              <TabsTrigger value="stay" className={TAB} title={t("Stays")}>
                 <BedDoubleIcon />
-                <span className={TAB_NAME}>Stays</span>
+                <span className={TAB_NAME}>{t("Stays")}</span>
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -122,9 +127,9 @@ export function AppSidebar({
       <SidebarSeparator className="mx-0" />
 
       {view === "places" ? (
-        <FilterChips label="Filter by category">
+        <FilterChips label={t("Filter by category")}>
           <FilterChip active={categoryFilter === "all"} onClick={() => onCategoryFilterChange("all")} count={places.length}>
-            All
+            {t("All")}
           </FilterChip>
           {categories.map((c) => (
             <FilterChip
@@ -145,9 +150,9 @@ export function AppSidebar({
         </div>
       ) : (
         days.length > 0 && (
-          <FilterChips label="Show day on map">
+          <FilterChips label={t("Show day on map")}>
             <FilterChip active={dayFilter === "all"} onClick={() => onDayFilterChange("all")}>
-              All days
+              {t("All days")}
             </FilterChip>
             {days.map((d) => (
               <FilterChip key={d.id} active={dayFilter === d.id} onClick={() => onDayFilterChange(d.id)} count={d.placeIds.length}>
@@ -191,17 +196,17 @@ export function AppSidebar({
         {view === "places" ? (
           <Button variant="outline" className="w-full" onClick={() => onNewCategory()}>
             <PlusIcon />
-            New category
+            {t("New category")}
           </Button>
         ) : view === "stay" ? (
           <StayFooter places={places} stay={stay} />
         ) : (
           <Button variant="outline" className="w-full" onClick={onNewDay}>
             <PlusIcon />
-            New day
+            {t("New day")}
           </Button>
         )}
-        <AdvancedMenu store={store} look={{ view, categoryFilter, dayFilter }} itineraries={itineraries} />
+        <AdvancedMenu store={store} itineraries={itineraries} />
       </SidebarFooter>
       <SidebarResizer />
     </Sidebar>

@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react"
-import { CheckIcon, ExternalLinkIcon, HouseIcon, PlusIcon } from "lucide-react"
+import { CheckIcon, ExternalLinkIcon, PlusIcon } from "lucide-react"
+import { AirbnbLogo } from "@/components/logos"
 import { MapCarousel, PHOTO_CHIP, PhotoCard } from "@/components/map-carousel"
 import type { StayState } from "@/hooks/use-stay"
 import { formatDayDate, formatDistance } from "@/lib/geo"
 import { ROUTE_BLUE } from "@/lib/pins"
 import { usePlaceInfo } from "@/lib/place-info"
-import { airbnbUrl, hotelsUrl, isSaved, type Region, type Stay } from "@/lib/stay"
+import { airbnbUrl, hotelsUrl, isSaved, kindOf, type Region, type Stay } from "@/lib/stay"
 import { formatPrice } from "@/lib/hotels"
 import type { Category, Place } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { locale, t } from "@/lib/i18n"
 
 const CHIP_BUTTON = cn(
   PHOTO_CHIP,
@@ -49,10 +51,10 @@ export function StayCarousel({
       key={region.id}
       title={region.name}
       date={region.checkIn && region.checkOut ? `${formatDayDate(region.checkIn)} – ${formatDayDate(region.checkOut)}` : undefined}
-      status={`Area ${at + 1} of ${regions.length}`}
+      status={t("Area {i} of {n}", { i: at + 1, n: regions.length })}
       activeIndex={index}
-      previous={{ label: "Previous area", onClick: regionStep(-1) }}
-      next={{ label: "Next area", onClick: regionStep(1) }}
+      previous={{ label: t("Previous area"), onClick: regionStep(-1) }}
+      next={{ label: t("Next area"), onClick: regionStep(1) }}
       onArrow={goStay}
     >
       <HomesCard region={region} />
@@ -83,16 +85,16 @@ function HomesCard({ region }: { region: Region }) {
       at={region}
       loading={info === undefined}
       photo={info?.image ? { image: info.image, credit: info.credit } : null}
-      badge={<HouseIcon className="size-3.5" />}
+      badge={<AirbnbLogo className="size-[1.1rem]" />}
       badgeColor="#ff385c"
-      title={`Homes in ${region.name}`}
+      title={t("Homes in {name}", { name: region.name })}
       meta="Airbnb"
       metaColor="#ff385c"
-      description={region.checkIn ? "See every home in this area for your dates." : "See every home in this area. Date your days to search for the right nights."}
+      description={t(region.checkIn ? "See every home in this area for your dates." : "See every home in this area. Date your days to search for the right nights.")}
       href={airbnbUrl(region)}
       overlay={
         <a href={hotelsUrl(region)} target="_blank" rel="noreferrer" className={cn(CHIP_BUTTON, "absolute top-2 right-2")}>
-          Hotel prices
+          {t("Hotel prices")}
           <ExternalLinkIcon />
         </a>
       }
@@ -104,9 +106,9 @@ function HomesCard({ region }: { region: Region }) {
 function describe({ rating, reviews, amenities, deals }: Stay) {
   const perks = deals?.[0]?.perks ?? []
   return [
-    rating && `${rating.toFixed(1)}/10${reviews ? ` from ${reviews.toLocaleString("en-US")} reviews` : ""}`,
-    perks.includes("freeCancellation") && "Free cancellation",
-    perks.includes("breakfastIncluded") && "Breakfast included",
+    rating && (reviews ? t("{rating}/10 from {n} reviews", { rating: rating.toFixed(1), n: reviews.toLocaleString(locale()) }) : t("{rating}/10", { rating: rating.toFixed(1) })),
+    perks.includes("freeCancellation") && t("Free cancellation"),
+    perks.includes("breakfastIncluded") && t("Breakfast included"),
     amenities,
   ]
     .filter(Boolean)
@@ -153,18 +155,18 @@ function StayCard({
         at={stay}
         loading={!stay.photo && info === undefined}
         photo={stay.photo ? { image: stay.photo } : info?.image ? { image: info.image, credit: info.credit } : null}
-        corner={!stay.photo && info?.nearby ? "Nearby photo" : null}
+        corner={!stay.photo && info?.nearby ? t("Nearby photo") : null}
         badge={index + 1}
         badgeColor={ROUTE_BLUE}
         title={stay.name}
-        meta={`${stay.kind} · ${formatDistance(stay.km)} from ${region.name}`}
+        meta={`${kindOf(stay)} · ${t("{distance} from {name}", { distance: formatDistance(stay.km), name: region.name })}`}
         metaColor={category?.color}
         highlight={
           deal && (
             <span className="flex items-baseline gap-1.5 truncate text-xs">
-              <b className="text-sm font-semibold tabular-nums">{formatPrice(deal.night, currency)}</b> a night
+              <b className="text-sm font-semibold tabular-nums">{formatPrice(deal.night, currency)}</b> {t("a night")}
               <span className="truncate text-muted-foreground tabular-nums">
-                {deal.total > deal.night && `· ${formatPrice(deal.total, currency)} total `}on {deal.site}
+                {deal.total > deal.night && `· ${t("{price} total", { price: formatPrice(deal.total, currency) })} `}{t("on {site}", { site: deal.site })}
               </span>
             </span>
           )
@@ -177,15 +179,15 @@ function StayCard({
               href={deal?.url ?? hotelsUrl(region, stay)}
               target="_blank"
               rel="noreferrer"
-              aria-label={deal ? `View the deal for ${stay.name} on trivago` : `Prices for ${stay.name} on Google Hotels`}
+              aria-label={t(deal ? "View the deal for {name} on trivago" : "Prices for {name} on Google Hotels", { name: stay.name })}
               className={CHIP_BUTTON}
             >
-              {deal ? "View deal" : "Prices"}
+              {t(deal ? "View deal" : "Prices")}
               <ExternalLinkIcon />
             </a>
-            <button type="button" disabled={saved} onClick={onSave} aria-label={saved ? `${stay.name} is saved` : `Save ${stay.name}`} className={CHIP_BUTTON}>
+            <button type="button" disabled={saved} onClick={onSave} aria-label={t(saved ? "{name} is saved" : "Save {name}", { name: stay.name })} className={CHIP_BUTTON}>
               {saved ? <CheckIcon /> : <PlusIcon />}
-              {saved ? "Saved" : "Save"}
+              {t(saved ? "Saved" : "Save")}
             </button>
           </div>
         }

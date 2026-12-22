@@ -12,6 +12,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { CATEGORY_COLORS, type Category } from "@/lib/types"
+import { t } from "@/lib/i18n"
 
 export function CategoryDialog({
   open,
@@ -46,29 +47,28 @@ export function CategoryDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle>{initial ? "Edit category" : "New category"}</DialogTitle>
-            <DialogDescription>
-              Group your pins, e.g. “Destinations”, “Places to Stay” or “Restaurants”.
-            </DialogDescription>
+            <DialogTitle>{t(initial ? "Edit category" : "New category")}</DialogTitle>
+            <DialogDescription>{t("Group your pins, e.g. “Destinations”, “Places to Stay” or “Restaurants”.")}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
-            <Label htmlFor="category-name">Name</Label>
+            <Label htmlFor="category-name">{t("Name")}</Label>
             <Input
               id="category-name"
               autoFocus
-              placeholder="Restaurants"
+              maxLength={200}
+              placeholder={t("Restaurants")}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </div>
           <div className="grid gap-2">
-            <Label>Pin colour</Label>
+            <Label>{t("Pin color")}</Label>
             <div className="flex flex-wrap gap-2">
               {CATEGORY_COLORS.map((c) => (
                 <button
                   key={c}
                   type="button"
-                  aria-label={`Colour ${c}`}
+                  aria-label={t("Color {color}", { color: c })}
                   aria-pressed={c === color}
                   onClick={() => setColor(c)}
                   className="flex size-7 items-center justify-center rounded-full ring-offset-2 ring-offset-popover transition-[scale] duration-150 ease-out hover:scale-105 active:scale-95 motion-reduce:transition-none motion-reduce:hover:scale-100 motion-reduce:active:scale-100 aria-pressed:ring-2 aria-pressed:ring-foreground"
@@ -81,10 +81,10 @@ export function CategoryDialog({
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" disabled={!trimmed}>
-              {initial ? "Save" : "Create"}
+              {t(initial ? "Save" : "Create")}
             </Button>
           </DialogFooter>
         </form>

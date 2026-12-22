@@ -1,5 +1,7 @@
 import { distanceKm } from "./geo"
+import { getSettings, saveSettings } from "./library"
 import { isInside, type Region, type Stay } from "./stay"
+import { getLang, locale } from "./i18n"
 
 /** Hotels with live prices from trivago, through /api/stays. */
 
@@ -61,17 +63,12 @@ export const NO_FILTERS: StayFilters = {
   sort: "best",
 }
 
-const KEY = "travel-easy:stay-filters"
 export function loadFilters(): StayFilters {
-  try {
-    const f = { ...NO_FILTERS, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<StayFilters>) }
-    if (CURRENCIES[f.currency] && f.sort in SORTS && f.price.length === 2 && Array.isArray(f.stars) && Array.isArray(f.perks)) return f
-  } catch {
-    // Unreadable: start again.
-  }
-  return NO_FILTERS
+  const saved = getSettings()?.stayFilters
+  // A currency or order from another version of the app might not be known here.
+  return saved && CURRENCIES[saved.currency] && saved.sort in SORTS ? saved : NO_FILTERS
 }
-export const saveFilters = (f: StayFilters) => localStorage.setItem(KEY, JSON.stringify(f))
+export const saveFilters = (stayFilters: StayFilters) => saveSettings({ stayFilters })
 
 /** How many are narrowing the results. */
 export const countFilters = (f: StayFilters) =>
@@ -81,7 +78,7 @@ export const countFilters = (f: StayFilters) =>
 export const clearFilters = (f: StayFilters): StayFilters => ({ ...f, price: [0, CURRENCIES[f.currency].max], rating: 0, stars: [], perks: [] })
 
 export const formatPrice = (n: number, currency: string) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(n)
+  new Intl.NumberFormat(locale(), { style: "currency", currency, maximumFractionDigits: 0 }).format(n)
 
 export type Deal = { site: string; night: number; total: number; url: string; perks: string[] }
 type Found = {
@@ -114,6 +111,7 @@ export function hotelQuery(region: Region, f: StayFilters): string | null {
     rooms: String(f.rooms),
     currency: f.currency,
     country,
+    lang: getLang(),
   })
   if (f.price[0] > 0) q.set("min", String(f.price[0]))
   if (f.price[1] < CURRENCIES[f.currency].max) q.set("max", String(f.price[1]))
@@ -148,7 +146,7 @@ export function rankHotels(found: Found[], region: Region, sort: StayFilters["so
   const near = byKm.filter((h, i) => i < AT_LEAST || h.km <= AREA_KM || isInside(h, region.outline))
   const stays = near.map((h): Stay => {
     const deals = [...h.deals].sort((a, b) => a.night - b.night)
-    return { ...h, kind: h.stars ? `${h.stars}-star hotel` : "Place to stay", deals }
+    return { ...h, kind: "Place to stay", deals }
   })
   const price = (s: Stay) => s.deals?.[0]?.night ?? Infinity
   const prices = stays.map(price).filter(Number.isFinite).sort((a, b) => a - b)

@@ -1,6 +1,7 @@
 import { distanceKm } from "./geo"
 import type { MealTime } from "./meal-guess"
 import type { Place, TravelLeg, TravelStep } from "./types"
+import { getLang, msg, t, tr } from "./i18n"
 
 /**
  * Finds the best order to visit a day's stops, with meals at sensible times, and how to travel between them.
@@ -144,7 +145,7 @@ async function fetchTransit(a: Place, b: Place, date: string, signal: AbortSigna
       await sleep(3000 * (attempt + 1), signal)
       continue
     }
-    if (!res.ok) throw new Error("The timetable service is busy. Try again in a minute.")
+    if (!res.ok) throw new Error(msg("The timetable service is busy. Try again in a minute."))
     const { itineraries } = (await res.json()) as { itineraries: Itinerary[] }
     const rides = itineraries.filter((it) => it.legs.some((l) => l.mode !== "WALK"))
     const best = rides.reduce<Itinerary | null>((m, it) => (!m || it.duration < m.duration ? it : m), null)
@@ -285,7 +286,7 @@ export async function planRoute(
     onProgress,
   }: { date: string; kinds: StopKind[]; bikes: boolean; signal: AbortSignal; onProgress: (message: string) => void },
 ): Promise<RoutePlan> {
-  onProgress("Working out walking and cycling times…")
+  onProgress(msg("Working out walking and cycling times…"))
   const n = stops.length
   const tomorrow = addDays(isoDate(new Date()), 1)
   const travelDate = date > tomorrow ? date : tomorrow
@@ -328,12 +329,12 @@ export async function planRoute(
   )
   if (n > 2 && pairs.length <= MAX_PAIRS) {
     for (const [k, [i, j]] of pairs.entries()) {
-      onProgress(`Comparing trains, subways and buses… ${k + 1} of ${pairs.length}`)
+      onProgress(t("Comparing trains, subways and buses… {i} of {n}", { i: k + 1, n: pairs.length }))
       cost[i][j] = cost[j][i] = (await legBetween(i, j)).minutes
     }
   }
 
-  onProgress("Fitting the day together…")
+  onProgress(msg("Fitting the day together…"))
   const legsFor = async (order: number[]) => {
     const legs: TravelLeg[] = []
     for (let k = 1; k < order.length; k++) legs.push(await legBetween(order[k - 1], order[k]))
@@ -366,28 +367,34 @@ export function formatClock(min: number) {
   return `${Math.floor(t / 60) % 24}:${String(t % 60).padStart(2, "0")}`
 }
 
-const OTHER_LABEL = { walk: "walk", bike: "bike", transit: "public transport" }
+const OTHER_LABEL = { walk: "walk {time}", bike: "bike {time}", transit: "public transport {time}" } as const
 /** "Or walk 41 min, bike 17 min" */
 export const describeOthers = (leg: TravelLeg) =>
-  leg.others?.length ? `Or ${leg.others.map((o) => `${OTHER_LABEL[o.mode]} ${formatMinutes(o.minutes)}`).join(", ")}` : null
+  leg.others?.length ? t("Or {ways}", { ways: leg.others.map((o) => t(OTHER_LABEL[o.mode], { time: formatMinutes(o.minutes) })).join(t(", ")) }) : null
 
 export function formatMinutes(min: number) {
-  if (min < 60) return `${min} min`
-  return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`
+  if (min < 60) return t("{n} min", { n: min })
+  return t(min % 60 ? "{h} h {n} min" : "{h} h", { h: Math.floor(min / 60), n: min % 60 })
 }
+
+/** Line names are proper names, but some end in what kind of transport it is, like "Toei bus". */
+const showLine = (line = "") =>
+  getLang() !== "en" ? line.replace(/(^| )(Bike|train|subway|tram|bus|ferry|flight)$/, (_, gap: string, kind: string) => gap + tr(kind)) : line
 
 /** "Keihan Railway train → JR Nara Line", or "Walk". */
 export const legSummary = (leg: TravelLeg) =>
   leg.steps
     .filter((s) => s.mode !== "walk")
-    .map((s) => s.line)
-    .join(" → ") || "Walk"
+    .map((s) => showLine(s.line))
+    .join(" → ") || t("Walk")
 
 export function describeStep(s: TravelStep) {
-  if (s.mode === "bike") return `Cycle ${formatMinutes(s.minutes)}, including parking`
-  if (s.mode === "walk") return `Walk ${formatMinutes(s.minutes)}${s.to ? ` to ${s.to}` : ""}`
-  const toward = s.toward && s.toward !== s.to ? ` (toward ${s.toward})` : ""
-  return `${s.line}${toward}: ${s.from} to ${s.to ?? "your stop"}, ${formatMinutes(s.minutes)}`
+  if (s.mode === "bike") return t("Cycle {time}, including parking", { time: formatMinutes(s.minutes) })
+  if (s.mode === "walk") return s.to ? t("Walk {time} to {place}", { time: formatMinutes(s.minutes), place: s.to }) : t("Walk {time}", { time: formatMinutes(s.minutes) })
+  const values = { line: showLine(s.line), from: s.from ?? "", to: s.to ?? t("your stop"), time: formatMinutes(s.minutes) }
+  return s.toward && s.toward !== s.to
+    ? t("{line} (toward {toward}): {from} to {to}, {time}", { ...values, toward: s.toward })
+    : t("{line}: {from} to {to}, {time}", values)
 }
 
 /** The same trip in Google Maps, which also knows buses and live times. */

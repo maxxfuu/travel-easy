@@ -1,19 +1,20 @@
 import { useRef, useState } from "react"
-import { titleOf, type Library } from "@/lib/library"
+import { nameOf, titleOf, type Library } from "@/lib/library"
+import { t } from "@/lib/i18n"
 
 /** The open itinerary's name. Double-click to change it: Enter or clicking away saves, Escape doesn't. */
 export function ItineraryTitle({ library, isEmpty, onRename }: { library: Library; isEmpty: boolean; onRename: (name: string) => void }) {
   const [editing, setEditing] = useState(false)
   const cancelled = useRef(false)
   const title = titleOf(library, isEmpty)
-  const name = library.items.find((i) => i.id === library.currentId)!.name
+  const name = nameOf(library)
   const invites = title !== name
 
   if (!editing) {
     return (
       <span
         className="min-w-0 cursor-text touch-manipulation truncate select-none"
-        title={`${title}\nDouble-click to rename`}
+        title={`${title}\n${t("Double-click to rename")}`}
         onDoubleClick={() => {
           cancelled.current = false
           setEditing(true)
@@ -26,7 +27,7 @@ export function ItineraryTitle({ library, isEmpty, onRename }: { library: Librar
   return (
     <input
       autoFocus
-      aria-label="Itinerary name"
+      aria-label={t("Itinerary name")}
       maxLength={60}
       defaultValue={invites ? "" : name}
       placeholder={title}

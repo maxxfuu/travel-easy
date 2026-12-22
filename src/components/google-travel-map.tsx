@@ -177,7 +177,6 @@ export function GoogleTravelMap({
       defaultZoom={2}
       gestureHandling="greedy"
       disableDefaultUI
-      zoomControl
       clickableIcons={false}
       // Keep the map within the world so no grey shows past the poles or when zoomed out.
       restriction={{ latLngBounds: { north: 85, south: -85, west: -180, east: 180 }, strictBounds: true }}

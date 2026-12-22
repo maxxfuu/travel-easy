@@ -1,0 +1,48 @@
+import { Hono } from "hono"
+import { bodyLimit } from "hono/body-limit"
+import { HTTPException } from "hono/http-exception"
+import { LIMITS, type ApiError, type Config } from "../shared/api.js"
+import { user } from "./db/schema.js"
+import { ApiFailure, forLog, type Deps, type Env } from "./http.js"
+import { authConfig } from "./auth.js"
+import { requireUser, sameOrigin } from "./session.js"
+import { itineraries } from "./routes/itineraries.js"
+import { me } from "./routes/me.js"
+
+const failure = (code: ApiError["error"]["code"], message: string): ApiError => ({ error: { code, message } })
+
+/** Every /api endpoint except /api/stays, which needs neither an account nor the database. */
+export function createApp({ db, auth }: Deps) {
+  const app = new Hono<Env>().basePath("/api")
+
+  app.use(async (c, next) => {
+    c.set("db", db)
+    c.set("auth", auth)
+    await next()
+    // Everything here is someone's own; routes that may be cached say so themselves.
+    if (!c.res.headers.has("Cache-Control")) c.res.headers.set("Cache-Control", "no-store")
+  })
+  app.use(bodyLimit({ maxSize: LIMITS.bodyBytes, onError: () => Response.json(failure("too_large", "That's too big to save."), { status: 413 }) }))
+
+  app.get("/health", async (c) => {
+    // A real table, so this also fails when the tables were never made.
+    await db.select({ id: user.id }).from(user).limit(1)
+    return c.json({ ok: true })
+  })
+  app.get("/config", (c) => c.json(authConfig() satisfies Config))
+  app.on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
+
+  app.use("/me/*", sameOrigin, requireUser)
+  app.use("/itineraries/*", sameOrigin, requireUser)
+  app.route("/me", me)
+  app.route("/itineraries", itineraries)
+
+  app.notFound((c) => c.json(failure("not_found", "There's nothing here."), 404))
+  app.onError((e, c) => {
+    if (e instanceof ApiFailure) return c.json(failure(e.code, e.message), e.status)
+    if (e instanceof HTTPException) return c.json(failure("bad_request", e.message || "Bad request."), e.status)
+    console.error(c.req.method, c.req.path, forLog(e))
+    return c.json(failure("internal", "Something went wrong on our side. Try again."), 500)
+  })
+  return app
+}

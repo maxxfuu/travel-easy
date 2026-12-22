@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
-import { FindCard, MealsCard, NotesCard, RouteCard, SortCard, WaysCard } from "./cards"
+import { FindCard, LanguageCard, RouteCard, SortCard, StayCard, WaysCard } from "./cards"
 import { Demo } from "./demo"
 import { Flight } from "./flight/flight"
 import { Reveal } from "./parts"
@@ -65,7 +65,7 @@ export function Landing() {
             <h2 className="text-lg font-semibold tracking-tight">Plan it in minutes</h2>
           </Reveal>
           <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:gap-8">
-            {[FindCard, SortCard, RouteCard, WaysCard, MealsCard, NotesCard].map((Feature, i) => (
+            {[RouteCard, SortCard, WaysCard, FindCard, StayCard, LanguageCard].map((Feature, i) => (
               <Reveal key={i} delay={(i % 2) * 0.08} className="h-full">
                 <Feature />
               </Reveal>

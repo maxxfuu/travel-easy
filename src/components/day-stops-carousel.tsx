@@ -5,6 +5,7 @@ import { distanceKm, formatDayDate, formatDistance } from "@/lib/geo"
 import { isFoodCategory } from "@/lib/meals"
 import { usePlaceInfo } from "@/lib/place-info"
 import type { Category, Day, Place } from "@/lib/types"
+import { count, t, tr } from "@/lib/i18n"
 
 /**
  * Step-by-step cards for the focused day, docked to the bottom of the map.
@@ -33,12 +34,12 @@ export function DayStopsCarousel({
     <MapCarousel
       title={day.name}
       date={day.date && formatDayDate(day.date)}
-      status={index < 0 ? `${stops.length} stop${stops.length === 1 ? "" : "s"}` : `Stop ${index + 1} of ${stops.length}`}
+      status={index < 0 ? count(stops.length, "stop") : t("Stop {i} of {n}", { i: index + 1, n: stops.length })}
       activeIndex={index}
-      previous={{ label: "Previous stop", onClick: index === 0 ? undefined : () => go(-1) }}
+      previous={{ label: t("Previous stop"), onClick: index === 0 ? undefined : () => go(-1) }}
       next={{
-        label: index < 0 ? "Start the day" : "Next stop",
-        text: index < 0 ? "Start" : undefined,
+        label: t(index < 0 ? "Start the day" : "Next stop"),
+        text: index < 0 ? t("Start") : undefined,
         onClick: index === stops.length - 1 ? undefined : () => go(1),
       }}
       onArrow={go}
@@ -86,7 +87,7 @@ function StopCard({
       active={active}
       at={place}
       loading={loading}
-      photo={dishPhoto ? { ...dishPhoto, alt: dish?.name, label: "Example photo" } : info?.image ? { image: info.image, credit: info.credit } : null}
+      photo={dishPhoto ? { ...dishPhoto, alt: dish ? tr(dish.name) : undefined, label: t("Example photo") } : info?.image ? { image: info.image, credit: info.credit } : null}
       badge={index + 1}
       corner={leg && `+${leg}`}
       title={place.name}
@@ -94,15 +95,15 @@ function StopCard({
       metaColor={category?.color}
       highlight={
         dish && (
-          <span className="line-clamp-2 text-xs" title={`${dish.name}, ${dish.reason}`}>
-            <span className="font-medium">Try: {dish.name}</span>
-            <span className="text-muted-foreground"> · {dish.reason}</span>
+          <span className="line-clamp-2 text-xs" title={`${tr(dish.name)}, ${dish.reason()}`}>
+            <span className="font-medium">{t("Try: {dish}", { dish: tr(dish.name) })}</span>
+            <span className="text-muted-foreground"> · {dish.reason()}</span>
           </span>
         )
       }
       description={
         loading && !place.notes ? (
-          <span className="text-muted-foreground">Loading details…</span>
+          <span className="text-muted-foreground">{t("Loading details…")}</span>
         ) : (
           (place.notes ?? info?.description ?? place.address)
         )
