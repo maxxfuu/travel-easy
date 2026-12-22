@@ -50,7 +50,7 @@ export function Landing() {
       <main>
         <header className="flex flex-col items-center px-4 pt-16 pb-14 text-center sm:pt-20 sm:pb-16 transition-[opacity,translate] duration-500 ease-out starting:translate-y-3 starting:opacity-0 motion-reduce:starting:translate-y-0">
           <img className="rounded-2xl shadow-lg shadow-primary/30" src={ICON} alt="" width={68} height={68} />
-          <h1 className="mt-7 text-4xl font-bold tracking-tighter sm:text-5xl">Skyhop.</h1>
+          <h1 className="mt-7 text-4xl font-bold tracking-tighter sm:text-5xl">SkyHop.</h1>
           <p className="mt-2.5 text-xl font-semibold tracking-tight text-muted-foreground sm:text-2xl">Your whole trip on one map.</p>
           <p className="mt-4 text-sm text-muted-foreground">Save places, sort them into days, get the best route.</p>
           <Actions />
@@ -88,7 +88,7 @@ export function Landing() {
         <Reveal className="mx-auto flex max-w-5xl flex-wrap items-start gap-x-4 gap-y-2 px-4 pt-8 pb-12 leading-[18px] text-xs text-muted-foreground sm:px-6">
         <div className="grid gap-2">
           <span className="flex items-center gap-2 font-semibold text-foreground">
-            <img src={ICON} alt="" width={18} height={18} /> Skyhop
+            <img src={ICON} alt="" width={18} height={18} /> SkyHop
           </span>
           <span>
             Made with{" "}
@@ -168,7 +168,7 @@ function Nav() {
     <div className="sticky top-0 z-40 mx-auto will-change-transform max-w-5xl px-3 pt-2 sm:px-6">
       <nav aria-label="Main" className="flex items-center gap-5 rounded-full border bg-background/75 py-1.5 pr-1.5 pl-3.5 text-sm text-muted-foreground shadow-sm backdrop-blur-lg pointer-coarse:bg-background/95 pointer-coarse:backdrop-blur-none">
         <a href="#top" className="mr-auto flex items-center gap-2 font-semibold tracking-tight whitespace-nowrap text-foreground">
-          <img src={ICON} alt="" width={20} height={20} /> Skyhop
+          <img src={ICON} alt="" width={20} height={20} /> SkyHop
         </a>
         <a href="#features" className={cn(LINK, "max-sm:hidden")}>
           Features

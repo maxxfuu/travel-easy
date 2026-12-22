@@ -174,7 +174,7 @@ function openBox(userId: string) {
     onTrouble: (stuck) => {
       if (!stuck) return void toast.dismiss("offline")
       const description = t(box.unsaved ? "Keep this page open: some changes don't fit in this browser's storage." : "Your changes are kept on this device and saved once you're back.")
-      toast(t("Can't reach Skyhop"), { id: "offline", duration: Infinity, closeButton: true, description })
+      toast(t("Can't reach SkyHop"), { id: "offline", duration: Infinity, closeButton: true, description })
     },
   })
 }

@@ -257,7 +257,7 @@ describe("making a trip fit", () => {
     // Files from when the app was called Travel Easy still open.
     for (const type of ["skyhop-itinerary", "travel-easy-itinerary"])
       expect(await readItinerary(new File([JSON.stringify({ ...data, type })], "a.json"))).toEqual({ ...trip, display: { ...trip.display, sidebarWidth: 300 } })
-    await expect(readItinerary(new File(["{}"], "a.json"))).rejects.toThrow("This isn't a Skyhop itinerary.")
+    await expect(readItinerary(new File(["{}"], "a.json"))).rejects.toThrow("This isn't a SkyHop itinerary.")
   })
 })
 

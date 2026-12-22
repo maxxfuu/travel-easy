@@ -89,7 +89,7 @@ Apple doesn't work on `localhost`.
 Without this, someone who forgets their password can't get back in. It needs a domain you own: a `vercel.app` address can't send email.
 
 1. In [Resend](https://resend.com), add your domain under **Domains** and make an API key.
-2. Add `RESEND_API_KEY`, and `EMAIL_FROM` such as `Skyhop <hello@skyhop.now>`, to Vercel. Then redeploy.
+2. Add `RESEND_API_KEY`, and `EMAIL_FROM` such as `SkyHop <hello@skyhop.now>`, to Vercel. Then redeploy.
 
 ## Check it
 

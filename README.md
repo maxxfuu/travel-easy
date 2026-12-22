@@ -1,6 +1,6 @@
 <div align="center">
   <img src="public/app-icon.svg" width="88" alt="">
-  <h1>Skyhop</h1>
+  <h1>SkyHop</h1>
   <p><b>Your whole trip on one map.</b><br>Save places, sort them into days, get the best route.</p>
   <img src="docs/media/follow.gif" width="880" alt="Stepping through a day in Kyoto, with the map flying to each stop">
 </div>

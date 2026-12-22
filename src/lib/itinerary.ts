@@ -297,7 +297,7 @@ function readList<T extends { id: string }>(value: unknown, shape: Shape<T>): T[
 
 /** Throws an error whose message can be shown to the person importing. */
 export async function readItinerary(file: File): Promise<Itinerary> {
-  const notOurs = new Error(msg("This isn't a Skyhop itinerary."))
+  const notOurs = new Error(msg("This isn't a SkyHop itinerary."))
   if (file.size > MAX_BYTES) throw notOurs
   let data: unknown
   try {
@@ -306,7 +306,7 @@ export async function readItinerary(file: File): Promise<Itinerary> {
     throw notOurs
   }
   if (!isObject(data) || !FILE_TYPES.includes(data.type as string) || typeof data.version !== "number") throw notOurs
-  if (data.version > FILE_VERSION) throw new Error(msg("This file is from a newer version of Skyhop. Refresh the page and try again."))
+  if (data.version > FILE_VERSION) throw new Error(msg("This file is from a newer version of SkyHop. Refresh the page and try again."))
 
   const trip = toTrip({
     categories: readList(data.categories, CATEGORY),
