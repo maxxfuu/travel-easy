@@ -16,17 +16,29 @@ const google = () => {
   return clientId && clientSecret ? { clientId, clientSecret, prompt: "select_account" as const } : null
 }
 
+/** Reads a .p8 file's text, even if pasting it into a settings page lost its line breaks or its first and last lines, or added quotes. */
+function readKey(text: string) {
+  const der = Buffer.from(text.replaceAll(/\\[rn]|-----[^-]*-----|[^A-Za-z0-9+/=]/g, ""), "base64")
+  return createPrivateKey({ key: der, format: "der", type: "pkcs8" })
+}
+
+/** A setting without the spaces a paste may bring along. */
+const setting = (name: string) => process.env[name]?.trim() || undefined
+
 /** Apple's client secret is a token signed with your key. Apple allows six months; this one lasts 30 days, and every new instance makes its own. */
 function appleSecret(clientId: string) {
-  const { APPLE_CLIENT_SECRET, APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY } = process.env
-  if (APPLE_CLIENT_SECRET) return APPLE_CLIENT_SECRET
-  if (!APPLE_TEAM_ID || !APPLE_KEY_ID || !APPLE_PRIVATE_KEY) return null
+  const secret = setting("APPLE_CLIENT_SECRET")
+  if (secret) return secret
+  const [team, keyId, privateKey] = ["APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY"].map(setting)
+  if (!team || !keyId || !privateKey) {
+    console.error("auth: APPLE_CLIENT_ID is set, but APPLE_TEAM_ID, APPLE_KEY_ID or APPLE_PRIVATE_KEY is empty, so Apple sign-in is off.")
+    return null
+  }
   try {
-    // Env vars often hold the key on one line, with \n written out.
-    const key = createPrivateKey(APPLE_PRIVATE_KEY.replaceAll("\\n", "\n"))
+    const key = readKey(privateKey)
     const now = Math.floor(Date.now() / 1000)
     const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url")
-    const content = `${part({ alg: "ES256", kid: APPLE_KEY_ID })}.${part({ iss: APPLE_TEAM_ID, iat: now, exp: now + 30 * DAY, aud: "https://appleid.apple.com", sub: clientId })}`
+    const content = `${part({ alg: "ES256", kid: keyId })}.${part({ iss: team, iat: now, exp: now + 30 * DAY, aud: "https://appleid.apple.com", sub: clientId })}`
     return `${content}.${sign("sha256", Buffer.from(content), { key, dsaEncoding: "ieee-p1363" }).toString("base64url")}`
   } catch {
     // A bad key shouldn't take the other ways of signing in down with it.
@@ -36,7 +48,7 @@ function appleSecret(clientId: string) {
 }
 
 const apple = () => {
-  const clientId = process.env.APPLE_CLIENT_ID
+  const clientId = setting("APPLE_CLIENT_ID")
   const clientSecret = clientId && appleSecret(clientId)
   return clientId && clientSecret ? { clientId, clientSecret } : null
 }

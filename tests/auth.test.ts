@@ -210,6 +210,29 @@ describe("Google", () => {
   })
 })
 
+describe("Apple", () => {
+  const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" })
+  const file = privateKey.export({ type: "pkcs8", format: "pem" }) as string
+  const isOn = async (key: string) => {
+    for (const [name, value] of Object.entries({ APPLE_CLIENT_ID: "com.example.web ", APPLE_TEAM_ID: "TEAM", APPLE_KEY_ID: "KEY", APPLE_PRIVATE_KEY: key })) vi.stubEnv(name, value)
+    return (await ok<{ apple: boolean }>(browser(t).get("/config"))).apple
+  }
+
+  test("takes the key however it was pasted", async () => {
+    const body = file.replaceAll(/-----[^-]+-----/g, "").trim()
+    const pasted = [file, file.trim(), file.replaceAll("\n", " "), file.replaceAll("\n", ""), file.replaceAll("\n", "\r\n"), file.replaceAll("\n", "\\n"), `"${file}"`, body]
+    for (const key of pasted) expect(await isOn(key), JSON.stringify(key)).toBe(true)
+  })
+
+  test("is off without a key it can read, and never logs it", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    for (const key of ["", file.split("\n")[0], "nonsense", file.slice(0, 90)]) expect(await isOn(key), key).toBe(false)
+    expect(log).toHaveBeenCalled()
+    expect(format(log.mock.calls)).not.toContain(file.split("\n")[1].slice(0, 20))
+    log.mockRestore()
+  })
+})
+
 describe("the hosted function", () => {
   const hosted = async (env: Record<string, string>, path = "/health") => {
     vi.resetModules()
