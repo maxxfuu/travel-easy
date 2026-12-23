@@ -13,6 +13,7 @@ import { OsmSearchPanel } from "@/components/osm-search-panel"
 import { StayCarousel } from "@/components/stay-carousel"
 import { NotesDialog } from "@/components/notes-dialog"
 import { MapSidebarTrigger } from "@/components/map-sidebar-trigger"
+import { ChatButton } from "@/components/chat-button"
 import { LanguageToggle } from "@/components/language-toggle"
 import { MealDialog } from "@/components/meal-dialog"
 import { isFoodCategory } from "@/lib/meals"
@@ -23,6 +24,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useSidebarArrival } from "@/hooks/use-sidebar-arrival"
+import { useSky } from "@/hooks/use-sky"
 import { useStay } from "@/hooks/use-stay"
 import { nextIsoDate } from "@/lib/geo"
 import {
@@ -37,6 +39,8 @@ import {
   start,
   useData,
 } from "@/lib/library"
+import type { FoundSpot } from "@/lib/sky"
+import { forgetChats } from "@/lib/sky-chat"
 import { nightsOf, type Stay } from "@/lib/stay"
 import { useTravelStore } from "@/lib/store"
 import { errorText } from "@/lib/api"
@@ -100,7 +104,14 @@ export default function App({ revealed = true }: { revealed?: boolean }) {
         onRename: renameItinerary,
         onDelete: () => {
           const isLast = data.library.items.length === 1
-          void change(deleteItinerary, (name) => (isLast ? t("Itinerary deleted") : t("Deleted. Opened “{name}”", { name })))
+          const { currentId } = data.library
+          void change(
+            async () => {
+              const deleted = await deleteItinerary()
+              forgetChats(currentId)
+              return deleted
+            },
+            (name) => (isLast ? t("Itinerary deleted") : t("Deleted. Opened “{name}”", { name })))
         },
       }}
     />
@@ -159,6 +170,7 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
   const days = useMemo(() => saved.days.map((d) => ({ ...d, name: dayName(d.name) })), [saved.days, lang])
   const store = { ...saved, categories, days }
   const stay = useStay(store)
+  const sky = useSky(itineraries.library.currentId, store.places, store.days)
   const { view, categoryFilter, dayFilter } = store.display
   const setView = (view: View) => store.setDisplay({ view })
   const setCategoryFilter = (categoryFilter: string) => store.setDisplay({ categoryFilter })
@@ -247,6 +259,22 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
     })
   }
 
+  /** Saves a spot Sky found, on the day that's open if there is one. */
+  const addSpot = async (spot: FoundSpot) => {
+    const { address, lat, lng, wikidata, website, googlePlaceId } = await spot.resolve()
+    const { name } = spot
+    const found: Candidate = { name, address, lat, lng, wikidata, website, googlePlaceId }
+    const dayIds = view === "days" && activeDay ? [activeDay.id] : []
+    const category = store.categories.find((c) => (spot.kind === "food" ? isFoodCategory(c) : c.id === (spot.kind === "stay" ? "stays" : "destinations")))
+    if (category) {
+      savePlace(found, category.id, dayIds)
+      sky.markAdded(spot.id)
+    } else {
+      setCategoryDialog((d) => ({ open: true, editing: null, pending: { candidate: found, dayIds }, session: d.session + 1 }))
+    }
+    sky.select(null)
+  }
+
   /** Saves a suggested hotel, and adds it to the end of each day that ends there. The map stays where it is. */
   const saveStay = ({ name, address, lat, lng, website }: Stay) => {
     const found: Candidate = { name, address, lat, lng, website }
@@ -263,6 +291,12 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
       description: [category.name, ...nights.map((d) => d.name)].join(" · "),
       action: { label: t("Undo"), onClick: () => store.deletePlace(place.id) },
     })
+  }
+
+  const selectSpot = (id: string) => {
+    setSelectedId(null)
+    stay.selectStay(null)
+    sky.select(id)
   }
 
   const lastDay = store.days.at(-1)
@@ -327,12 +361,19 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
               stayId={stay.stayId}
               onSelectStay={(id) => {
                 setSelectedId(null)
+                sky.select(null)
                 stay.selectStay(id)
               }}
               onSelect={(id) => {
                 setSelectedId(id)
+                sky.select(null)
                 stay.selectStay(null)
               }}
+              spots={sky.spots}
+              spot={sky.selected}
+              spotFocus={sky.focus}
+              onSelectSpot={selectSpot}
+              onAddSpot={addSpot}
             />
           </Suspense>
           {/* A place being added has the map to itself. */}
@@ -354,6 +395,7 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
               onSave={saveStay}
             />
           )}
+          <ChatButton sky={{ ...sky, select: (id) => (id ? selectSpot(id) : sky.select(null)) }} />
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[1000] p-3">
             <MapSidebarTrigger arriving={sidebar.arriving} first={sidebar.first} />
             {/* Before the search box, whose results cover it on phones. */}

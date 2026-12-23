@@ -18,6 +18,7 @@ import { authClient, failureOf, failureText } from "@/lib/auth-client"
 import { t } from "@/lib/i18n"
 import { flushAndClear, USER_KEY } from "@/lib/sync"
 import type { User } from "@shared/api"
+import { forgetChats } from "@/lib/sky-chat"
 
 // Kept outside the component: on phones the sidebar is made anew each time it opens.
 let current: User | null = null
@@ -57,7 +58,10 @@ export function UserMenu() {
 
   const signOut = async () => {
     const failure = await failureOf(authClient.signOut())
-    if (!failure) return location.replace("/login")
+    if (!failure) {
+      forgetChats()
+      return location.replace("/login")
+    }
     setLeaving(false)
     toast.error(t("Couldn't log out"), { description: failureText(failure) })
   }
@@ -77,6 +81,7 @@ export function UserMenu() {
   const forget = () => {
     // Changes still waiting to be sent have nowhere to go now.
     for (const key of Object.keys(localStorage)) if (key === USER_KEY || key.startsWith(`skyhop:outbox:${user?.id}:`)) localStorage.removeItem(key)
+    forgetChats()
     location.replace("/")
   }
 

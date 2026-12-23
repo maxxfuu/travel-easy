@@ -101,7 +101,7 @@ Without this, someone who forgets their password can't get back in. It needs a d
 - [ ] Add a profile picture
 - [ ] Stays still shows hotel prices
 
-## Fares and restaurant photos (optional)
+## Fares, restaurant photos and Sky (optional)
 
 In Vercel, add these under **Environment Variables** for **Production**, then redeploy. [Setup and details](guide.md) says where they come from.
 
@@ -109,6 +109,7 @@ In Vercel, add these under **Environment Variables** for **Production**, then re
 | --- | --- |
 | `NAVITIME_API_KEY` | **Compare fares** says fares aren't available |
 | `YELP_API_KEY` | Restaurants use photos from other sources |
+| `GEMINI_API_KEY` and `MONID_API_KEY` | Sky, the AI, says it can't answer yet |
 
 ## What the free database does
 

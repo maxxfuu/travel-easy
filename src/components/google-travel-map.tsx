@@ -9,11 +9,14 @@ import {
   useMap,
 } from "@vis.gl/react-google-maps"
 import { PlacePopupContent } from "@/components/map-shared"
+import { SpotPopup } from "@/components/spot-popup"
+import type { FoundSpot } from "@/lib/sky"
 import { PIN_RED, ROUTE_BLUE, pinMarkup, type PinOptions } from "@/lib/pins"
 import { GOOGLE_MAPS_MAP_ID } from "@/lib/google"
 import { sidebarRoom } from "@/lib/sidebar-width"
 import { boundsOf, type Region } from "@/lib/stay"
 import type { Candidate, Category, Day, Place } from "@/lib/types"
+import { chatInset } from "@/lib/map-view"
 
 const MAX_FIT_ZOOM = 15
 const FOCUS_ZOOM = 15
@@ -137,6 +140,52 @@ function SelectedMarker({
   )
 }
 
+/** Shows where Sky's spots are: the city first, then all of them. The box for writing covers the bottom. */
+function SpotCamera({ focus }: { focus: { lat: number; lng: number }[] }) {
+  const map = useMap()
+  useEffect(() => {
+    if (!map) return
+    if (focus.length === 1) {
+      map.setZoom(12)
+      map.panTo(focus[0])
+      return
+    }
+    const bounds = new google.maps.LatLngBounds()
+    focus.forEach((p) => bounds.extend(p))
+    map.fitBounds(bounds, { top: 112, left: 60, right: 60, bottom: chatInset(map.getDiv().clientHeight) })
+  }, [map, focus])
+  return null
+}
+
+function SpotMarker({ spot, open, onSelect, onClose, onAdd }: { spot: FoundSpot; open: boolean; onSelect: () => void; onClose: () => void; onAdd: (spot: FoundSpot) => Promise<void> }) {
+  const [ref, marker] = useAdvancedMarkerRef()
+  const map = useMap()
+  // The card opens above the pin, and the pin has to be above the answer.
+  useEffect(() => {
+    if (!map || !open) return
+    const at = { lat: spot.lat, lng: spot.lng }
+    const height = map.getDiv().clientHeight
+    const zoom = Math.max(map.getZoom() ?? 0, 14)
+    if (map.getZoom() !== zoom) map.setZoom(zoom)
+    const projection = map.getProjection()
+    const point = projection?.fromLatLngToPoint(at)
+    if (projection && point) map.panTo(projection.fromPointToLatLng(new google.maps.Point(point.x, point.y + (chatInset(height) - height / 2) / 2 ** zoom)) ?? at)
+    else map.panTo(at)
+  }, [map, open, spot.lat, spot.lng])
+  return (
+    <>
+      <AdvancedMarker ref={ref} position={{ lat: spot.lat, lng: spot.lng }} title={spot.name} onClick={onSelect} zIndex={open ? 1000 : 500}>
+        <Pin spot selected={open} />
+      </AdvancedMarker>
+      {open && marker && (
+        <InfoWindow anchor={marker} onCloseClick={onClose} headerDisabled disableAutoPan shouldFocus={false}>
+          <SpotPopup spot={spot} onAdd={onAdd} />
+        </InfoWindow>
+      )}
+    </>
+  )
+}
+
 /** Same behaviour as TravelMap, drawn on Google Maps. */
 export function GoogleTravelMap({
   places,
@@ -153,6 +202,11 @@ export function GoogleTravelMap({
   stayId,
   onSelectStay,
   onSelect,
+  spots,
+  spot,
+  spotFocus,
+  onSelectSpot,
+  onAddSpot,
 }: {
   places: Place[]
   categories: Category[]
@@ -170,6 +224,13 @@ export function GoogleTravelMap({
   stayId: string | null
   onSelectStay: (id: string) => void
   onSelect: (id: string | null) => void
+  /** What Sky found, and which one is open. */
+  spots: FoundSpot[]
+  spot: FoundSpot | null
+  /** What the map should show after Sky answered. */
+  spotFocus: { lat: number; lng: number }[] | null
+  onSelectSpot: (id: string) => void
+  onAddSpot: (spot: FoundSpot) => Promise<void>
 }) {
   const categoryOf = useMemo(() => {
     const m = new globalThis.Map(categories.map((c) => [c.id, c]))
@@ -261,6 +322,11 @@ export function GoogleTravelMap({
           onClose={() => onSelect(null)}
         />
       )}
+
+      {spotFocus && <SpotCamera focus={spotFocus} />}
+      {spots.map((s) => (
+        <SpotMarker key={s.id} spot={s} open={s === spot} onSelect={() => onSelectSpot(s.id)} onClose={() => onSelect(null)} onAdd={onAddSpot} />
+      ))}
 
       {candidate && (
         <AdvancedMarker position={candidate} zIndex={2000}>

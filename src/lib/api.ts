@@ -35,7 +35,7 @@ export function errorText(error: unknown): string {
 }
 
 const TIMEOUT_MS = 30_000
-const unreachable = () => new ApiRequestError(0, "unavailable", msg("Couldn't reach SkyHop. Check your connection and try again."))
+export const unreachable = () => new ApiRequestError(0, "unavailable", msg("Couldn't reach SkyHop. Check your connection and try again."))
 
 /** Calls an endpoint in docs/api.md. A Blob is sent as it is, anything else as JSON. */
 export async function request<T = void>(method: string, path: string, body?: unknown): Promise<T> {
@@ -53,19 +53,28 @@ export async function request<T = void>(method: string, path: string, body?: unk
   } catch {
     throw unreachable()
   }
-  let json: unknown
+  if (!res.ok) throw failureOf(res.status, text)
   try {
-    json = JSON.parse(text)
+    return JSON.parse(text) as T
   } catch {
     // Not from our server but something in front of it, like a hotel's Wi-Fi login page: nothing was saved.
-    if (res.status === 413) throw new ApiRequestError(413, "too_large", msg("That's too big to save."))
-    if (res.status === 401) throw new ApiRequestError(401, "unauthorized", msg("Log in to continue."))
-    if (res.status >= 429) throw new ApiRequestError(res.status, "unavailable", msg("SkyHop isn't answering. Try again in a minute."))
     throw unreachable()
   }
-  if (res.ok) return json as T
-  const error = (json as Partial<ApiError> | null)?.error
-  throw new ApiRequestError(res.status, error?.code ?? "internal", error?.message ?? msg("Something went wrong on our side. Try again."))
+}
+
+/** What went wrong, from an answer that isn't OK. */
+export function failureOf(status: number, text: string): ApiRequestError {
+  let error: ApiError["error"] | undefined
+  try {
+    error = (JSON.parse(text) as Partial<ApiError> | null)?.error
+  } catch {
+    // Not from our server either.
+    if (status === 413) return new ApiRequestError(413, "too_large", msg("That's too big to save."))
+    if (status === 401) return new ApiRequestError(401, "unauthorized", msg("Log in to continue."))
+    if (status >= 429) return new ApiRequestError(status, "unavailable", msg("SkyHop isn't answering. Try again in a minute."))
+    return unreachable()
+  }
+  return new ApiRequestError(status, error?.code ?? "internal", error?.message ?? msg("Something went wrong on our side. Try again."))
 }
 
 export const getConfig = () => request<Config>("GET", "/config")

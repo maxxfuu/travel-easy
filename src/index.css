@@ -181,7 +181,8 @@
   transform: scale(0.96);
 }
 
-.te-pin--selected {
+.te-pin--selected,
+.te-pin--spot {
   animation: te-pin-drop 200ms var(--ease-out);
 }
 
@@ -200,7 +201,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .te-pin--selected, .te-pin--pending { animation: none; }
+  .te-pin--selected, .te-pin--spot, .te-pin--pending { animation: none; }
   .te-pin { transition: none; }
   .te-pin:hover, .te-pin:active { transform: none; }
 }
@@ -243,7 +244,7 @@
   color: #fff;
 }
 
-.leaflet-container .leaflet-popup-content a {
+.leaflet-container .leaflet-popup-content a:not([data-slot]) {
   color: #1a73e8;
 }
 
@@ -288,6 +289,135 @@
 @media (prefers-reduced-motion: reduce) {
   .map-search {
     transition: none;
+  }
+}
+
+/* The chat button sits in the middle of the map's bottom edge, and glides along with the sidebar the same way. It's
+   one shape that grows from a half circle into the box for writing. */
+.map-chat {
+  --map: calc(100vw - var(--sidebar-width));
+  position: absolute;
+  z-index: 1000;
+  bottom: 0;
+  right: calc(var(--map) / 2);
+  translate: 50% 0;
+  transition: right 250ms var(--ease-drawer);
+}
+[data-slot="sidebar"][data-state="collapsed"] ~ [data-slot="sidebar-inset"] .map-chat {
+  --map: 100vw;
+  transition-duration: 200ms;
+}
+@media (width < 48rem) {
+  .map-chat {
+    --map: 100vw;
+  }
+}
+:is([data-resizing], [data-instant]) .map-chat {
+  transition: none;
+}
+/* The gap under the open box belongs to it, so a mouse at the very bottom doesn't close it. */
+.map-chat[data-open] {
+  padding-bottom: 0.75rem;
+}
+.chat-shape {
+  position: relative;
+  width: 68px;
+  /* Its bottom border is just below the map. */
+  height: 35px;
+  margin-bottom: -1px;
+  border: 1px solid var(--border);
+  border-radius: 34px 34px 0 0;
+  background: var(--background);
+  box-shadow: var(--shadow-md);
+  transition-property: width, height, margin, border-radius, border-color, box-shadow;
+  transition-duration: 220ms;
+  transition-timing-function: var(--ease-out);
+}
+[data-open] > .chat-shape {
+  width: min(36rem, calc(var(--map) - 1.5rem));
+  height: var(--chat-height, 104px);
+  margin-bottom: 0;
+  border-color: transparent;
+  border-radius: 24px;
+  box-shadow: 0 10px 30px -8px #0b4d8a59, 0 3px 10px -2px #0b4d8a40;
+  transition-duration: 380ms;
+  transition-timing-function: var(--ease-drawer);
+}
+.chat-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+/* Always as wide as the open box, so the words don't move about while it grows. */
+.chat-content {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: calc(min(36rem, var(--map) - 1.5rem) - 2px);
+  translate: -50% 0;
+  opacity: 0;
+  transition: opacity 100ms var(--ease-out);
+}
+[data-open] .chat-content {
+  opacity: 1;
+  transition: opacity 220ms 110ms var(--ease-out);
+}
+.chat-button {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-top: 3px;
+  border-radius: inherit;
+  outline: none;
+  transition:
+    opacity 160ms var(--ease-out),
+    background-color 150ms var(--ease-out);
+}
+.chat-button:active {
+  background: var(--muted);
+}
+.chat-button:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--ring);
+}
+[data-open] .chat-button {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Polished metal, like the landing page's buttons but as a rim. The light slides across it as it opens. */
+.chat-metal {
+  position: absolute;
+  inset: -1px;
+  padding: 2.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    linear-gradient(#ffffff80, #ffffff00 45%, #0b4d8a33),
+    linear-gradient(112deg, #7d9cb5, #fff 9%, #dbeaf6 16%, #86a5bd 27%, #f3faff 36%, #fff 42%, #a3bfd4 53%, #7391ab 62%, #fff 71%, #c6dff3 80%, #8fadc4 90%, #fff);
+  background-size: 100% 100%, 200% 100%;
+  background-position: 0 0, 100% 0;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  transition:
+    opacity 160ms var(--ease-out),
+    background-position 0ms 220ms;
+}
+[data-open] .chat-metal {
+  background-position: 0 0, 0 0;
+  opacity: 1;
+  transition:
+    opacity 200ms var(--ease-out),
+    background-position 1800ms var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-chat,
+  .chat-shape,
+  [data-open] > .chat-shape {
+    transition: none;
+  }
+  [data-open] .chat-metal {
+    transition: opacity 200ms;
   }
 }
 

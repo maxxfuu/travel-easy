@@ -7,6 +7,7 @@ import { ApiFailure, forLog, type Deps, type Env } from "./http.js"
 import { authConfig } from "./auth.js"
 import { startMacSignIn } from "./mac.js"
 import { requireUser, sameOrigin } from "./session.js"
+import { chat } from "./routes/chat.js"
 import { lookups } from "./routes/lookups.js"
 import { itineraries } from "./routes/itineraries.js"
 import { me } from "./routes/me.js"
@@ -37,6 +38,8 @@ export function createApp({ db, auth }: Deps) {
 
   app.use("/me/*", sameOrigin, requireUser)
   app.use("/itineraries/*", sameOrigin, requireUser)
+  app.use("/chat", sameOrigin, requireUser)
+  app.route("/chat", chat)
   app.route("/me", me)
   app.route("/itineraries", itineraries)
   app.route("/", lookups)

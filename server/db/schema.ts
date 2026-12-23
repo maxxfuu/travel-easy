@@ -17,6 +17,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core"
 import type { Display, StayFilters, TravelLeg } from "../../shared/api.js"
+import type { Post } from "../monid.js"
 
 const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
   dataType: () => "bytea",
@@ -245,3 +246,6 @@ export const travelLeg = pgTable(
     index("travel_leg_to_idx").on(t.itineraryId, t.toId),
   ],
 ).enableRLS()
+
+/** What Sky found on social media, kept for a day. Says nothing about who searched. */
+export const skySearch = pgTable("sky_search", { key: text("key").primaryKey(), posts: jsonb("posts").$type<Post[]>().notNull(), at: at("at").notNull() }, (t) => [index("sky_search_at_idx").on(t.at)]).enableRLS()

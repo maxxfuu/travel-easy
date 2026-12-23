@@ -36,7 +36,8 @@ export function MapCredits() {
       ref={ref}
       className={cn(
         "absolute right-1.5 bottom-1.5 z-1000 flex cursor-default items-center rounded-full text-[11px] text-muted-foreground transition-colors duration-150",
-        open && "bg-background/85 shadow-xs",
+        // In a narrow window the names would run under the chat button.
+        open && "bg-background/85 shadow-xs max-lg:bottom-12",
       )}
     >
       {open && (

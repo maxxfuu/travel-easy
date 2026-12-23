@@ -45,6 +45,7 @@ type NominatimResult = {
   osm_id?: number
   name?: string
   extratags?: Record<string, string> | null
+  namedetails?: Record<string, string> | null
 }
 
 const NOMINATIM = "https://nominatim.openstreetmap.org"
@@ -102,7 +103,7 @@ type PhotonFeature = {
   }
 }
 
-type Match = { key: string; candidate: Candidate }
+type Match = { key: string; candidate: Candidate; /** What it's called in every language, when known. */ names?: string[] }
 
 /** Photon turns some sites away (any on vercel.app, for one). After a refusal, leave it alone for a while. */
 const PHOTON_PAUSE_MS = 10 * 60_000
@@ -140,12 +141,14 @@ async function searchPhoton(text: string, near: MapView | null, signal?: AbortSi
 const searchFast = useGeoapify ? autocomplete : searchPhoton
 
 /** Nominatim: slower and stricter, but better at full addresses. Its usage policy forbids search-as-you-type. */
-async function searchNominatim(text: string, near: MapView | null, signal?: AbortSignal): Promise<Match[]> {
-  const params = new URLSearchParams({ format: "jsonv2", limit: "6", extratags: "1", q: text })
+async function searchNominatim(text: string, near: MapView | null, signal?: AbortSignal, /** Only finds places this near. */ withinKm?: number): Promise<Match[]> {
+  const params = new URLSearchParams({ format: "jsonv2", limit: "6", extratags: "1", namedetails: "1", q: text })
   if (near) {
     // A preference, not a limit: places outside the box are still found.
-    const d = 0.5
-    params.set("viewbox", [near.lng - d, near.lat + d, near.lng + d, near.lat - d].join(","))
+    const dLat = withinKm ? withinKm / 111 : 0.5
+    const dLng = withinKm ? dLat / Math.max(Math.cos((near.lat * Math.PI) / 180), 0.1) : 0.5
+    params.set("viewbox", [near.lng - dLng, near.lat + dLat, near.lng + dLng, near.lat - dLat].join(","))
+    if (withinKm) params.set("bounded", "1")
   }
   const res = await fetch(`${NOMINATIM}/search?${params}`, {
     signal,
@@ -153,11 +156,16 @@ async function searchNominatim(text: string, near: MapView | null, signal?: Abor
   })
   if (!res.ok) throw new Error(msg("Search failed"))
   const results = (await res.json()) as NominatimResult[]
-  return results.map((r) => ({ key: `${r.osm_type?.[0]?.toUpperCase()}${r.osm_id}`, candidate: toCandidate(r) }))
+  return results.map((r) => ({ key: `${r.osm_type?.[0]?.toUpperCase()}${r.osm_id}`, candidate: toCandidate(r), names: Object.values(r.namedetails ?? {}) }))
 }
 
-/** "Fushimi Inari-taisha" and "Fushimi Inari Taisha" are the same name. */
-const plain = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "")
+/** "Fushimi Inari-taisha" and "Fushimi Inari Taisha" are the same name, and so are ノスタ and のすた. */
+export const plain = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^\p{L}\p{N}]+/gu, "")
+    .replace(/[\u3041-\u3096]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) + 0x60))
 
 /** Interleaves result lists, collapsing the same place found twice. */
 function merge(...lists: Match[][]): Match[] {
@@ -241,6 +249,45 @@ export async function searchLocations(query: string, signal?: AbortSignal): Prom
     throw new Error(msg("That link doesn't contain a location. Open it in your browser, then paste the full address-bar link."))
   }
   return searchByName(urlName ?? q, getSearchBias(), signal)
+}
+
+export type Named = Candidate & { /** Adds what finds its photo. */ resolve: () => Promise<Candidate> }
+
+/** Nominatim allows one question a second. */
+const NOMINATIM_GAP_MS = 1100
+let nominatimFree: Promise<unknown> = Promise.resolve()
+
+/** Whether a place on the map goes by this name. Its name there may add the branch. */
+export function isCalled(onMap: string, wanted: string) {
+  if (wanted.length >= 4 && onMap.startsWith(wanted)) return true
+  const [short, long] = onMap.length < wanted.length ? [onMap, wanted] : [wanted, onMap]
+  // Much shorter is only a part that many share, like "Ramen".
+  return long.includes(short) && short.length >= (long.length * 2) / 3
+}
+
+/**
+ * The place with one of these names in an area, or null: the search always comes up with something, however different.
+ * The last name should be the one in the area's own language, as most places are on the map with that.
+ */
+export async function findNamed(names: string[], area: { lat: number; lng: number; radiusKm: number }, signal: AbortSignal): Promise<Named | null> {
+  const near = { lat: area.lat, lng: area.lng, zoom: 14 }
+  const wanted = names.map(plain).filter(Boolean)
+  const pick = (matches: Match[]) => {
+    const inArea = matches
+      .map((m) => ({ m, km: distanceKm(m.candidate, area), called: [m.candidate.name, ...(m.names ?? [])].map(plain).filter(Boolean) }))
+      // Farther away, it's another place with the same name.
+      .filter(({ km }) => km <= area.radiusKm)
+      .sort((a, b) => a.km - b.km)
+    const match = (inArea.find(({ called }) => called.some((n) => wanted.includes(n))) ?? inArea.find(({ called }) => called.some((n) => wanted.some((w) => isCalled(n, w)))))?.m
+    return match && { ...match.candidate, resolve: () => withWikidata(match) }
+  }
+  const quick = (await Promise.all(names.map((name) => searchFast(name, near, signal).catch(() => [])))).flat()
+  signal.throwIfAborted()
+  const found = pick(quick)
+  if (found) return found
+  const mine = nominatimFree.then(() => (signal.aborted ? [] : searchNominatim(names.at(-1)!, near, signal, area.radiusKm).catch(() => [])))
+  nominatimFree = mine.then(() => !signal.aborted && new Promise((resolve) => setTimeout(resolve, NOMINATIM_GAP_MS)))
+  return pick(await mine) ?? null
 }
 
 /** Straight-line distance in kilometres. */

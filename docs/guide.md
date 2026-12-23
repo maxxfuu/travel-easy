@@ -87,6 +87,23 @@ Each comparison uses two requests. Local buses aren't covered, train times are a
 NAVITIME's terms don't allow storing its data, so fares are never saved with your trip. The key stays on
 the server (`server/fares.ts`). For the live site, add it in Vercel too: [Going live](deploy.md). Each person can compare 20 fares a day.
 
+## Sky, the AI (optional)
+
+Sky finds places that people recommend on TikTok, YouTube and Instagram, and pins them on the map. Each itinerary has one
+conversation, kept in the browser until **New chat** or logging out. Sky remembers its last 30 questions, and reads images, PDFs and text files.
+
+1. Create a key in [Google AI Studio](https://aistudio.google.com), with billing on: Google may use what's sent with a free key to improve its products.
+   Set a spending limit there too.
+2. Create a key at [Monid](https://monid.ai) and add a little balance. A question costs about $0.002 of it, so $1 lasts about 500 questions.
+   When it runs out, Sky uses Monid's free searches: slower, without Instagram, and at most 50 an hour and 200 a day for the whole site.
+3. Add them as `GEMINI_API_KEY=...` and `MONID_API_KEY=...` to `.env.local` and restart `npm run dev`. Without them, Sky always answers with a sample.
+4. Recommended: add a Google Maps key, as above. The free map data misses many small restaurants and bars, and Sky only pins what it can find.
+   Google's [Place Details Pro](https://developers.google.com/maps/billing-and-pricing/pricing) covers this: one for each spot, with 5,000 a month free.
+
+Gemini gets the question, the files, what was asked before, and the trip's places and days. Monid only gets the short searches Gemini writes. What those
+found is kept in the database for a day, so the same search is quick for the next person. Each person can ask 30 questions a day. For the live
+site, add the keys in Vercel too: [Going live](deploy.md).
+
 ## Restaurant photos from Yelp
 
 With a Yelp Places API key, restaurants on the day cards show their Yelp photo.

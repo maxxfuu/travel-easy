@@ -27,6 +27,7 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 | `GET /me/avatar` | | the image | `ETag`, private cache |
 | `DELETE /me/avatar` | | 204 | |
 | `GET /fares?start&goal&start_time` | | `{ items }` | Train routes in Japan from NAVITIME, never stored. 20 a day per person. 503 without `NAVITIME_API_KEY` |
+| `POST /chat` | `AskSky` | `SkyEvent`s, one JSON object per line | A question for Sky, the AI. 30 a day per person. Without `GEMINI_API_KEY` and `MONID_API_KEY`, always the same sample, or 503 on Vercel |
 | `GET /site-photo?url` | | `{ image, description }` | What a hotel's own website shows in link previews. Only public addresses are visited |
 | `GET /yelp-photo?name&lat&lng` | | `{ enabled, photo }` | `enabled` is false without `YELP_API_KEY` |
 | `GET /itineraries` | | `ItineraryList` | Oldest first |
