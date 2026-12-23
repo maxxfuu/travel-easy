@@ -78,8 +78,12 @@
 
 /* Two rounds of cards side by side, each moving its own width along, so the second ends where the first began. */
 @keyframes marquee { to { transform: translateX(-100%); } }
-.ice .animate-marquee { animation: marquee 70s linear infinite; }
-.ice :hover > .animate-marquee { animation-play-state: paused; }
+.ice .animate-marquee { animation: marquee 105s linear infinite; }
+.ice :is([data-drag], :has(:focus-visible)) > .animate-marquee { animation-play-state: paused; }
+/* A tap leaves a phone thinking the finger is still there. */
+@media (hover: hover) {
+  .ice :hover > .animate-marquee { animation-play-state: paused; }
+}
 
 /* The login page: the form crossing from one half to the other, with the clouds following. */
 .auth-slide { transition: translate 600ms var(--ease-in-out); }

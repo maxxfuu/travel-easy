@@ -18,6 +18,10 @@ type Options = {
   onDrop: (entry: Entry, error: Error) => void
   /** Logged out, or someone else logged in. What's waiting stays for next time. */
   onSignedOut: () => void
+  /** Their plan doesn't save any more. What's waiting stays. */
+  onPlanEnded?: () => void
+  /** Keeps changes without ever sending them, for a plan that doesn't save. */
+  held?: boolean
   /** True while changes can't be sent, false once they go through again. */
   onTrouble?: (stuck: boolean) => void
   storage?: Store
@@ -36,6 +40,9 @@ function merge(a: unknown, b: unknown): unknown {
 
 // One tab sends at a time, for all of them. Old browsers without locks send twice at worst, which changes nothing.
 const webLock: Lock = (name, run) => (globalThis.navigator?.locks ? navigator.locks.request(name, run) : run())
+
+const PREFIX = "skyhop:outbox:"
+const prefixOf = (userId: string) => `${PREFIX}${userId}:`
 
 /**
  * Changes waiting to be sent, strictly in order. Each is saved under its own key, so tabs never overwrite each
@@ -59,7 +66,7 @@ export class Outbox {
 
   constructor(userId: string, options: Options) {
     this.userId = userId
-    this.#prefix = `skyhop:outbox:${userId}:`
+    this.#prefix = prefixOf(userId)
     this.#options = options
     this.#send = options.send ?? (({ method, path, body }) => request(method, path, body))
     this.#storage = options.storage ?? localStorage
@@ -127,7 +134,7 @@ export class Outbox {
   /** Waits until everything is sent, or `ms` have passed. False if something is still waiting. */
   async settle(ms: number) {
     this.commit()
-    if (!this.pending().length) return true
+    if (this.#options.held || !this.pending().length) return true
     if (this.#stopped) return false
     let timer: ReturnType<typeof setTimeout> | undefined
     let done = () => {}
@@ -173,7 +180,7 @@ export class Outbox {
   }
 
   async #run(): Promise<void> {
-    if (this.#running || this.#stopped) return
+    if (this.#running || this.#stopped || this.#options.held) return
     this.#running = true
     try {
       await (this.#options.lock ?? webLock)(this.#prefix, () => this.#drain())
@@ -199,6 +206,7 @@ export class Outbox {
       } catch (e) {
         const status = e instanceof ApiRequestError ? e.status : 400
         if (status === 401) return this.#stop()
+        if (status === 402) return this.#stop(this.#options.onPlanEnded)
         if (status === 0 || status === 429 || status >= 500) {
           // Not for a single hiccup.
           if (failures === 1) this.#options.onTrouble?.(true)
@@ -214,9 +222,9 @@ export class Outbox {
     }
   }
 
-  #stop() {
+  #stop(tell = this.#options.onSignedOut) {
     this.#stopped = true
-    this.#options.onSignedOut()
+    tell?.()
   }
 
   #pause(ms: number) {
@@ -241,6 +249,48 @@ export function openOutbox(userId: string, options: Options) {
   return outbox
 }
 
+/** For a plan that doesn't save: changes last as long as this tab, also through a reload. Settings still go in the other one. */
+export function holdOutbox(userId: string) {
+  const held = new Outbox(userId, { held: true, storage: sessionStorage, onDrop: () => {}, onSignedOut: () => {} })
+  if (typeof document !== "undefined") addEventListener("pagehide", () => held.commit())
+  return held
+}
+
+/**
+ * Moves someone's waiting changes to where their plan keeps them: to this tab when it doesn't save, and from there to
+ * the browser, to be sent, once it does. One that doesn't fit stays where it is.
+ */
+export function moveWaiting(userId: string, saves: boolean) {
+  const [from, to] = saves ? [sessionStorage, localStorage] : [localStorage, sessionStorage]
+  for (const key of keysIn(from, prefixOf(userId)).sort()) {
+    const value = from.getItem(key)!
+    if (!saves && isAlwaysSaved(value)) continue
+    try {
+      to.setItem(key, value)
+    } catch {
+      return
+    }
+    from.removeItem(key)
+  }
+}
+
+/** Settings, and deleting a whole trip, on every plan. */
+function isAlwaysSaved(entry: string) {
+  try {
+    const { method, path } = JSON.parse(entry) as Entry
+    return path === "/me/settings" || (method === "DELETE" && /^\/itineraries\/[^/]+$/.test(path))
+  } catch {
+    return true // unreadable: nothing to move
+  }
+}
+
+const keysIn = (storage: Storage, prefix: string) => Array.from({ length: storage.length }, (_, i) => storage.key(i)!).filter((key) => key.startsWith(prefix))
+
+/** Forgets trips that were only in this tab. */
+export function forgetHeld() {
+  for (const key of keysIn(sessionStorage, PREFIX)) sessionStorage.removeItem(key)
+}
+
 /**
  * Call before logging out. Sends what's waiting, then forgets who was here. False if something couldn't be sent: it
  * stays in this browser, and is sent the next time the same person logs in here.
@@ -248,5 +298,6 @@ export function openOutbox(userId: string, options: Options) {
 export async function flushAndClear(): Promise<boolean> {
   if (outbox && !(await outbox.settle(10_000))) return false
   localStorage.removeItem(USER_KEY)
+  forgetHeld()
   return true
 }

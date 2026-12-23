@@ -5,6 +5,7 @@ import { AVATAR_TYPES, LIMITS, UpdateMe, UpdateSettings, type Me, type Settings,
 import type { Db } from "../db/client.js"
 import { avatar, itinerary, user, userSettings } from "../db/schema.js"
 import { ApiFailure, body, notFound, type Env } from "../http.js"
+import { accessOf } from "../plans.js"
 import { lockUser } from "../session.js"
 
 const MAX_PIXELS = 1024
@@ -17,7 +18,7 @@ me.get("/", async (c) => {
   // Read again rather than taken from the session, which may be a little behind.
   const [[found], settings] = await Promise.all([db.select(userColumns).from(user).where(eq(user.id, id)), readSettings(db, id)])
   if (!found) throw notFound("account")
-  return c.json({ user: found, settings } satisfies Me)
+  return c.json({ user: found, settings, access: await accessOf(db, found) } satisfies Me)
 })
 
 me.patch("/", async (c) => {
@@ -26,7 +27,7 @@ me.patch("/", async (c) => {
   const { name } = await body(c, UpdateMe)
   const [updated] = await db.update(user).set({ name }).where(eq(user.id, id)).returning(userColumns)
   if (!updated) throw notFound("account")
-  return c.json({ user: updated, settings: await readSettings(db, id) } satisfies Me)
+  return c.json({ user: updated, settings: await readSettings(db, id), access: await accessOf(db, updated) } satisfies Me)
 })
 
 me.patch("/settings", async (c) => {

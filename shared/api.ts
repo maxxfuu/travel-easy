@@ -222,14 +222,25 @@ export type Settings = {
   /** Null until they choose one. */
   language: Language | null
 }
-export type Me = { user: User; settings: Settings }
+export type Plan = "free" | "plus" | "premium"
+/** What someone's plan allows. The server checks it again for every request; this is for showing it. */
+export type Access = {
+  /** Null until the plans start: then everyone can do the same. */
+  plan: Plan | null
+  /** When it ends, if it does. */
+  endsAt: string | null
+  saves: boolean
+  /** Questions for Sky. Null: no limit. */
+  sky: { max: number; left: number; per: "once" | "day" | "month" } | null
+}
+export type Me = { user: User; settings: Settings; access: Access }
 export type ItinerarySummary = { id: string; name: string | null; placeCount: number; dayCount: number; createdAt: string; updatedAt: string }
 export type ItineraryList = { currentId: string | null; itineraries: ItinerarySummary[] }
 export type FullItinerary = Trip & { id: string; name: string | null; createdAt: string; updatedAt: string }
 /** Which ways of signing in are set up on this server. */
 export type Config = { google: boolean; apple: boolean; passwordReset: boolean; /** Google and Apple also work from the Mac app. */ macApp: boolean }
 
-export type ErrorCode = "bad_request" | "unauthorized" | "forbidden" | "not_found" | "conflict" | "too_large" | "limit_reached" | "unavailable" | "internal"
+export type ErrorCode = "bad_request" | "unauthorized" | "forbidden" | "not_found" | "conflict" | "too_large" | "limit_reached" | "plan_required" | "unavailable" | "internal"
 export type ApiError = { error: { code: ErrorCode; message: string } }
 
 export const FIRST_CATEGORIES: Category[] = [

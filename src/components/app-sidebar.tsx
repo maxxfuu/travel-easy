@@ -25,6 +25,8 @@ import type { Stay } from "@/lib/stay"
 import type { TravelStore } from "@/lib/store"
 import type { Category, Day } from "@/lib/types"
 import { t } from "@/lib/i18n"
+import { useAccess } from "@/lib/library"
+import { seePlans } from "@/lib/plans"
 
 export type View = "places" | "days" | "stay"
 
@@ -77,6 +79,7 @@ export function AppSidebar({
   itineraries: Itineraries
 }) {
   const { categories, places, days } = store
+  const access = useAccess()
   // On phones the sidebar covers the map, so step aside once there's something to see there.
   const { isMobile, setOpenMobile } = useSidebar()
   const showMap = () => isMobile && setOpenMobile(false)
@@ -191,6 +194,14 @@ export function AppSidebar({
       </SidebarContent>
 
       <SidebarFooter className="p-3">
+        {access?.saves === false && (
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl bg-muted px-3 py-2 text-xs">
+            <p className="min-w-0 flex-1 basis-32 text-muted-foreground">{t("Changes aren't saved on Free. They're gone when you close this tab.")}</p>
+            <Button size="sm" className="pointer-coarse:h-10" onClick={seePlans}>
+              {t("See plans")}
+            </Button>
+          </div>
+        )}
         {view === "places" ? (
           <Button variant="outline" className="w-full" onClick={() => onNewCategory()}>
             <PlusIcon />

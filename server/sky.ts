@@ -1,6 +1,5 @@
 import { z } from "zod"
 import { Spot, type AskSky, type SkyEvent } from "../shared/api.js"
-import { dailyLimit } from "./daily-limit.js"
 import type { Db } from "./db/client.js"
 import { askGemini, streamGemini } from "./gemini.js"
 import { ApiFailure } from "./http.js"
@@ -18,7 +17,6 @@ import { handleOnYouTube, PLATFORMS, searchPosts, UsedUp, type Post } from "./mo
  */
 type Question = z.output<typeof AskSky>
 
-const spend = dailyLimit(30, "That's a lot of questions for one day. Try again tomorrow.")
 /** vercel.json stops the function a little after this. */
 const TIMEOUT_MS = 55_000
 const SEARCH_MS = 18_000
@@ -33,11 +31,10 @@ const PATIENCE_MS = 15_000
 const POSTS_EACH = 20
 
 /** Checks before the answer starts, while an error can still be a proper one. */
-export function askSky(db: Db, question: Question, userId: string, left: AbortSignal): AsyncGenerator<SkyEvent> {
+export function askSky(db: Db, question: Question, left: AbortSignal): AsyncGenerator<SkyEvent> {
   const ready = !!process.env.GEMINI_API_KEY && !!process.env.MONID_API_KEY
   // Nobody using the real site should take the sample for an answer.
   if (!ready && process.env.VERCEL) throw new ApiFailure("unavailable", "Sky can't answer yet.")
-  spend(userId)
   return ready ? answer(db, question, AbortSignal.any([left, AbortSignal.timeout(TIMEOUT_MS)])) : sampleAnswer()
 }
 

@@ -566,3 +566,260 @@ export function Giza() {
     </Scene>
   )
 }
+
+export function Agra() {
+  return (
+    <Scene
+      time="dawn"
+      behind={<Sun x={236} y={84} r={16} fill="#fff3e0" />}
+      clouds={
+        <>
+          <Cloud src={long} x={-70} y={20} w={210} o={0.9} />
+          <Cloud src={small} x={232} y={26} w={100} o={0.85} />
+        </>
+      }
+    >
+      <path d="M0 158q40-18 80-10t80-4 80 4 80 8v54H0z" fill="#a9d8c6" />
+      {/* The Taj Mahal */}
+      {[58, 88, 232, 262].map((x, i) => {
+        const [top, w] = i % 3 ? [82, 3] : [72, 4]
+        return (
+          <g key={x}>
+            <path d={`M${x - w} 160l1-${160 - top}h${w * 2 - 2}l1 ${160 - top}z`} fill="#fdfaf4" />
+            <path d={`M${x + 0.5} 160v-${160 - top}h${w - 1.5}l1 ${160 - top}z`} fill="#dccfc4" />
+            <path d={`M${x - w - 1} ${top + 26}h${w * 2 + 2}M${x - w - 1} ${top + 52}h${w * 2 + 2}M${x - w - 1} ${top}h${w * 2 + 2}`} stroke="#cdbdb2" strokeWidth="2" />
+            <path d={`M${x - w} ${top - 1}q0-${w * 2} ${w}-${w * 2.6} ${w} ${w * 0.6} ${w} ${w * 2.6}z`} fill="#fdfaf4" />
+          </g>
+        )
+      })}
+      <path d="M107 160v-46l9-6h88l9 6v46z" fill="#fdfaf4" />
+      <path d="M190 160v-52h14l9 6v46z" fill="#e2d6cc" />
+      <path d="M142 98h36v-7h-36z" fill="#efe6dc" />
+      <path d="M143 92C125 74 143 58 160 46c17 12 35 28 17 46z" fill="#fffdf8" />
+      <path d="M160 46c17 12 35 28 17 46h-13c12-18 8-34-4-46z" fill="#ddd0c6" />
+      <path d="M160 47V34" stroke="#c79a4b" strokeWidth="2" strokeLinecap="round" />
+      {[124, 196].map((x) => (
+        <g key={x}>
+          <path d={`M${x - 9} 108v-8h18v8z`} fill="#efe6dc" />
+          <path d={`M${x - 6} 108v-7M${x} 108v-7M${x + 6} 108v-7`} stroke="#b9a59b" strokeWidth="2.400" />
+          <path d={`M${x - 9} 100q-3-10 9-17 12 7 9 17z`} fill="#fffdf8" />
+          <path d={`M${x} 83q12 7 9 17h-6q3-9-3-17z`} fill="#ddd0c6" />
+          <path d={`M${x} 84v-6`} stroke="#c79a4b" strokeWidth="1.400" strokeLinecap="round" />
+        </g>
+      ))}
+      <path d="M140 160V97h40v63z" fill="#fffdf8" />
+      <path d="M140 160V97h40v63" stroke="#d8c8bc" strokeWidth="1.200" fill="none" />
+      <path d="M147 160v-34q2-12 13-19 11 7 13 19v34z" fill="#c9b3ab" />
+      <path d="M151 160v-31q2-9 9-14 7 5 9 14v31z" fill="#a98f8b" />
+      <path d="M156 160v-14q1-4 4-6 3 2 4 6v14z" fill="#7d6768" />
+      {[112, 126, 183, 197].map((x) =>
+        [133, 157].map((y) => <path key={`${x} ${y}`} d={`M${x} ${y}v-10q1-5 5.500-8 4.500 3 5.500 8v10z`} fill="#bfa9a2" />),
+      )}
+      <path d="M46 168v-8h228v8z" fill={STONE} />
+      <path d="M46 168v-3h228v3z" fill={SHADE} />
+      <path d="M0 168h320v42H0z" fill={GRASS} />
+      {/* The long pool in front, with the dome in it */}
+      <path d="M142 168h36l38 42H104z" fill={STONE} />
+      <path d="M147 170h26l32 40h-90z" fill={DEEP} />
+      <path d="M150 170h20l5 14q2 14-15 24-17-10-15-24z" fill="#fff" opacity=".4" />
+      <path d="M144 180h12M160 190h20M134 200h18" stroke="#fff" strokeWidth="1.800" strokeLinecap="round" opacity=".6" />
+      {[[134, 178, 18], [122, 190, 25], [106, 205, 34], [186, 178, 18], [198, 190, 25], [214, 205, 34]].map(([x, y, h]) => (
+        <Cypress key={x} x={x} y={y} h={h} />
+      ))}
+      {[[18, 188, 13], [48, 184, 9], [76, 198, 10], [244, 198, 10], [274, 184, 9], [304, 188, 13]].map(([x, y, r]) => (
+        <Tree key={x} x={x} y={y} r={r} />
+      ))}
+    </Scene>
+  )
+}
+
+const TOWERS = [
+  { x: 126, y: 170, w: 20, h: 40, fill: "#f7e3cf", glass: "#d99f77" },
+  { x: 148, y: 170, w: 22, h: 62, fill: "#eaf1f7", glass: "#8cc4ec" },
+  { x: 198, y: 170, w: 20, h: 50, fill: "#d9e6f2", glass: "#7db6e3" },
+  { x: 244, y: 170, w: 22, h: 66, fill: "#f7e3cf", glass: "#d99f77" },
+  { x: 296, y: 170, w: 24, h: 48, fill: "#eaf1f7", glass: "#8cc4ec" },
+  { x: 4, y: 170, w: 22, h: 30, fill: "#d9e6f2", glass: "#7db6e3" },
+  { x: 28, y: 170, w: 20, h: 22, fill: "#f7e3cf", glass: "#d99f77" },
+]
+
+export function NewYork() {
+  return (
+    <Scene
+      time="dusk"
+      behind={<Sun x={148} y={98} r={16} fill="#ffd9a0" />}
+      clouds={
+        <>
+          <Cloud src={big} x={176} y={8} w={170} o={0.85} />
+          <Cloud src={long} x={-90} y={40} w={190} o={0.75} />
+        </>
+      }
+      lit={
+        <>
+          {TOWERS.map((b) => (
+            <Windows key={b.x} {...b} />
+          ))}
+          <path d="M178 164V94M184 164V80M190 164V94M273 164v-60M280 164v-68M287 164v-60" stroke="#ffd76e" strokeWidth="2.200" strokeDasharray="2.400 7" />
+          <path d="M276 77q4-6 8 0M274.500 83q5.500-7 11 0" stroke="#fff0b8" strokeWidth="1.400" fill="none" />
+          <circle cx="106" cy="25" r="13" fill="#ffc861" opacity=".22" />
+          <path d="M106 15q6 6 4 10-1 4-4 4t-4-4q-2-4 4-10z" fill="#ffd76e" />
+          <path d="M136 178v22M158 178v26M184 178v24M255 178v26M280 178v20" stroke="#ffd58f" strokeWidth="3" strokeDasharray="1.500 4" opacity=".5" />
+        </>
+      }
+    >
+      <path d="M0 170v-20h20v-10h26v16h60v-18h18v-20h22v14h24v-22h26v26h28v-20h24v14h24v-22h48v62z" fill="#b9def7" />
+      {TOWERS.map((b) => (
+        <Block key={b.x} {...b} />
+      ))}
+      {/* Empire State Building */}
+      <path d="M170 170v-50h4V88h4V72h12v16h4v32h4v50z" fill="#e8d6b4" />
+      <path d="M186 170V72h4v16h4v32h4v50z" fill="#cdb68c" />
+      <path d="M180 72v-8h8v8zM182 64v-7h4v7z" fill="#d8c39b" />
+      <path d="M184 57V38" stroke="#b79f74" strokeWidth="1.800" strokeLinecap="round" />
+      {/* Chrysler Building */}
+      <path d="M268 170v-70h24v70z" fill="#dfe8f0" />
+      <path d="M283 170v-70h9v70z" fill="#aebfce" />
+      <path d="M270 100q0-14 5-18 4-6 5-22 1 16 5 22 5 4 5 18z" fill="#c3d2df" />
+      <path d="M280 60q1 16 5 22 5 4 5 18h-7q1-20-3-40z" fill="#93a8ba" />
+      <path d="M280 64V46" stroke="#93a8ba" strokeWidth="1.600" strokeLinecap="round" />
+      <path d="M0 170h320v40H0z" fill={DEEP} />
+      <path d="M130 182h34M206 178h40M270 188h36M170 198h50M240 205h40" stroke="#fff" strokeWidth="2" strokeLinecap="round" opacity=".5" />
+      {/* A ferry */}
+      <path d="M214 192h50l-6 9h-38z" fill="#f28a2e" />
+      <path d="M222 192v-6h34v6zM230 186v-5h16v5z" fill="#fff" />
+      {/* Liberty Island */}
+      <path d="M18 210q6-18 40-20h44q30 2 38 20z" fill={WOOD} />
+      <path d="M46 196l6-12h56l6 12z" fill="#c9b691" />
+      <path d="M58 184l4-30h36l4 30z" fill="#efe2c6" />
+      <path d="M84 184l-1-30h15l4 30z" fill="#cbb990" />
+      <path d="M58 154h44v-5H58zM56 187h48v-4H56z" fill="#fbf3e0" />
+      <path d="M69 178v-14h5v14zM78 178v-14h5v14zM87 178v-14h5v14z" fill="#9c8a66" />
+      {/* The statue: the raised arm first, then the robe over it */}
+      <path d="M86 78q6-14 14-36l7 2q-5 26-11 42z" fill="#8fd0bd" />
+      <path d="M98 78q6-16 9-34l-3-1q-4 20-12 36z" fill="#5fa893" />
+      <path d="M100 43h12l-2-5h-8zM103 38h6l1.500-6h-9z" fill="#5fa893" />
+      <path d="M100 32h12v-2.500h-12z" fill="#c79a4b" />
+      <path d="M62 149q4-34 6-52 1-18 8-22h12q9 4 9 20 2 24 4 54z" fill="#8fd0bd" />
+      <path d="M86 149q4-40 0-74h2q9 4 9 20 2 24 4 54z" fill="#5fa893" />
+      <path d="M70 145q4-26 4-44M78 146q2-20 12-44M88 146q2-14 5-26M72 92q10 8 22 0" stroke="#4c937f" strokeWidth="1.600" strokeLinecap="round" fill="none" />
+      <path d="M70 78q-10 8-10 20l12 6 4-14z" fill="#8fd0bd" />
+      <path d="M56 92l11-4 7 17-11 4z" fill="#b8e6d8" />
+      <path d="M67 88l7 17-3 1-7-17z" fill="#5fa893" />
+      <path d="M78 76v-6h8v6z" fill="#5fa893" />
+      <path d="M75 60q0-7 7-7t7 7q0 6-3 9-2 3-4 3t-4-3q-3-3-3-9z" fill="#a9dfce" />
+      <path d="M82 53q7 0 7 7 0 6-3 9-2 3-4 3z" fill="#6fb8a3" />
+      <path d="M73 57h18v-4H73z" fill="#5fa893" />
+      <path d="M74 53l-7-6M77 52l-4-9M82 52V41M87 52l4-9M90 53l7-6" stroke="#8fd0bd" strokeWidth="2" strokeLinecap="round" />
+      {[[30, 206, 7], [42, 202, 6], [120, 203, 6], [132, 208, 7]].map(([x, y, r]) => (
+        <Tree key={x} x={x} y={y} r={r} />
+      ))}
+    </Scene>
+  )
+}
+
+export function Banff() {
+  return (
+    <Scene
+      time="day"
+      clouds={
+        <>
+          <Cloud src={big} x={-50} y={4} w={170} o={0.9} />
+          <Cloud src={small} x={212} y={12} w={110} o={0.85} />
+        </>
+      }
+    >
+      {/* The Valley of the Ten Peaks */}
+      <path d="M0 140V96l18-18 16 14 22-34 20 24 14-10 24 42 20-52 22-24 20 20 14 34 18-30 20-16 24 30 16-18 18 22 34 26v60z" fill="#a9c3d8" />
+      <path d="M0 150v-26l30-26 22 20 26-50 14 12 12 24 24 20 20-46 20-14 18 22 18 34 22-34 22 14 24 26 48 10v40z" fill="#86a3bb" />
+      <path d="M78 68l14 12 12 24 24 20 6 26H92l-4-44-12-14zM168 64l18 22 18 34 6 30h-40l4-44-10-18zM226 86l22 14 24 26 48 10v14h-80l-6-34z" fill="#6a89a3" />
+      <path d="M56 58l20 24-8 4-10-10-4 12-10-6zM156 22l20 20 5 14-11-4-8 10-8-12-10 8-8-2zM246 46l18 22-8 4-10-12-8 8-10-4z" fill="#fff" />
+      <path d="M78 68l14 12 4 10-10-2-6 10-6-12-8 8zM168 64l12 14-8 6-6-8-8 12-6-8-4 2zM226 86l14 9-6 7-8-5-10 9z" fill="#fff" opacity=".92" />
+      <path d="M96 118l6 26M184 104l2 34M242 112l4 28M112 126l8 18" stroke="#fff" strokeWidth="2.500" strokeLinecap="round" opacity=".5" />
+      {/* Forest down to the shore */}
+      <path d="M0 160V134q34-4 62 14t58 12zM320 160v-32q-40 0-66 18t-64 14z" fill={WOOD} />
+      <path d="M0 156q160-8 320 0v10H0z" fill="#5fa277" />
+      {[4, 16, 28, 42, 56, 72, 92, 226, 244, 260, 274, 288, 302, 316].map((x, i) => (
+        <Pine key={x} x={x} y={162} h={18 + ((i * 5) % 4) * 4} />
+      ))}
+      <path d="M0 160h320v50H0z" fill="#35bfc9" />
+      <path d="M0 160h320v7q-160 8-320 0z" fill="#1f9fb0" opacity=".55" />
+      <path d="M130 160l26 26 14-10 12 12 26-28z" fill="#fff" opacity=".22" />
+      <path d="M60 176h44M196 174h36M110 192h30M232 190h50M176 203h44" stroke="#fff" strokeWidth="2" strokeLinecap="round" opacity=".55" />
+      {/* A canoe */}
+      <path d="M150 186v-8q0-4 4-4t4 4v8zM178 186v-8q0-4 4-4t4 4v8z" fill="#f5b83d" />
+      <circle cx="154" cy="170" r="3.600" fill="#8a5a3c" />
+      <circle cx="182" cy="170" r="3.600" fill="#8a5a3c" />
+      <path d="M160 173l10 20M188 173l9 19" stroke="#8a5a3c" strokeWidth="1.800" strokeLinecap="round" />
+      <path d="M130 181q6 5 14 5h48q8 0 14-5-1 14-14 14h-48q-13 0-14-14z" fill={RED} />
+      <path d="M134 191q4 4 10 4h48q7 0 10-4z" fill={DARK_RED} />
+      {/* The near shore */}
+      <path d="M0 210v-24q30 0 48 10t34 14zM320 210v-18q-24 0-36 8t-28 10z" fill={STONE} />
+      <path d="M0 210v-12q20 0 36 5t24 7zM320 210v-9q-18 0-30 9z" fill={SHADE} />
+      <Pine x={16} y={200} h={62} />
+      <Pine x={42} y={206} h={44} />
+      <Pine x={304} y={204} h={54} />
+    </Scene>
+  )
+}
+
+/** A tier of the Turtle Tower standing on `y`: a wall with arches, under a roof that turns up at the ends. */
+const Tier = ({ y, w, h, arches }: { y: number; w: number; h: number; arches: number }) => (
+  <g>
+    <path d={`M${104 - w / 2} ${y - h}h${w}v${h}h${-w}z`} fill="#efe0bd" />
+    <path d={`M${104 + w * 0.2} ${y - h}h${w * 0.3}v${h}h${-w * 0.3}z`} fill="#cfba8e" />
+    {Array.from({ length: arches }, (_, i) => {
+      const x = 104 + (i - (arches - 1) / 2) * (w / (arches + 0.2))
+      return <path key={i} d={`M${x - 3.5} ${y - 2}v${-h * 0.4}q0-4 3.500-4t3.500 4v${h * 0.4}z`} fill="#6e5b45" />
+    })}
+    <path d={`M${104 - w / 2 - 7} ${y - h - 4}q6 2 9-4h${w - 4}q3 6 9 4l-4 6h${-w - 6}z`} fill="#8f7a5c" />
+  </g>
+)
+
+export function Hanoi() {
+  return (
+    <Scene
+      time="sunset"
+      behind={<Sun x={196} y={92} r={20} />}
+      clouds={
+        <>
+          <Cloud src={long} x={-60} y={14} w={230} o={0.85} />
+          <Cloud src={small} x={226} y={28} w={104} o={0.85} />
+        </>
+      }
+    >
+      {/* The old quarter behind the trees */}
+      {[[0, 24, 44, "#f8d77e"], [24, 18, 54, "#fff"], [42, 22, 40, "#a9d4f2"], [140, 20, 42, "#f3a58c"], [160, 18, 52, "#f8d77e"], [178, 24, 38, "#fff"], [278, 20, 50, "#f8d77e"], [298, 24, 42, "#f3a58c"]].map(([x, w, h, fill]) => (
+        <Block key={x as number} x={x as number} y={152} w={w as number} h={h as number} fill={fill as string} glass="#5d7f98" />
+      ))}
+      <path d="M0 158v-26q14-12 28-2 12-14 28-2 16-10 28 4 14-12 30 0 14-14 30-2 14-10 28 2 16-12 30 0 14-12 28 0 16-14 30-2 14-12 30 0 16-8 30 2v26z" fill={WOOD} />
+      <path d="M0 150h320v60H0z" fill={DEEP} />
+      <path d="M0 150h320v6q-160 6-320 0z" fill="#46667e" opacity=".25" />
+      <path d="M20 168h34M150 164h40M24 190h50M132 186h40M180 202h60M60 203h30" stroke="#fff" strokeWidth="2" strokeLinecap="round" opacity=".55" />
+      {/* The Turtle Tower on its island */}
+      <path d="M84 182h40l-4 16H88z" fill="#efe0bd" opacity=".3" />
+      <path d="M58 180q8-14 46-14t46 14q-46 8-92 0z" fill={LEAF} />
+      <path d="M58 180q46 8 92 0-4 5-46 5t-46-5z" fill="#c7b18a" />
+      <Tier y={170} w={54} h={24} arches={3} />
+      <Tier y={140} w={42} h={18} arches={3} />
+      <Tier y={116} w={24} h={16} arches={1} />
+      <path d="M88 94q10-2 16-14 6 12 16 14z" fill="#8f7a5c" />
+      <path d="M104 82v-8" stroke="#8f7a5c" strokeWidth="2" strokeLinecap="round" />
+      <Tree x={70} y={176} r={7} />
+      <Tree x={140} y={176} r={6} />
+      {/* The red bridge to the temple's island */}
+      <path d="M262 174q30-14 58-10v28q-40 2-58-18z" fill={LEAF} />
+      <path d="M262 174q18 20 58 18v5q-46 2-58-23z" fill="#c7b18a" />
+      <path d="M284 168v-22h36v22z" fill="#f8e3b8" />
+      <path d="M274 148q10 0 14-13h32v13z" fill="#a8553c" />
+      <path d="M292 168v-14h9v14zM308 168v-14h9v14z" fill={DARK_RED} />
+      <path d="M186 184v14M206 175v22M226 171v24M246 171v18" stroke={DARK_RED} strokeWidth="3" strokeLinecap="round" />
+      <path d="M170 186q56-34 110-14" stroke={RED} strokeWidth="6" fill="none" />
+      <path d="M170 174q56-34 110-14" stroke={RED} strokeWidth="2.600" fill="none" />
+      <path d="M170 187v-15M184 180v-15M198 174v-15M212 170v-15M226 168v-15M240 167v-15M254 168v-15M268 170v-15M280 174v-15" stroke={RED} strokeWidth="2.400" strokeLinecap="round" />
+      <path d="M0 210v-10q80-10 160 0t160-4v14z" fill={GRASS} />
+      {[[214, 208, 9], [300, 206, 10], [18, 208, 10]].map(([x, y, r]) => (
+        <Tree key={x} x={x} y={y} r={r} fill="#f28f8f" />
+      ))}
+    </Scene>
+  )
+}

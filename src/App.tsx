@@ -45,6 +45,7 @@ import type { FoundSpot } from "@/lib/sky"
 import { useDark } from "@/lib/look"
 import { useOnProfile } from "@/lib/page"
 import { forgetChats } from "@/lib/sky-chat"
+import { isWelcome } from "@/lib/starter"
 import { nightsOf, type Stay } from "@/lib/stay"
 import { useTravelStore } from "@/lib/store"
 import { errorText } from "@/lib/api"
@@ -193,6 +194,8 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
   const [mapReady, setMapReady] = useState(false)
   const onMapReady = useCallback(() => setMapReady(true), [])
   const sidebar = useSidebarArrival(revealed, mapReady)
+  /** On a phone the sidebar would cover the chat that's about to open. */
+  const [welcome] = useState(isWelcome)
   /** Place we're asking "which meal?" about. */
   const [mealPlaceId, setMealPlaceId] = useState<string | null>(null)
   const [notesPlaceId, setNotesPlaceId] = useState<string | null>(null)
@@ -410,7 +413,7 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
           )}
           <ChatButton sky={{ ...sky, select: (id) => (id ? selectSpot(id) : sky.select(null)) }} />
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[1000] p-3">
-            <MapSidebarTrigger arriving={sidebar.arriving} first={sidebar.first} />
+            <MapSidebarTrigger arriving={sidebar.arriving} first={sidebar.first && !welcome} />
             {/* Before the search box, whose results cover it on phones. */}
             <LanguageToggle className="pointer-events-auto absolute top-3 right-3 max-sm:top-[4.25rem]" />
             <div className="map-search">

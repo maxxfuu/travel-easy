@@ -20,7 +20,7 @@ for (const path of ["/fares", "/site-photo", "/yelp-photo"]) {
   lookups.use(path, requireUser)
 }
 
-lookups.get("/fares", async (c) => c.json(await findFares(query(c.req.url), c.var.user.id)))
+lookups.get("/fares", async (c) => c.json(await findFares(c.var.db, query(c.req.url), c.var.user.id)))
 lookups.get("/yelp-photo", async (c) => c.json(await findYelpPhoto(query(c.req.url))))
 lookups.get("/site-photo", async (c) => {
   const found = await findSitePhoto(query(c.req.url).get("url") ?? "")

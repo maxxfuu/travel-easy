@@ -23,6 +23,7 @@ const BY_CODE: Record<ErrorCode, Message> = {
   conflict: "It was changed somewhere else.",
   too_large: "That's too big to save.",
   limit_reached: "There's no room for more.",
+  plan_required: "You need Plus or Premium for this.",
   unavailable: "SkyHop isn't answering. Try again in a minute.",
   internal: "Something went wrong on our side. Try again.",
 }

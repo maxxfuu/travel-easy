@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import { FIRST_CATEGORIES, FIRST_DISPLAY, Trip, type FullItinerary, type Settings } from "../shared/api.js"
+import { FIRST_CATEGORIES, FIRST_DISPLAY, Trip, type Access, type FullItinerary, type Settings } from "../shared/api.js"
 
 // The browser's code has its own TypeScript settings (tsconfig.app.json), so it's loaded without its types here.
 const load = (name: string) => import(/* @vite-ignore */ `../src/lib/${name}.ts`)
@@ -19,6 +19,8 @@ class FakeStorage {
   }
 }
 
+const ACCESS: Access = { plan: null, endsAt: null, saves: true, sky: { max: 30, left: 30, per: "day" } }
+
 type Change = { method: string; path: string; body?: unknown }
 type Sent = Change[]
 const at = (path: string, body?: unknown): Change => ({ method: "PATCH", path, body })
@@ -29,6 +31,7 @@ beforeEach(() => {
   vi.resetModules()
   storage = new FakeStorage()
   vi.stubGlobal("localStorage", storage)
+  vi.stubGlobal("sessionStorage", new FakeStorage())
   // Just enough of a page for the language and the outbox.
   const node = { appendChild: () => {} }
   vi.stubGlobal("addEventListener", () => {})
@@ -494,16 +497,20 @@ describe("with an account", () => {
   const summary = ({ id, name, places, days, createdAt, updatedAt }: FullItinerary) => ({ id, name, placeCount: places.length, dayCount: days.length, createdAt, updatedAt })
 
   /** Loads the planner's data from a server with these itineraries. The first is open. */
-  async function open(trips: FullItinerary[], language: Settings["language"] = null) {
+  async function open(trips: FullItinerary[], language: Settings["language"] = null, slow = false, access = ACCESS) {
     const sent: Change[] = []
     const settings: Settings = { currentItineraryId: trips[0].id, sidebarWidth: null, routeBikes: true, stayFilters: null, language }
     vi.stubGlobal("fetch", async (url: string, { method, body }: { method: string; body?: string }) => {
       const path = url.replace("/api", "")
       if (method !== "GET") {
-        sent.push({ method, path, ...(body && { body: JSON.parse(body) }) })
+        const change = { method, path, ...(body && { body: JSON.parse(body) }) }
+        sent.push(change)
+        if (slow) await new Promise((done) => setTimeout(done, 300))
+        // Like the real one, it has a trip that was sent along from then on.
+        if (method === "POST" && change.body.trip) trips.push(blank(change.body.id, { name: change.body.name, ...change.body.trip }))
         return Response.json({})
       }
-      if (path === "/me") return Response.json({ user: { id: "u1", name: "A", email: "a@example.com", image: null }, settings })
+      if (path === "/me") return Response.json({ user: { id: "u1", name: "A", email: "a@example.com", image: null }, settings, access })
       if (path === "/itineraries") return Response.json({ currentId: trips[0].id, itineraries: trips.map(summary) })
       const found = trips.find((t) => path === `/itineraries/${t.id}`)
       return found ? Response.json(found) : Response.json({ error: { code: "not_found", message: "This itinerary doesn't exist." } }, { status: 404 })
@@ -515,6 +522,88 @@ describe("with an account", () => {
     return { library, sent, done }
   }
   const lines = (sent: Sent) => sent.map((c) => `${c.method} ${c.path}`)
+
+  const FREE: Access = { plan: "free", endsAt: null, saves: false, sky: { max: 1, left: 1, per: "once" } }
+
+  test("on Free, trips stay in this tab, and everything is saved after an upgrade", async () => {
+    const saved = [blank("a", { name: "Saved before" })]
+    const { library, sent, done } = await open(saved, null, false, FREE)
+    library.createItinerary("Japan")
+    const { currentId } = library.getLibrary()
+    library.change("POST", "/days", { id: "d", name: "Day 1", date: "" })
+    library.saveSettings({ routeBikes: false })
+    await done(1)
+    // Only the setting went out.
+    expect(sent).toEqual([at("/me/settings", { routeBikes: false })])
+    expect([...Array(localStorage.length)].map((_, i) => localStorage.key(i)).filter((k) => k?.startsWith("skyhop:outbox"))).toEqual([])
+
+    // A reload keeps it.
+    vi.resetModules()
+    const again = await open(saved, null, false, FREE)
+    expect(again.library.getTrip()).toMatchObject({ id: currentId, name: "Japan", days: [{ id: "d" }] })
+    expect(again.sent).toEqual([])
+
+    // Then they get Plus.
+    vi.resetModules()
+    const plus = await open(saved, null, false, { ...FREE, plan: "plus", saves: true })
+    await plus.done(2)
+    expect(lines(plus.sent)).toEqual(["POST /itineraries", `POST /itineraries/${currentId}/days`])
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  test("on Free, a trip that was saved before can still be deleted for good", async () => {
+    const { library, sent, done } = await open([blank("a", { name: "One" }), blank("b", { name: "Two" })], null, false, FREE)
+    await library.deleteItinerary()
+    await done(1)
+    expect(lines(sent)).toEqual(["DELETE /itineraries/a"])
+    expect(library.getLibrary().items).toMatchObject([{ id: "b" }])
+  })
+
+  test("when a plan ends, what wasn't sent yet is kept, not dropped", async () => {
+    const { Outbox, moveWaiting } = await load("sync")
+    const { ApiRequestError } = await load("api")
+    const ended = vi.fn()
+    const dropped = vi.fn()
+    const box = new Outbox("u1", { send: async () => { throw new ApiRequestError(402, "plan_required", "No") }, lock: fakeLock(), onDrop: dropped, onSignedOut: () => {}, onPlanEnded: ended })
+    box.add(at("/itineraries/a", { name: "New" }))
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce())
+    expect(dropped).not.toHaveBeenCalled()
+    moveWaiting("u1", false)
+    expect(box.pending()).toEqual([])
+    expect(sessionStorage.length).toBe(1)
+    moveWaiting("u1", true)
+    expect(paths(box.pending())).toEqual(["/itineraries/a"])
+  })
+
+  test.each([false, true])("a place picked on the landing page opens as a trip, once (slow connection: %s)", async (slow) => {
+    const { STARTERS } = await load("starter")
+    const { starterTrip } = await load("starter-trips")
+    for (const to of Object.keys(STARTERS)) {
+      for (const lang of ["en", "zh", "es"]) {
+        const trip = Trip.parse(starterTrip(to, lang))
+        expect(trip.days.flatMap((d) => d.placeIds)).toEqual(trip.places.map((p) => p.id))
+        expect(trip.places.length).toBe(6)
+      }
+    }
+
+    sessionStorage.setItem("skyhop:starter", "kyoto")
+    const { library, sent, done } = await open([blank("a", { name: "Mine" })], null, slow)
+    expect(library.getTrip()).toMatchObject({ name: "Kyoto, Japan", days: [{ name: "Day 1" }, { name: "Day 2" }], display: { view: "days" } })
+    expect(library.getTrip().places).toHaveLength(6)
+    expect(library.getLibrary().items).toMatchObject([{ name: "Mine" }, { name: "Kyoto, Japan", placeCount: 6 }])
+    await done(1)
+    expect(lines(sent)).toEqual(["POST /itineraries"])
+    expect(sessionStorage.getItem("skyhop:starter")).toBeNull()
+    expect((await load("starter")).isWelcome()).toBe(true)
+  })
+
+  test("picking it again opens the trip they already have", async () => {
+    sessionStorage.setItem("skyhop:starter", "kyoto")
+    const { library, sent, done } = await open([blank("a", { name: "Mine" }), blank("b", { name: "Kyoto, Japan" })])
+    expect(library.getLibrary().currentId).toBe("b")
+    await done(1)
+    expect(lines(sent)).toEqual(["PATCH /me/settings"])
+  })
 
   test("a new itinerary takes the place of a blank one", async () => {
     const { library, sent } = await open([blank("a")])

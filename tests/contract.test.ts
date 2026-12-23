@@ -440,6 +440,11 @@ describe("the tables", () => {
     await newItinerary(who, fullTrip())
     await ok(who.send("PUT", "/me/avatar", PNG, { "Content-Type": "image/png" }))
     await ok(who.patch("/me/settings", { sidebarWidth: 300 }))
+    await app.db.insert(schema.subscription).values({ userId: who.id, plan: "plus" })
+    // Counts what they asked. The free try, which stays, is in plans.test.ts.
+    const answer = await who.post("/chat", { question: "Where do locals eat?", language: "en", trip: { places: [], days: [] } })
+    expect(answer.status).toBe(200)
+    await answer.text()
     return who
   }
   // Not about anyone: attempts by address, tokens that run out by themselves, and what Sky found.

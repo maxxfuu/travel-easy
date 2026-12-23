@@ -3,6 +3,8 @@ import { CheckIcon, Loader2Icon, PaperclipIcon, SquarePenIcon } from "lucide-rea
 import { Button } from "@/components/ui/button"
 import type { SkyState } from "@/hooks/use-sky"
 import { t, tr, type Message } from "@/lib/i18n"
+import { useAccess } from "@/lib/library"
+import { seePlans } from "@/lib/plans"
 import type { Turn } from "@/lib/sky-chat"
 
 /** Scrolled at most this far up still counts as being at the end. */
@@ -53,6 +55,8 @@ export function SkyChat({ sky }: { sky: SkyState }) {
 
 function TurnView({ turn, step, sky }: { turn: Turn; step: Message | null; sky: SkyState }) {
   const { question, files, answer, spots, missing, planned, error } = turn
+  const access = useAccess()
+  const isUsedUp = !!access?.plan && access.sky?.left === 0 && turn === sky.turns.at(-1)
   return (
     <div className="grid gap-2">
       <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-muted px-3 py-2">
@@ -93,9 +97,17 @@ function TurnView({ turn, step, sky }: { turn: Turn; step: Message | null; sky: 
             {t(step)}
           </span>
         ) : (
-          error && <span className="text-destructive">{tr(error)}</span>
+          error && !isUsedUp && <span className="text-destructive">{tr(error)}</span>
         )}
       </div>
+      {!step && isUsedUp && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted px-3 py-2">
+          <span className="min-w-0 flex-1 basis-48">{error ? tr(error) : t(access.plan === "free" ? "That was your free try with Sky." : "That was this month's last question for Sky.")}</span>
+          <Button size="sm" className="pointer-coarse:h-10" onClick={seePlans}>
+            {t("See plans")}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

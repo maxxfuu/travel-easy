@@ -159,3 +159,20 @@ $(brew --prefix libpq)/bin/pg_restore --no-owner --single-transaction --dbname="
 Edit `server/db/schema.ts`, run `npm run db:generate -- --name what-changed`, and commit the new file in `server/db/migrations`.
 Never edit a migration that has been deployed. The next production build applies it before the new code goes live, so the old code must
 still work with the new tables: add first, and remove in a later deployment.
+
+## Plans: Free, Plus and Premium
+
+What each plan allows is in `server/plans.ts`. **Leave this off until people can pay**: from the moment it's on, everyone without a plan is on Free, and can't save.
+Trips they saved before stay: they can open and delete them, but not change them.
+
+1. Give yourself and anyone else who should keep saving a plan. In Supabase, open the **SQL Editor** and run this with the account's address:
+
+   ```sql
+   insert into subscription (user_id, plan)
+   select id, 'premium' from "user" where email = 'you@example.com'
+   on conflict (user_id) do update set plan = excluded.plan, ends_at = null, updated_at = now();
+   ```
+
+   For a plan that ends, also set `ends_at`. To take one away: `delete from subscription where user_id = (select id from "user" where email = '...');`
+   First check that the address is really theirs, since signing up doesn't confirm it.
+2. In Vercel, set `SKYHOP_PLANS` to `on` for **Production**, and redeploy. To turn it off again, set it to `off` and redeploy.

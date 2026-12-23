@@ -3,7 +3,8 @@ import { MoonIcon, SunIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { Toaster } from "@/components/ui/sonner"
-import { getLang, setLang, t, useLang } from "@/lib/i18n"
+import { getLang, msg, setLang, t, useLang } from "@/lib/i18n"
+import { PART_KEY } from "@/lib/plans"
 import { cn } from "@/lib/utils"
 import { Reveal } from "./parts"
 import { SkyEdge } from "./sky"
@@ -13,7 +14,6 @@ import { SkyEdge } from "./sky"
 /** Leads on to the planner at /app. */
 export const LOGIN = "/login"
 export const ICON = "/app-icon.svg"
-const REPO = "https://github.com/skyhop-now/skyhop"
 const THEME_KEY = "skyhop:landing-theme"
 export const LINK = "transition-colors duration-150 hover:text-foreground"
 const BRAND = "mr-auto flex items-center gap-2 font-semibold tracking-tight whitespace-nowrap text-foreground"
@@ -22,9 +22,9 @@ const BRAND = "mr-auto flex items-center gap-2 font-semibold tracking-tight whit
 export const GLOSS =
   "rounded-full border-0 bg-transparent hover:bg-transparent bg-(image:--gloss) text-foreground shadow-(--gloss-edge) transition-[filter,scale] hover:brightness-104 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:brightness-125"
 
-type Part = "features" | "destinations"
-/** Which part to open the landing page at, from another page. Kept here so that the address stays as it is. */
-const PART_KEY = "skyhop:landing-part"
+/** The parts of the landing page in the menu, in the order they come. */
+const PARTS = { features: msg("Features"), destinations: msg("Destinations"), pricing: msg("Pricing"), questions: msg("FAQ") }
+type Part = keyof typeof PARTS
 
 /** Scrolls to a part of the page, or to the top. These aren't links, so the address stays as it is. */
 function scrollToPart(name?: Part) {
@@ -40,7 +40,7 @@ function scrollToPart(name?: Part) {
 export function openAtPart() {
   const part = sessionStorage.getItem(PART_KEY)
   sessionStorage.removeItem(PART_KEY)
-  if (part === "features" || part === "destinations") scrollToPart(part)
+  if (part && part in PARTS) scrollToPart(part as Part)
 }
 
 /** `parts` is for the landing page, which the menu goes to parts of. */
@@ -73,16 +73,12 @@ export function Nav({ parts = false }: { parts?: boolean }) {
             <img src={ICON} alt="" width={20} height={20} /> SkyHop
           </a>
         )}
-        <button type="button" onClick={() => goTo("features")} className={cn(LINK, "max-sm:hidden")}>
-          {t("Features")}
-        </button>
-        <button type="button" onClick={() => goTo("destinations")} className={cn(LINK, "max-sm:hidden")}>
-          {t("Destinations")}
-        </button>
-        <a href={REPO} target="_blank" rel="noreferrer" className={cn(LINK, "max-sm:hidden")}>
-          GitHub
-        </a>
-        <a href="/download" aria-current={parts ? undefined : "page"} className={cn(LINK, "max-sm:hidden")}>
+        {(Object.keys(PARTS) as Part[]).map((part) => (
+          <button key={part} type="button" onClick={() => goTo(part)} className={cn(LINK, "max-md:hidden")}>
+            {t(PARTS[part])}
+          </button>
+        ))}
+        <a href="/download" aria-current={parts ? undefined : "page"} className={cn(LINK, "max-md:hidden")}>
           {t("Download")}
         </a>
         <div className="flex items-center gap-1">

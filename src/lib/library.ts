@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from "react"
 import { toast } from "sonner"
 import { FIRST_CATEGORIES, Language, LIMITS, StayFilters, UpdateSettings } from "../../shared/api"
-import type { Display, FullItinerary, ItinerarySummary, Settings, Trip } from "@shared/api"
+import type { Access, Display, FullItinerary, ItinerarySummary, Settings, Trip } from "@shared/api"
 import type { z } from "zod"
 import { ApiRequestError, createItinerary as sendItinerary, errorText, getItineraries, getItinerary, getMe, updateMe, updateSettings, uploadAvatar } from "./api"
 import { applyChange, cleanItineraryName, downloadItinerary, newItinerary, toTrip, type Itinerary } from "./itinerary"
-import { defaultName, msg, setLang, t, type Lang } from "./i18n"
-import { openOutbox, USER_KEY, type Change, type Entry, type Outbox } from "./sync"
+import { defaultName, getLang, msg, setLang, t, type Lang } from "./i18n"
+import { keepStarter, keptStarter, setWelcome, STARTERS } from "./starter"
+import { holdOutbox, moveWaiting, openOutbox, USER_KEY, type Change, type Entry, type Outbox } from "./sync"
 
 /** `name` is null until it's given one. */
 type Item = { id: string; name: string | null; placeCount: number }
@@ -16,6 +17,8 @@ export type Library = { currentId: string; items: Item[] }
 
 type Data = {
   settings: Settings
+  /** What their plan allows. */
+  access: Access
   library: Library
   /** The open itinerary. */
   trip: FullItinerary
@@ -24,7 +27,10 @@ type Data = {
 }
 
 let data: Data | null = null
+/** Changes to trips. On a plan that doesn't save they stay in this tab. */
 let box: Outbox
+/** Changes to settings, which every plan saves. Otherwise the same one. */
+let prefs: Outbox
 const listeners = new Set<() => void>()
 const listen = (changed: () => void) => {
   listeners.add(changed)
@@ -38,6 +44,8 @@ function set(next: Partial<Data>) {
 /** Null until `start` has loaded it. */
 export const useData = () => useSyncExternalStore(listen, () => data)
 export const getSettings = () => data?.settings
+/** What their plan allows. The server decides; this is for showing it. */
+export const useAccess = () => useSyncExternalStore(listen, () => data?.access)
 export const getLibrary = () => data!.library
 /** The open itinerary, for changes that depend on what's there now. */
 export const getTrip = () => data!.trip
@@ -111,8 +119,8 @@ function applyToItems(items: Item[], { method, path, body }: Change): Item[] {
   const [, root, id, inside] = path.split("/")
   if (root !== "itineraries" || inside) return items
   if (method === "POST") {
-    const made = body as { id: string; name: string | null }
-    return items.some((i) => i.id === made.id) ? items : [...items, { id: made.id, name: made.name, placeCount: 0 }]
+    const made = body as { id: string; name: string | null; trip?: Trip }
+    return items.some((i) => i.id === made.id) ? items : [...items, { id: made.id, name: made.name, placeCount: made.trip?.places.length ?? 0 }]
   }
   if (method === "DELETE") return items.filter((i) => i.id !== id)
   const { name } = body as { name?: string }
@@ -134,7 +142,7 @@ let turn = 0
 const readList = () => read(getItineraries)
 
 /** Loads the list and an itinerary: the one that's open here if it still exists, or the account's current one. */
-async function load(settings: Settings, keep?: string, listed?: Awaited<ReturnType<typeof readList>>) {
+async function load(settings: Settings, access: Access, keep?: string, listed?: Awaited<ReturnType<typeof readList>>) {
   const mine = ++turn
   const [list, changes] = listed ?? (await readList())
   const items = changes.reduce(applyToItems, list.itineraries.map(toItem))
@@ -146,6 +154,7 @@ async function load(settings: Settings, keep?: string, listed?: Awaited<ReturnTy
   const isSame = data?.trip.id === id
   set({
     settings,
+    access,
     library: { currentId: id, items: withName(items, trip) },
     trip: isSame ? { ...trip, display: data!.trip.display } : trip,
     session: (data?.session ?? 0) + Number(!isSame),
@@ -154,7 +163,7 @@ async function load(settings: Settings, keep?: string, listed?: Awaited<ReturnTy
 
 /** Loads the list and trip again, after the server turned down a change. */
 async function reload() {
-  if (data) await load(data.settings, data.trip.id).catch(() => {})
+  if (data) await load(data.settings, data.access, data.trip.id).catch(() => {})
 }
 
 const DROPPED_KEY = "skyhop:dropped"
@@ -171,6 +180,8 @@ function openBox(userId: string) {
       void reload()
     },
     onSignedOut: leave,
+    // Starting over keeps what's waiting in this tab, and says so.
+    onPlanEnded: () => location.reload(),
     onTrouble: (stuck) => {
       if (!stuck) return void toast.dismiss("offline")
       const description = t(box.unsaved ? "Keep this page open: some changes don't fit in this browser's storage." : "Your changes are kept on this device and saved once you're back.")
@@ -192,30 +203,69 @@ async function begin() {
   } catch {
     localStorage.removeItem(USER_KEY) // full: better no name than the wrong one
   }
-  box = openBox(userId)
-  let settings = box.pending().reduce((s, { path, body }) => (path === "/me/settings" ? { ...s, ...(body as Partial<Settings>) } : s), me.settings)
+  const { access } = me
+  moveWaiting(userId, access.saves)
+  prefs = openBox(userId)
+  box = access.saves ? prefs : holdOutbox(userId)
+  let settings = prefs.pending().reduce((s, { path, body }) => (path === "/me/settings" ? { ...s, ...(body as Partial<Settings>) } : s), me.settings)
   // Usually there's nothing to send. When there is, what's loaded next should have it.
-  await box.settle(4000)
+  await prefs.settle(4000)
   // One tab at a time, or two would each make a first itinerary.
   let listed: Awaited<ReturnType<typeof readList>> | undefined
   const prepare = async () => {
-    settings = await signedIn(() => moveIn(userId, settings))
+    // What was kept here from before accounts waits until it can be saved.
+    if (access.saves) settings = await signedIn(() => moveIn(userId, settings))
+    // The account's choice wins over this browser's.
+    if (settings.language) setLang(settings.language)
     listed = await readList()
     const [list, changes] = listed
-    if (changes.reduce(applyToItems, list.itineraries.map(toItem)).length) return
-    await signedIn(() => sendItinerary({ id: crypto.randomUUID(), name: null }))
+    const items = changes.reduce(applyToItems, list.itineraries.map(toItem))
+    if (await openStarter(items)) return void (listed = await readList())
+    if (items.length) return
+    const first = { id: crypto.randomUUID(), name: null }
+    if (access.saves) await signedIn(() => sendItinerary(first))
+    else box.add({ method: "POST", path: "/itineraries", body: first })
     listed = await readList()
   }
   await (navigator.locks ? navigator.locks.request(`skyhop:start:${userId}`, prepare) : prepare())
-  // The account's choice wins over this browser's.
-  if (settings.language) setLang(settings.language)
-  await load(settings, undefined, listed)
+  await load(settings, access, undefined, listed)
+}
+
+/** Opens the trip to the place they picked on the landing page: a new one, or the one they already got for it. */
+async function openStarter(items: Item[]) {
+  const to = keptStarter()
+  if (!to) return false
+  const name = t(STARTERS[to])
+  const had = items.find((i) => i.name === name)
+  // With no room for another, they get what they had open.
+  if (!had && items.length >= LIMITS.itineraries) return keepStarter(null), false
+  if (had) box.add({ method: "PATCH", path: "/me/settings", body: { currentItineraryId: had.id } })
+  else {
+    const { starterTrip } = await import("./starter-trips")
+    box.add({ method: "POST", path: "/itineraries", body: { id: crypto.randomUUID(), name, trip: starterTrip(to, getLang()), open: true } })
+  }
+  keepStarter(null)
+  setWelcome(true)
+  return true
+}
+
+/** Looks again at what their plan allows, after asking Sky or after getting another plan. */
+export async function refreshAccess() {
+  if (!data?.access.plan) return
+  const me = await getMe().catch(() => null) // offline: next time
+  if (!me || !data || me.user.id !== prefs.userId) return
+  // Their trips are kept somewhere else now. Starting over moves what's in this tab.
+  if (me.access.saves !== data.access.saves) return location.reload()
+  set({ access: me.access })
 }
 
 let refreshing = false
 /** Catches up with other tabs and devices, unless something here still has to be saved. */
 export async function refresh() {
-  if (!data || refreshing || box.busy) return
+  if (!data || refreshing) return
+  // There's nothing newer than what's in this tab, but they may have got a plan that saves.
+  if (box !== prefs) return refreshAccess()
+  if (box.busy) return
   refreshing = true
   try {
     const { id, updatedAt } = data.trip
@@ -224,7 +274,7 @@ export async function refresh() {
     const found = list.itineraries.find((i) => i.id === id)
     if (!found) {
       toast.warning(t("This itinerary was deleted somewhere else"))
-      return await load(data.settings)
+      return await load(data.settings, data.access)
     }
     const fresh = found.updatedAt === updatedAt ? null : await fetchTrip(id)
     if (data.trip.id !== id) return
@@ -281,7 +331,7 @@ export function setDisplay(display: Partial<Display>) {
 export function saveSettings(patch: z.input<typeof UpdateSettings>) {
   if (!data) return
   set({ settings: { ...data.settings, ...patch } })
-  box.later({ method: "PATCH", path: "/me/settings", body: patch })
+  prefs.later({ method: "PATCH", path: "/me/settings", body: patch })
 }
 
 /** Changes the language, here right away and in the account. */
@@ -322,7 +372,10 @@ async function dropBlank(id: string) {
 }
 
 function forget(id: string) {
-  box.add({ method: "DELETE", path: `/itineraries/${id}` })
+  const gone: Change = { method: "DELETE", path: `/itineraries/${id}` }
+  box.add(gone)
+  // One that was saved before can always be deleted for good.
+  if (box !== prefs) prefs.add(gone)
   const { library } = data!
   set({ library: { ...library, items: library.items.filter((i) => i.id !== id) } })
 }

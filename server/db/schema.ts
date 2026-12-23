@@ -131,6 +131,41 @@ export const userSettings = pgTable(
   (t) => [index("user_settings_current_itinerary_idx").on(t.currentItineraryId), check("user_settings_language_check", sql`${t.language} in ('en', 'zh', 'es')`)],
 ).enableRLS()
 
+// ---- Plans ----
+
+/**
+ * Who has Plus or Premium. Without a row someone is on Free. It's apart from `user`, which signing up and Better Auth
+ * write to, so no request can give anyone a plan: only the server itself does. See server/plans.ts.
+ */
+export const subscription = pgTable(
+  "subscription",
+  {
+    userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+    plan: text("plan", { enum: ["plus", "premium"] }).notNull(),
+    /** Paid until then. Null: no end. */
+    endsAt: at("ends_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check("subscription_plan_check", sql`${t.plan} in ('plus', 'premium')`)],
+).enableRLS()
+
+/** How often something was used in a period, for limits. In the database because each serverless instance has its own memory. */
+export const usage = pgTable(
+  "usage",
+  {
+    /** What, and by whom. Addresses are scrambled. */
+    key: text("key").notNull(),
+    /** A day, a month, an hour or "once". */
+    period: text("period").notNull(),
+    count: integer("count").notNull(),
+    /** Null for what outlives the account: that an address had its free try. */
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.period] }), index("usage_user_idx").on(t.userId), index("usage_at_idx").on(t.at), check("usage_count_check", sql`${t.count} >= 0`)],
+).enableRLS()
+
 // ---- Trips ----
 // Ids inside an itinerary are only unique there ("stays", "eat" and "destinations" are in every one, and an
 // exported file can be imported twice), so its tables are keyed by (itinerary_id, id).

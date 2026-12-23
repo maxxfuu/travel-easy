@@ -6,6 +6,7 @@ import { user } from "./db/schema.js"
 import { ApiFailure, forLog, type Deps, type Env } from "./http.js"
 import { authConfig } from "./auth.js"
 import { startMacSignIn } from "./mac.js"
+import { requireSaving } from "./plans.js"
 import { requireUser, sameOrigin } from "./session.js"
 import { chat } from "./routes/chat.js"
 import { lookups } from "./routes/lookups.js"
@@ -37,7 +38,7 @@ export function createApp({ db, auth }: Deps) {
   app.on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
 
   app.use("/me/*", sameOrigin, requireUser)
-  app.use("/itineraries/*", sameOrigin, requireUser)
+  app.use("/itineraries/*", sameOrigin, requireUser, requireSaving)
   app.use("/chat", sameOrigin, requireUser)
   app.route("/chat", chat)
   app.route("/me", me)

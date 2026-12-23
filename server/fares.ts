@@ -1,5 +1,6 @@
-import { dailyLimit } from "./daily-limit.js"
+import type { Db } from "./db/client.js"
 import { ApiFailure } from "./http.js"
+import { dailyLimit } from "./usage.js"
 
 /**
  * Compares train routes in Japan through NAVITIME, so its key stays out of the browser.
@@ -16,16 +17,16 @@ const BUSY = "NAVITIME isn't answering. Try again in a minute."
 const USED_UP = "This month's fare lookups are used up."
 
 /** Everyone shares the plan's monthly requests. */
-const spend = dailyLimit(20, "That's a lot of fares for one day. Try again tomorrow.")
+const spend = dailyLimit("fares", 20, "That's a lot of fares for one day. Try again tomorrow.")
 
-export async function findFares(query: URLSearchParams, userId: string): Promise<{ items: unknown[] }> {
+export async function findFares(db: Db, query: URLSearchParams, userId: string): Promise<{ items: unknown[] }> {
   const key = process.env.NAVITIME_API_KEY
   if (!key) throw new ApiFailure("unavailable", NOT_SET_UP)
   const start = query.get("start") ?? ""
   const goal = query.get("goal") ?? ""
   const startTime = query.get("start_time") ?? ""
   if (!POINT.test(start) || !POINT.test(goal) || !TIME.test(startTime)) throw new ApiFailure("bad_request", "Invalid trip.")
-  spend(userId)
+  await spend(db, userId)
 
   const signal = AbortSignal.timeout(TIMEOUT_MS)
   try {

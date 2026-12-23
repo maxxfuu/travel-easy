@@ -15,6 +15,13 @@
       "when": 1797999762646,
       "tag": "0001_sky_search",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798053542471,
+      "tag": "0002_plans",
+      "breakpoints": true
     }
   ]
 }

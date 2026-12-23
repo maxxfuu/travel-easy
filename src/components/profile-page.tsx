@@ -17,12 +17,13 @@ import { ApiRequestError, deleteAvatar, errorText, updateMe, uploadAvatar } from
 import { authClient, failureOf, failureText } from "@/lib/auth-client"
 import { avatarImage } from "@/lib/avatar-image"
 import { useGoogle } from "@/lib/google"
-import { t, tr, useLang } from "@/lib/i18n"
-import { chooseLang } from "@/lib/library"
+import { locale, t, tr, useLang } from "@/lib/i18n"
+import { chooseLang, useAccess } from "@/lib/library"
+import { PLAN_NAMES, seePlans } from "@/lib/plans"
 import { setLook, useLook, useSystemStill } from "@/lib/look"
 import { closeProfile, focusOpener } from "@/lib/page"
 import { forgetChats } from "@/lib/sky-chat"
-import { flushAndClear, USER_KEY } from "@/lib/sync"
+import { flushAndClear, forgetHeld, USER_KEY } from "@/lib/sync"
 import { cn } from "@/lib/utils"
 import type { User } from "@shared/api"
 
@@ -62,6 +63,7 @@ export function ProfilePage() {
         </h1>
 
         <Account key={user?.id} user={user} />
+        <YourPlan />
 
         <Section title={t("Preferences")}>
           <div className="grid gap-3 p-4">
@@ -123,6 +125,34 @@ export function ProfilePage() {
         <Leaving user={user} />
       </div>
     </main>
+  )
+}
+
+/** Which plan they have and what's left of it. Nothing until the plans start. */
+function YourPlan() {
+  const access = useAccess()
+  if (!access?.plan) return null
+  const { plan, endsAt, sky } = access
+  return (
+    <Section title={t("Plan")}>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4">
+        <div className="grid gap-0.5">
+          <p className="font-medium">{t(PLAN_NAMES[plan])}</p>
+          {endsAt && <p className="text-sm text-muted-foreground">{t("Until {date}", { date: new Date(endsAt).toLocaleDateString(locale(), { dateStyle: "long" }) })}</p>}
+        </div>
+        {plan !== "premium" && (
+          <Button variant="outline" className="pointer-coarse:h-10" onClick={seePlans}>
+            {t("See plans")}
+          </Button>
+        )}
+      </div>
+      <Row title={t("Questions for Sky")}>
+        <span className="text-sm text-muted-foreground">{!sky ? t("Unlimited") : sky.per === "once" ? t("{n} of {max} left", { n: sky.left, max: sky.max }) : t("{n} of {max} left this month", { n: sky.left, max: sky.max })}</span>
+      </Row>
+      <Row title={t("Saving trips")}>
+        <span className="text-sm text-muted-foreground">{t(access.saves ? "Included" : "Not included")}</span>
+      </Row>
+    </Section>
   )
 }
 
@@ -328,6 +358,7 @@ function Leaving({ user }: { user: User | null }) {
   const forget = () => {
     // Changes still waiting to be sent have nowhere to go now.
     for (const key of Object.keys(localStorage)) if (key === USER_KEY || key.startsWith(`skyhop:outbox:${user?.id}:`)) localStorage.removeItem(key)
+    forgetHeld()
     forgetChats()
     location.replace("/")
   }

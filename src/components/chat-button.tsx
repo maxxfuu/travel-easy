@@ -13,6 +13,7 @@ import { errorText } from "@/lib/api"
 import { ACCEPT } from "@/lib/chat-files"
 import { t, tr, useLang } from "@/lib/i18n"
 import { stillness } from "@/lib/look"
+import { isWelcome, setWelcome } from "@/lib/starter"
 
 /** Room it takes at the bottom of the map. */
 export const CHAT_BUTTON_HEIGHT = 34
@@ -20,6 +21,8 @@ export const CHAT_BUTTON_HEIGHT = 34
 /** A mouse only passing over it shouldn't open it, and one slipping off for a moment shouldn't close it. */
 const OPEN_MS = 80
 const CLOSE_MS = 250
+/** After the map has shown where they are. */
+const WELCOME_MS = 1200
 /** The card of a spot on the map, which belongs to the answer. */
 const CARD = "[data-spot-card], .leaflet-popup, .gm-style-iw-c"
 
@@ -72,6 +75,17 @@ export function ChatButton({ sky }: { sky: SkyState }) {
   }, [open])
 
   const write = () => content.current?.querySelector("textarea")?.focus({ preventScroll: true })
+  // Someone who came for a place on the landing page finds it open, as if they had pressed it.
+  useEffect(() => {
+    if (!isWelcome()) return
+    const timer = window.setTimeout(() => {
+      setWelcome(false)
+      flushSync(() => setOpen(true))
+      // A phone's keyboard would cover the trip.
+      if (matchMedia("(pointer: fine)").matches) write()
+    }, WELCOME_MS)
+    return () => clearTimeout(timer)
+  }, [])
   const working = !!sky.step
   const canSend = !!text.trim() && !working
   const remove = (gone: ChatFile) => {

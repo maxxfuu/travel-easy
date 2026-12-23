@@ -102,7 +102,7 @@ what people post. **Past chats** opens an earlier one. Sky remembers the last 30
    Google's [Place Details Pro](https://developers.google.com/maps/billing-and-pricing/pricing) covers this: one for each spot, with 5,000 a month free.
 
 Gemini gets the question, the files, what was asked before, and the trip's places and days. Monid only gets the short searches Gemini writes. What those
-found is kept in the database for a day, so the same search is quick for the next person. Each person can ask 30 questions a day. For the live
+found is kept in the database for a day, so the same search is quick for the next person. Each person can ask 30 questions a day, until the plans start (`server/plans.ts`). For the live
 site, add the keys in Vercel too: [Going live](deploy.md).
 
 ## Restaurant photos from Yelp

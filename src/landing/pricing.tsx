@@ -42,7 +42,7 @@ const PLANS = [
     action: msg("Get Premium"),
     included: [
       { title: msg("Everything in Plus"), text: msg("Planning, saving and Sky, all in one.") },
-      { title: msg("Unlimited Sky, the AI"), text: msg("Ask as much as you like.") },
+      { title: msg("Unlimited Sky, the AI"), text: msg("Ask as much as you like, within fair use.") },
       { title: msg("Unlimited saving"), text: msg("Keep every place, day and note.") },
     ],
   },
@@ -75,6 +75,12 @@ export function Pricing({ className }: { className?: string }) {
           ))}
         </TabsContent>
       </Tabs>
+      <p className="mt-5 text-xs text-muted-foreground">
+        {t("Unlimited is for one person planning their own trips.")}{" "}
+        <a href="/terms#fair-use" className="underline underline-offset-3 hover:text-foreground">
+          {t("Fair use")}
+        </a>
+      </p>
     </section>
   )
 }

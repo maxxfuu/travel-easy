@@ -5,6 +5,7 @@ import { authClient } from "@/lib/auth-client"
 import { cn } from "@/lib/utils"
 import type { Config } from "@shared/api"
 import { ForgotForm, ResetForm } from "./password-forms"
+import { keepStarter, readStarter } from "@/lib/starter"
 import { DaySky, SunsetSky } from "./skies"
 import { msg, t, useLang } from "@/lib/i18n"
 
@@ -25,6 +26,9 @@ function readProblem() {
   return msg("Couldn't sign you in. Try again.")
 }
 const problem = readProblem()
+// Google and Apple come back without it, and it's still kept then. Coming here any other way starts afresh.
+const starter = readStarter(params.get("to"))
+if (starter || !params.has("error")) keepStarter(starter)
 // Shown once, not again after a reload.
 if (problem) history.replaceState(null, "", location.pathname + location.hash)
 

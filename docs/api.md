@@ -4,7 +4,7 @@ All under `/api`, JSON in and out, signed in with an http-only session cookie. B
 Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 
 - Someone else's itinerary answers 404, exactly like one that doesn't exist.
-- Errors: `{ "error": { "code", "message" } }` with 400 `bad_request`, 401 `unauthorized`, 403 `forbidden`, 404 `not_found`,
+- Errors: `{ "error": { "code", "message" } }` with 400 `bad_request`, 401 `unauthorized`, 402 `plan_required`, 403 `forbidden`, 404 `not_found`,
   409 `conflict`, 413 `too_large`, 422 `limit_reached`, 503 `unavailable`, 500 `internal`.
 - The browser makes the ids, so every request can safely be sent again: creating something that already exists with the same id
   answers 200 with what's there and changes nothing, `PUT`s give the same result twice, and deleting something already gone
@@ -12,6 +12,8 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 - One itinerary holds up to 4 MB as JSON, and one account about 20 MB in the database (`LIMITS`). A change that goes over answers 422
   `limit_reached` and saves nothing; deleting always works.
 - Signing up with an address that already has an account says so. Hiding that would mean confirming every address by email before the first login.
+- Plans (`server/plans.ts`) are checked on the server for every request. On Free, reading trips and deleting whole ones works; any other change
+  answers 402. Limits are counted in the database, in one step, so asking many times at once doesn't get past them. Until `SKYHOP_PLANS` is on, everyone can save.
 - Every change inside an itinerary also moves its `updatedAt` forward.
 
 | Method and path | Body | Answer | |
@@ -27,7 +29,7 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 | `GET /me/avatar` | | the image | `ETag`, private cache |
 | `DELETE /me/avatar` | | 204 | |
 | `GET /fares?start&goal&start_time` | | `{ items }` | Train routes in Japan from NAVITIME, never stored. 20 a day per person. 503 without `NAVITIME_API_KEY` |
-| `POST /chat` | `AskSky` | `SkyEvent`s, one JSON object per line | A question for Sky, the AI. 30 a day per person. Without `GEMINI_API_KEY` and `MONID_API_KEY`, always the same sample, or 503 on Vercel |
+| `POST /chat` | `AskSky` | `SkyEvent`s, one JSON object per line | A question for Sky, the AI. Free: one, ever. Plus: 100 a month. Premium: no limit. Everyone: at most 60 an hour. Before the plans start, 30 a day. It isn't counted if Sky fails before answering. Without `GEMINI_API_KEY` and `MONID_API_KEY`, always the same sample, or 503 on Vercel |
 | `GET /site-photo?url` | | `{ image, description }` | What a hotel's own website shows in link previews. Only public addresses are visited |
 | `GET /yelp-photo?name&lat&lng` | | `{ enabled, photo }` | `enabled` is false without `YELP_API_KEY` |
 | `GET /itineraries` | | `ItineraryList` | Oldest first |

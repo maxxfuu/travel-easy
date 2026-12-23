@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { errorText } from "@/lib/api"
 import type { SentFile } from "@/lib/chat-files"
 import { msg, type Message } from "@/lib/i18n"
+import { refreshAccess } from "@/lib/library"
 import { askSky, locate, type FoundSpot } from "@/lib/sky"
 import { deleteChat, lastChat, listChats, loadChat, newChat, restoreChat, saveChat, type Chat, type Turn } from "@/lib/sky-chat"
 import { spotPicker } from "@/lib/spot-picker"
@@ -105,6 +106,8 @@ export function useSky(itineraryId: string, places: Place[], days: Day[]) {
       if (signal.aborted) return
       update(() => ({ error: errorText(e) }))
       setStep(null)
+    } finally {
+      void refreshAccess()
     }
   }
 
