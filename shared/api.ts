@@ -146,6 +146,8 @@ export const Language = z.enum(["en", "zh", "es"])
 /** What Sky can read. Other text files go as plain text. */
 export const FILE_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain"] as const
 
+export const StartCheckout = z.object({ plan: z.enum(["plus", "premium"]), every: z.enum(["month", "year"]) })
+
 /** A question for Sky, the AI, with what's planned. */
 export const AskSky = z.object({
   question: text(2000).trim().min(1),
@@ -229,6 +231,10 @@ export type Access = {
   plan: Plan | null
   /** When it ends, if it does. */
   endsAt: string | null
+  /** When it's paid for again, if it goes on. */
+  renewsAt: string | null
+  /** Whether they pay for it themselves, so they can change or cancel it. */
+  paid: boolean
   saves: boolean
   /** Questions for Sky. Null: no limit. */
   sky: { max: number; left: number; per: "once" | "day" | "month" } | null
@@ -238,7 +244,9 @@ export type ItinerarySummary = { id: string; name: string | null; placeCount: nu
 export type ItineraryList = { currentId: string | null; itineraries: ItinerarySummary[] }
 export type FullItinerary = Trip & { id: string; name: string | null; createdAt: string; updatedAt: string }
 /** Which ways of signing in are set up on this server. */
-export type Config = { google: boolean; apple: boolean; passwordReset: boolean; /** Google and Apple also work from the Mac app. */ macApp: boolean }
+export type Config = { google: boolean; apple: boolean; passwordReset: boolean; /** Google and Apple also work from the Mac app. */ macApp: boolean; /** Plans can be bought. */ payments: boolean }
+/** A page at Polar to go to. */
+export type PageLink = { url: string }
 
 export type ErrorCode = "bad_request" | "unauthorized" | "forbidden" | "not_found" | "conflict" | "too_large" | "limit_reached" | "plan_required" | "unavailable" | "internal"
 export type ApiError = { error: { code: ErrorCode; message: string } }

@@ -1,10 +1,12 @@
 import { createHmac } from "node:crypto"
-import { and, eq, gt, isNull, or } from "drizzle-orm"
+import { and, eq, gt, isNotNull, isNull, lt, or } from "drizzle-orm"
 import { createMiddleware } from "hono/factory"
 import type { Access, Plan } from "../shared/api.js"
 import type { Db } from "./db/client.js"
-import { subscription } from "./db/schema.js"
+import { subscription, user } from "./db/schema.js"
 import { ApiFailure, type Env } from "./http.js"
+import { canPay, paidBy } from "./polar.js"
+import { lockUser } from "./session.js"
 import { countOf, countOne, today, uncountOne } from "./usage.js"
 
 /**
@@ -34,13 +36,58 @@ const NETWORK_USED = "Too many free tries from this network today. Try again tom
 /** SKYHOP_PLANS turns the plans on. Anything that isn't clearly "off" does, so a typing mistake never gives them away. */
 const plansOn = () => !["", "off", "false", "no", "0"].includes((process.env.SKYHOP_PLANS ?? "").trim().toLowerCase())
 
+/** Whether people can buy a plan here. */
+export const sellsPlans = () => plansOn() && canPay()
+
+/** How long a plan goes on after it should have been paid again, if Polar's message about that doesn't come. */
+const LATE_MS = 3 * 86_400_000
+
+type Has = { plan: Plan; endsAt: Date | null; renewsAt: Date | null; paid: boolean }
+
 /** Without a row, or once it has ended, someone is on Free. */
-async function planOf(db: Db, userId: string): Promise<{ plan: Plan; endsAt: Date | null }> {
+async function planOf(db: Db, userId: string): Promise<Has> {
   const [found] = await db
-    .select({ plan: subscription.plan, endsAt: subscription.endsAt })
+    .select({ plan: subscription.plan, endsAt: subscription.endsAt, renewsAt: subscription.renewsAt, polarId: subscription.polarId })
     .from(subscription)
-    .where(and(eq(subscription.userId, userId), or(isNull(subscription.endsAt), gt(subscription.endsAt, new Date()))))
-  return found ?? { plan: "free", endsAt: null }
+    .where(
+      and(
+        eq(subscription.userId, userId),
+        or(isNull(subscription.endsAt), gt(subscription.endsAt, new Date())),
+        or(isNull(subscription.renewsAt), gt(subscription.renewsAt, new Date(Date.now() - LATE_MS))),
+      ),
+    )
+  if (!found) return { plan: "free", endsAt: null, renewsAt: null, paid: false }
+  const { polarId, ...rest } = found
+  return { ...rest, paid: polarId !== null }
+}
+
+/**
+ * Makes someone's plan what Polar says they pay for. The only place that writes to `subscription`. A plan we gave them
+ * ourselves stays, unless they pay for one. Two at once wait for each other, so an older answer can't win.
+ */
+export async function syncPlan(db: Db, userId: string) {
+  const isThere = await db.transaction(async (tx) => {
+    const [found] = await tx.select({ id: user.id }).from(user).where(eq(user.id, userId))
+    if (!found) return false
+    await lockUser(tx, userId)
+    const paid = await paidBy(userId)
+    if (!paid) await tx.delete(subscription).where(and(eq(subscription.userId, userId), isNotNull(subscription.polarId)))
+    else {
+      const set = { plan: paid.plan, endsAt: paid.endsAt, renewsAt: paid.renewsAt, polarId: paid.id, updatedAt: new Date() }
+      await tx.insert(subscription).values({ userId, ...set }).onConflictDoUpdate({ target: subscription.userId, set })
+    }
+    return true
+  })
+  // They deleted their account with the payment page still open.
+  if (!isThere && (await paidBy(userId))) console.error("polar: someone pays for an account that's gone. Cancel and refund it in Polar.")
+}
+
+/** Asks Polar about a renewal it should have told us about by now. */
+async function catchUp(db: Db, userId: string) {
+  if (!canPay()) return
+  const late = and(eq(subscription.userId, userId), isNotNull(subscription.polarId), lt(subscription.renewsAt, new Date()))
+  const [found] = await db.select({ userId: subscription.userId }).from(subscription).where(late)
+  if (found) await syncPlan(db, userId).catch(() => {}) // Next time, then.
 }
 
 /** Only the server can make or recognise these, so the table doesn't say whose address it was. */
@@ -71,17 +118,20 @@ function skyCounter(who: Person, per: "once" | "day" | "month") {
 }
 
 async function rulesFor(db: Db, userId: string) {
-  if (!plansOn()) return { plan: null, endsAt: null, ...BEFORE }
-  const { plan, endsAt } = await planOf(db, userId)
-  return { plan, endsAt, ...PLANS[plan] }
+  if (!plansOn()) return { plan: null, endsAt: null, renewsAt: null, paid: false, ...BEFORE }
+  const has = await planOf(db, userId)
+  return { ...has, ...PLANS[has.plan] }
 }
 
 /** What the app shows. It's worked out again for each request that needs it. */
 export async function accessOf(db: Db, who: Person): Promise<Access> {
-  const { plan, endsAt, saves, sky } = await rulesFor(db, who.id)
+  await catchUp(db, who.id)
+  const { plan, endsAt, renewsAt, paid, saves, sky } = await rulesFor(db, who.id)
   return {
     plan,
     endsAt: endsAt?.toISOString() ?? null,
+    renewsAt: renewsAt?.toISOString() ?? null,
+    paid,
     saves,
     sky: sky && { max: sky.max, per: sky.per, left: Math.max(0, sky.max - (await countOf(db, skyCounter(who, sky.per)))) },
   }

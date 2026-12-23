@@ -8,6 +8,7 @@ import * as schema from "./db/schema.js"
 import { canSendEmail, sendPasswordReset } from "./email.js"
 import { forLog } from "./http.js"
 import { macSignIn } from "./mac.js"
+import { canPay, forgetCustomer } from "./polar.js"
 
 const DAY = 60 * 60 * 24
 
@@ -54,7 +55,7 @@ const apple = () => {
 }
 
 /** Which ways of signing in are set up on this server. */
-export const authConfig = (): Config => ({ google: google() !== null, apple: apple() !== null, passwordReset: canSendEmail(), macApp: true })
+export const authConfig = (): Omit<Config, "payments"> => ({ google: google() !== null, apple: apple() !== null, passwordReset: canSendEmail(), macApp: true })
 
 /** The addresses Vercel gives this deployment, the one people use first. */
 function hostedUrls() {
@@ -146,7 +147,15 @@ export function createAuth(db: Db, { production = process.env.NODE_ENV === "prod
     },
     // No cookie cache: signing out and deleting an account work at once, everywhere.
     session: { expiresIn: 30 * DAY, updateAge: DAY, cookieCache: { enabled: false } },
-    user: { deleteUser: { enabled: true } },
+    user: {
+      deleteUser: {
+        enabled: true,
+        // First, or they'd go on paying for an account that's gone. If Polar doesn't answer, the account stays and they can try again.
+        beforeDelete: async ({ id }) => {
+          if (canPay()) await forgetCustomer(id)
+        },
+      },
+    },
     rateLimit: {
       enabled: production,
       storage: "database",

@@ -175,4 +175,30 @@ Trips they saved before stay: they can open and delete them, but not change them
 
    For a plan that ends, also set `ends_at`. To take one away: `delete from subscription where user_id = (select id from "user" where email = '...');`
    First check that the address is really theirs, since signing up doesn't confirm it.
-2. In Vercel, set `SKYHOP_PLANS` to `on` for **Production**, and redeploy. To turn it off again, set it to `off` and redeploy.
+2. Set up payments, below.
+3. In Vercel, set `SKYHOP_PLANS` to `on` for **Production**, and redeploy. To turn it off again, set it to `off` and redeploy.
+
+### Payments with Polar
+
+[Polar](https://polar.sh) takes the payments. Its test version, the [sandbox](https://sandbox.polar.sh), is a separate account with separate keys and takes test cards.
+
+1. Make four subscription products in US dollars. Their **external ID** is how SkyHop finds them, so it must be exactly this. Polar's API or command line tool can set it:
+
+   | External ID | Every | Price |
+   | --- | --- | --- |
+   | `plus-month` | month | 39.99 |
+   | `plus-year` | year | 399.90 |
+   | `premium-month` | month | 59.99 |
+   | `premium-year` | year | 599.90 |
+
+2. Make an access token with exactly `checkouts:write`, `customer_sessions:write` and `customers:write`. That's `POLAR_ACCESS_TOKEN`.
+3. Add a webhook to `https://your-site/api/payments/webhook`, format **Raw**, with the events `customer.state_changed` and `subscription.updated`. Its secret is `POLAR_WEBHOOK_SECRET`.
+4. In Vercel, add both for **Production** and redeploy. Leave `POLAR_ENVIRONMENT` empty: with `sandbox`, the live site refuses to sell, as test cards would give everyone a plan.
+
+To try it on your own computer, put a sandbox token and `POLAR_ENVIRONMENT=sandbox` in `.env.local`, with the secret from `polar webhook listen --print-secret`. While the dev server runs, keep this open too:
+
+```bash
+polar webhook listen http://localhost:5173/api/payments/webhook
+```
+
+Pay with card `4242 4242 4242 4242`, any later date and any CVC. Polar refuses made-up addresses like `@example.com`, so type a real one on its page.

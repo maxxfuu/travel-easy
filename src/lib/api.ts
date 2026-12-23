@@ -1,4 +1,4 @@
-import type { ApiError, Config, CreateItinerary, ErrorCode, FullItinerary, ItineraryList, Me, UpdateMe, UpdateSettings } from "@shared/api"
+import type { Access, ApiError, Config, CreateItinerary, ErrorCode, FullItinerary, ItineraryList, Me, PageLink, StartCheckout, UpdateMe, UpdateSettings } from "@shared/api"
 import type { z } from "zod"
 import { getLang, msg, t, tr, type Message } from "./i18n"
 
@@ -79,6 +79,12 @@ export function failureOf(status: number, text: string): ApiRequestError {
 }
 
 export const getConfig = () => request<Config>("GET", "/config")
+
+/** Polar's page to pay for a plan, or to change the one they pay for already. */
+export const startCheckout = (body: z.input<typeof StartCheckout>) => request<PageLink>("POST", "/payments/checkout", body)
+export const openPortal = () => request<PageLink>("POST", "/payments/portal")
+/** Asks Polar what they pay for now, without waiting for its message to the server. */
+export const checkPlan = () => request<Access>("POST", "/payments/check")
 
 export const getMe = () => request<Me>("GET", "/me")
 export const updateMe = (patch: z.input<typeof UpdateMe>) => request<Me>("PATCH", "/me", patch)

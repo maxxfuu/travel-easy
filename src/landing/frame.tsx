@@ -125,8 +125,8 @@ export function Footer() {
           <a href="/terms" className={LINK}>
             {t("Terms")}
           </a>
-          <a href="mailto:me@maxxfuu.com" className={LINK}>
-            me@maxxfuu.com
+          <a href="mailto:founders@skyhop.now" className={LINK}>
+            founders@skyhop.now
           </a>
         </nav>
         <LanguageSwitch />

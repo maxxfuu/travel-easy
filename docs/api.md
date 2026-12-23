@@ -29,6 +29,10 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 | `GET /me/avatar` | | the image | `ETag`, private cache |
 | `DELETE /me/avatar` | | 204 | |
 | `GET /fares?start&goal&start_time` | | `{ items }` | Train routes in Japan from NAVITIME, never stored. 20 a day per person. 503 without `NAVITIME_API_KEY` |
+| `POST /payments/checkout` | `StartCheckout` | `PageLink` | Polar's page to pay for a plan, or to change the one they pay for already. 503 until plans can be bought: `payments` in `GET /config` says so |
+| `POST /payments/portal` | - | `PageLink` | Polar's page to change plan or card, or cancel |
+| `POST /payments/check` | - | `Access` | Asks Polar what they pay for now, for someone who just came back from it |
+| `POST /payments/webhook` | Polar's own | 202 | Only for Polar: the signature is checked, and who it's about is all that's used. No login |
 | `POST /chat` | `AskSky` | `SkyEvent`s, one JSON object per line | A question for Sky, the AI. Free: one, ever. Plus: 100 a month. Premium: no limit. Everyone: at most 60 an hour. Before the plans start, 30 a day. It isn't counted if Sky fails before answering. Without `GEMINI_API_KEY` and `MONID_API_KEY`, always the same sample, or 503 on Vercel |
 | `GET /site-photo?url` | | `{ image, description }` | What a hotel's own website shows in link previews. Only public addresses are visited |
 | `GET /yelp-photo?name&lat&lng` | | `{ enabled, photo }` | `enabled` is false without `YELP_API_KEY` |

@@ -43,6 +43,9 @@ const inside = (id: string): Call[] => [
   ["PUT", `/itineraries/${id}/days/d9/route`, { placeIds: [], legs: [] }],
 ]
 const outside: Call[] = [
+  ["POST", "/payments/checkout", { plan: "plus", every: "month" }],
+  ["POST", "/payments/portal"],
+  ["POST", "/payments/check"],
   ["GET", "/me"],
   ["PATCH", "/me", { name: "Taken" }],
   ["PATCH", "/me/settings", { sidebarWidth: 300 }],

@@ -113,10 +113,12 @@ Every real question costs money, so anything that calls Gemini or Monid must go 
 | Saves trips | No, gone when the page closes | Yes | Yes |
 
 - What each plan allows is in `server/plans.ts`. Prices and promises are in `src/landing/pricing.tsx`. Keep the two the same.
-- **They're off until `SKYHOP_PLANS` is `on`.** Payments don't exist yet, so turning them on would leave everyone on Free and unable to save.
+- **They're off until `SKYHOP_PLANS` is `on`.** Without payments set up too, that would leave everyone on Free and unable to save.
   Until then everyone can save, and ask Sky 30 times a day.
-- The `subscription` table says who has which plan. No row, or one that has ended, means Free. Only the server may write to it: never
-  add a way for a request to set a plan, except a payment webhook whose signature is checked.
+- The `subscription` table says who has which plan. No row, or one that has ended, means Free. Only `syncPlan` writes to it, with
+  what Polar says someone pays for. Never add a way for a request to set a plan.
+- [Polar](https://polar.sh) takes the payments (`server/polar.ts`, `server/routes/payments.ts`, `src/lib/purchase.ts`). Its webhook only says who changed; the server then
+  asks Polar what they have. Deleting an account cancels the subscription first. Setting it up: [docs/deploy.md](docs/deploy.md).
 - `requireSaving` refuses every change to a trip on Free, new routes under `/itineraries` included. Reading, and deleting a whole trip, always work.
 - On Free, trips and their chats are only in memory (`src/lib/tab-store.ts`), so a browser that reopens closed tabs can't bring them back. Don't write them to `localStorage` or `sessionStorage`.
 - `GET /me` tells the app what's allowed, in `access`. That's only for showing it. Hiding a button protects nothing: the server must refuse too.
@@ -185,9 +187,9 @@ the Supabase project. None of them are needed to develop.
 
 Update this part when it changes.
 
-- **Payments aren't connected.** The pricing section is on the landing page, but its buttons only lead to signing up. Next is a checkout, and a webhook that writes to `subscription`.
-- **Before `SKYHOP_PLANS` is turned on:** the FAQ (`src/landing/questions.tsx`) and `terms.html` still say SkyHop is free, and the Mac app doesn't know about plans yet, so saving there would fail for people on Free.
-- **The Mac download** on the site doesn't work for visitors yet, because the installer is in a private repo.
+- **Payments are built, but not live.** Buying Plus, cancelling it and deleting the account work in Polar's sandbox. The live Polar account has the products and the webhook, but nothing is sold while `SKYHOP_PLANS` is off.
+- **Before `SKYHOP_PLANS` is turned on:** the Mac app doesn't know about plans yet, so saving there would fail for people on Free.
+- **Every download button says "Coming Soon!"**, also the Mac's: its installer is in a private repo and Apple hasn't checked it yet. The old link and install steps are in the git history of `src/landing/download.tsx`.
 - Signing up doesn't confirm the email address.
 
 ## For AI agents

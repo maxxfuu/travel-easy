@@ -19,7 +19,7 @@ class FakeStorage {
   }
 }
 
-const ACCESS: Access = { plan: null, endsAt: null, saves: true, sky: { max: 30, left: 30, per: "day" } }
+const ACCESS: Access = { plan: null, endsAt: null, renewsAt: null, paid: false, saves: true, sky: { max: 30, left: 30, per: "day" } }
 
 type Change = { method: string; path: string; body?: unknown }
 type Sent = Change[]
@@ -35,6 +35,7 @@ beforeEach(() => {
   // Just enough of a page for the language and the outbox.
   const node = { appendChild: () => {} }
   vi.stubGlobal("addEventListener", () => {})
+  vi.stubGlobal("location", { search: "", pathname: "/app", hash: "" })
   vi.stubGlobal("document", { documentElement: {}, head: node, createElement: () => node, createTextNode: () => node, addEventListener: () => {} })
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -523,7 +524,7 @@ describe("with an account", () => {
   }
   const lines = (sent: Sent) => sent.map((c) => `${c.method} ${c.path}`)
 
-  const FREE: Access = { plan: "free", endsAt: null, saves: false, sky: { max: 1, left: 1, per: "once" } }
+  const FREE: Access = { plan: "free", endsAt: null, renewsAt: null, paid: false, saves: false, sky: { max: 1, left: 1, per: "once" } }
 
   test("on Free, trips stay in this tab, and everything is saved after an upgrade", async () => {
     const saved = [blank("a", { name: "Saved before" })]

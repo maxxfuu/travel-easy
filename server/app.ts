@@ -6,12 +6,13 @@ import { user } from "./db/schema.js"
 import { ApiFailure, forLog, type Deps, type Env } from "./http.js"
 import { authConfig } from "./auth.js"
 import { startMacSignIn } from "./mac.js"
-import { requireSaving } from "./plans.js"
+import { requireSaving, sellsPlans } from "./plans.js"
 import { requireUser, sameOrigin } from "./session.js"
 import { chat } from "./routes/chat.js"
 import { lookups } from "./routes/lookups.js"
 import { itineraries } from "./routes/itineraries.js"
 import { me } from "./routes/me.js"
+import { payments } from "./routes/payments.js"
 
 const failure = (code: ApiError["error"]["code"], message: string): ApiError => ({ error: { code, message } })
 
@@ -33,7 +34,7 @@ export function createApp({ db, auth }: Deps) {
     await db.select({ id: user.id }).from(user).limit(1)
     return c.json({ ok: true })
   })
-  app.get("/config", (c) => c.json(authConfig() satisfies Config))
+  app.get("/config", (c) => c.json({ ...authConfig(), payments: sellsPlans() } satisfies Config))
   app.get("/auth/mac/start", startMacSignIn)
   app.on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
 
@@ -42,6 +43,7 @@ export function createApp({ db, auth }: Deps) {
   app.use("/chat", sameOrigin, requireUser)
   app.route("/chat", chat)
   app.route("/me", me)
+  app.route("/payments", payments)
   app.route("/itineraries", itineraries)
   app.route("/", lookups)
 

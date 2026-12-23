@@ -144,6 +144,10 @@ export const subscription = pgTable(
     plan: text("plan", { enum: ["plus", "premium"] }).notNull(),
     /** Paid until then. Null: no end. */
     endsAt: at("ends_at"),
+    /** When Polar charges them again. */
+    renewsAt: at("renews_at"),
+    /** The subscription at Polar. Null for a plan we gave someone, which Polar has no say over. */
+    polarId: text("polar_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

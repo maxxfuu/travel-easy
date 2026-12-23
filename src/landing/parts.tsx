@@ -179,20 +179,3 @@ export function Cursor({ x, y, down }: { x: number; y: number; down?: boolean })
     </svg>
   )
 }
-
-/** The thing being dragged in a drawing. */
-export function Dragged({ x, y, show, className, children }: { x: number; y: number; show: boolean; className: string; children: React.ReactNode }) {
-  return (
-    <span
-      data-show={show || undefined}
-      style={{ transform: `translate(${x}px, ${y}px)` }}
-      className={cn(
-        "absolute top-0 left-0 z-20 rounded-lg opacity-0 transition-[transform,opacity] duration-[1000ms,120ms] ease-in-out data-show:opacity-100 motion-reduce:transition-none",
-        PANEL,
-        className,
-      )}
-    >
-      {children}
-    </span>
-  )
-}

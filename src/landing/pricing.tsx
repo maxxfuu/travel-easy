@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { msg, t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { purchaseLink } from "@/lib/purchase"
 import { LOGIN } from "./frame"
 import { Reveal } from "./parts"
 
@@ -24,6 +25,7 @@ const PLANS = [
     ],
   },
   {
+    id: "plus" as const,
     name: msg("Plus"),
     text: msg("For your next trip, planned with AI."),
     price: 39.99,
@@ -36,6 +38,7 @@ const PLANS = [
     ],
   },
   {
+    id: "premium" as const,
     name: msg("Premium"),
     text: msg("For people who are always planning."),
     price: 59.99,
@@ -85,7 +88,7 @@ export function Pricing({ className }: { className?: string }) {
   )
 }
 
-function Plan({ name, text, price, action, recommended, included, billing }: (typeof PLANS)[number] & { billing: Billing }) {
+function Plan({ id, name, text, price, action, recommended, included, billing }: (typeof PLANS)[number] & { billing: Billing }) {
   const annual = billing === "annual"
   const soft = recommended ? "text-white/85" : "text-muted-foreground"
   return (
@@ -112,7 +115,7 @@ function Plan({ name, text, price, action, recommended, included, billing }: (ty
         variant={recommended ? "default" : "secondary"}
         className={cn("mt-6 w-full rounded-full", recommended && "bg-white text-[#0058b3] hover:bg-white/90 focus-visible:ring-white/60")}
         nativeButton={false}
-        render={<a href={LOGIN} />}
+        render={<a href={id ? purchaseLink({ plan: id, every: annual ? "year" : "month" }) : LOGIN} />}
       >
         {t(action)} <ArrowRightIcon />
       </Button>

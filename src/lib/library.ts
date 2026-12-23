@@ -6,6 +6,8 @@ import type { z } from "zod"
 import { ApiRequestError, createItinerary as sendItinerary, errorText, getItineraries, getItinerary, getMe, updateMe, updateSettings, uploadAvatar } from "./api"
 import { applyChange, cleanItineraryName, downloadItinerary, newItinerary, toTrip, type Itinerary } from "./itinerary"
 import { defaultName, getLang, msg, setLang, t, type Lang } from "./i18n"
+import { PLAN_NAMES } from "./plans"
+import { goPay, planAfterPolar } from "./purchase"
 import { keepStarter, keptStarter, setWelcome, STARTERS } from "./starter"
 import { holdOutbox, moveWaiting, openOutbox, USER_KEY, type Change, type Entry, type Outbox } from "./sync"
 
@@ -209,7 +211,12 @@ async function begin() {
   } catch {
     localStorage.removeItem(USER_KEY) // full: better no name than the wrong one
   }
-  const { access } = me
+  // Before anything is kept anywhere: a new plan may save trips.
+  await goPay().catch((e: unknown) => void toast.error(t("Couldn't open the payment page"), { description: errorText(e) }))
+  const polar = await planAfterPolar(me.access)
+  const access = polar && polar !== "waiting" ? polar.access : me.access
+  if (polar === "waiting") toast.info(t("Your payment is on its way"), { description: t("Your plan starts as soon as it arrives. This can take a few minutes.") })
+  else if (polar?.isNew && access.plan && access.plan !== "free") toast.success(t("You're on {plan}", { plan: t(PLAN_NAMES[access.plan]) }))
   moveWaiting(userId, access.saves)
   prefs = openBox(userId)
   box = access.saves ? prefs : holdOutbox(userId)

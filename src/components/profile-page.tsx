@@ -13,13 +13,14 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { UserAvatar } from "@/components/user-avatar"
 import { changeUser, useUser } from "@/hooks/use-user"
-import { ApiRequestError, deleteAvatar, errorText, updateMe, uploadAvatar } from "@/lib/api"
+import { ApiRequestError, deleteAvatar, errorText, openPortal, updateMe, uploadAvatar } from "@/lib/api"
 import { authClient, failureOf, failureText } from "@/lib/auth-client"
 import { avatarImage } from "@/lib/avatar-image"
 import { useGoogle } from "@/lib/google"
 import { locale, t, tr, useLang } from "@/lib/i18n"
 import { chooseLang, useAccess } from "@/lib/library"
 import { PLAN_NAMES, seePlans } from "@/lib/plans"
+import { leaveTo } from "@/lib/purchase"
 import { setLook, useLook, useSystemStill } from "@/lib/look"
 import { closeProfile, focusOpener } from "@/lib/page"
 import { forgetChats } from "@/lib/sky-chat"
@@ -131,20 +132,39 @@ export function ProfilePage() {
 /** Which plan they have and what's left of it. Nothing until the plans start. */
 function YourPlan() {
   const access = useAccess()
+  const [opening, setOpening] = useState(false)
   if (!access?.plan) return null
-  const { plan, endsAt, sky } = access
+  const { plan, endsAt, renewsAt, paid, sky } = access
+  const day = (at: string) => new Date(at).toLocaleDateString(locale(), { dateStyle: "long" })
+  const manage = async () => {
+    setOpening(true)
+    try {
+      await leaveTo((await openPortal()).url)
+    } catch (e) {
+      toast.error(t("Couldn't open your subscription"), { description: reason(e) })
+    }
+    setOpening(false)
+  }
   return (
     <Section title={t("Plan")}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-4">
         <div className="grid gap-0.5">
           <p className="font-medium">{t(PLAN_NAMES[plan])}</p>
-          {endsAt && <p className="text-sm text-muted-foreground">{t("Until {date}", { date: new Date(endsAt).toLocaleDateString(locale(), { dateStyle: "long" }) })}</p>}
+          {endsAt && <p className="text-sm text-muted-foreground">{t("Until {date}", { date: day(endsAt) })}</p>}
+          {renewsAt && <p className="text-sm text-muted-foreground">{t("Renews on {date}", { date: day(renewsAt) })}</p>}
         </div>
-        {plan !== "premium" && (
-          <Button variant="outline" className="pointer-coarse:h-10" onClick={seePlans}>
-            {t("See plans")}
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-1.5">
+          {paid && (
+            <Button variant="outline" disabled={opening} focusableWhenDisabled className="data-disabled:opacity-50 pointer-coarse:h-10" onClick={() => void manage()}>
+              {t("Manage subscription")}
+            </Button>
+          )}
+          {plan !== "premium" && (
+            <Button variant="outline" className="pointer-coarse:h-10" onClick={seePlans}>
+              {t("See plans")}
+            </Button>
+          )}
+        </div>
       </div>
       <Row title={t("Questions for Sky")}>
         <span className="text-sm text-muted-foreground">{!sky ? t("Unlimited") : sky.per === "once" ? t("{n} of {max} left", { n: sky.left, max: sky.max }) : t("{n} of {max} left this month", { n: sky.left, max: sky.max })}</span>

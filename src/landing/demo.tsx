@@ -1,18 +1,18 @@
 import { useEffect, useRef, useSyncExternalStore } from "react"
-import { BikeIcon, CalendarDaysIcon, FootprintsIcon, LandmarkIcon, MapPinIcon, PanelLeftIcon, RotateCcwIcon, SearchIcon, TrainFrontIcon } from "lucide-react"
+import { ArrowUpIcon, BikeIcon, CalendarDaysIcon, CheckIcon, DownloadIcon, FootprintsIcon, MapPinIcon, PanelLeftIcon, RotateCcwIcon, SearchIcon, SlidersHorizontalIcon, SparklesIcon, TrainFrontIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { count, dateLocale, getLang, msg, t as say, tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { typed, useLoop } from "./loop"
-import { Cursor, Dot, Dragged, FADE, Fit, MapArt, PANEL, PICKED, Pin, PlayButton, RouteLine, Spinner, Status, Sub, Time } from "./parts"
+import { Caret, Cursor, Dot, FADE, Fit, MapArt, PANEL, PICKED, Pin, PlayButton, RouteLine, Spinner, Status, Sub, Time } from "./parts"
 
 const SCENE = 5000
 const SCENES = [
-  { name: msg("Find"), caption: msg("Search it, and it's on the map.") },
-  { name: msg("Sort"), caption: msg("Drag places where they belong.") },
-  { name: msg("Plan"), caption: msg("Give each day its stops.") },
+  { name: msg("Ask"), caption: msg("Ask Sky, the AI, where locals go.") },
+  { name: msg("Find"), caption: msg("See its finds on your map.") },
   { name: msg("Route"), caption: msg("Get the quickest way round.") },
   { name: msg("Go"), caption: msg("Follow along, stop by stop.") },
+  { name: msg("Share"), caption: msg("Send the trip to a friend.") },
 ]
 
 /** Positions are in the map area, which is 790 × 600. */
@@ -43,24 +43,25 @@ const usePhone = () =>
 
 export function Demo() {
   const small = usePhone()
-  const { ref, t, playing, running, seeks, toggle, play, seek } = useLoop(SCENE * SCENES.length, SCENE * 3 + 4200)
+  const { ref, t, playing, running, seeks, toggle, play, seek } = useLoop(SCENE * SCENES.length, SCENE * 2 + 4200)
   const scene = Math.floor(t / SCENE)
   const s = t % SCENE
-  // Sidebar scenes look left; once something happens on the map, look there.
-  const onMap = scene > 2 || (scene === 0 && s > 2900)
+  // The chat is on the right. After that, the sidebar first, and then what happens on the map.
+  const look = scene < 2 ? 560 : (scene === 2 && s > 1400) || scene === 3 || (scene === 4 && s > 1900) ? 405 : 0
 
   return (
     <div className="mx-auto max-w-6xl px-3 pb-16 sm:px-6 sm:pb-20" ref={ref}>
       <div className="overflow-hidden rounded-xl bg-linear-to-br from-[#0070e0] via-[#22b1ff] to-[#b9ecff] shadow-2xl ring-1 shadow-sky-950/15 ring-foreground/10 sm:rounded-2xl dark:from-[#0b3d6e] dark:via-[#1a2a38] dark:to-[#202327] dark:shadow-black">
-        <Fit width={small ? PHONE : 1200} height={690} label={say("Demo of SkyHop: finding places in Kyoto, sorting them, and planning the best route for a day")}>
+        <Fit width={small ? PHONE : 1200} height={690} label={say("Demo of SkyHop: asking the AI for places in Kyoto, planning the best route for a day, and sending the trip to a friend")}>
           <div className="absolute inset-x-20 top-10 h-[600px] overflow-hidden rounded-xl bg-background shadow-2xl ring-1 shadow-sky-950/25 ring-foreground/10 max-sm:inset-x-5 dark:shadow-black">
             <div
-              style={{ transform: small && onMap ? "translateX(-405px)" : undefined }}
+              style={{ transform: small && look ? `translateX(-${look}px)` : undefined }}
               className="relative flex h-full w-[1040px] transition-transform duration-600 ease-in-out motion-reduce:transition-none"
             >
               <Sidebar scene={scene} s={s} />
               <Map scene={scene} s={s} />
-              {scene === 1 && <Drag s={s} />}
+              {scene < 2 && <Chat scene={scene} s={s} />}
+              {scene === 4 && <Export s={s} />}
             </div>
           </div>
           <Caption key={scene} text={say(SCENES[scene].caption)} s={s} />
@@ -135,12 +136,14 @@ function Caption({ text, s }: { text: string; s: number }) {
   )
 }
 
+/** What Sky finds, in the order it's added. */
+const FOUND = [1, 2, 3]
+const isFound = (i: number, scene: number, s: number) => scene > 1 || (scene === 1 && s > 500 + i * 300)
+const isAdded = (i: number, scene: number, s: number) => scene > 1 || (scene === 1 && s > 1900 + i * 550)
+
 function Sidebar({ scene, s }: { scene: number; s: number }) {
   const days = scene >= 2
-  const searching = scene === 0 && s < 3400
-  const query = searching ? typed("fushimi inari", s, 700) : ""
-  const added = scene > 0 || s > 3400
-  const moved = scene > 1 || (scene === 1 && s > 3100)
+  const added = (i: number) => isAdded(i, scene, s)
   return (
     <div className="relative flex w-[250px] shrink-0 flex-col gap-[11px] border-r bg-sidebar px-3 py-3.5">
       <span className="flex gap-2 px-0.5 pb-[3px]">
@@ -148,21 +151,9 @@ function Sidebar({ scene, s }: { scene: number; s: number }) {
         <i className="size-3 rounded-full bg-[#febc2e]" />
         <i className="size-3 rounded-full bg-[#28c840]" />
       </span>
-      <div
-        data-on={(searching && s > 400) || undefined}
-        className="flex h-8 items-center gap-2 rounded-lg bg-background px-2.5 text-muted-foreground ring-1 ring-border transition-shadow duration-150 data-on:ring-3 data-on:ring-ring/50"
-      >
+      <div className="flex h-8 items-center gap-2 rounded-lg bg-background px-2.5 text-muted-foreground ring-1 ring-border">
         <SearchIcon className="size-3.5" />
-        <span className={cn(query && "text-foreground")}>{query || say("Search places")}</span>
-      </div>
-      <div data-show={(searching && s > 1900) || undefined} className={cn("absolute inset-x-3 top-[82px] z-10 rounded-xl p-1.5", PANEL, FADE)}>
-        <span className={cn("flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors", s > 2700 && PICKED)}>
-          <LandmarkIcon className="size-4 text-primary" />
-          <span className="font-semibold">
-            Fushimi Inari
-            <Sub>{say("Shrine in Kyoto, Japan")}</Sub>
-          </span>
-        </span>
+        <span>{say("Search places")}</span>
       </div>
       <div className="relative grid grid-cols-2 rounded-lg bg-muted p-[3px] font-medium">
         <span
@@ -186,9 +177,9 @@ function Sidebar({ scene, s }: { scene: number; s: number }) {
           </b>
           {STOPS.map((p, i) => {
             const leg = LEGS[i - 1]
-            const routed = scene > 3 || (scene === 3 && s > 2200 + i * 350)
+            const routed = scene > 2 || s > 2200 + i * 350
             return (
-              <div key={p.name} className={FADE} data-show={scene > 2 || s > 500 + i * 450 || undefined}>
+              <div key={p.name} className={FADE} data-show={scene > 2 || s > 200 + i * 200 || undefined}>
                 {leg && (
                   <div
                     data-show={routed || undefined}
@@ -197,7 +188,7 @@ function Sidebar({ scene, s }: { scene: number; s: number }) {
                     <leg.Icon className="size-3" /> {tr(leg.text)} <span className="ml-auto tabular-nums">{say("{n} min", { n: leg.min })}</span>
                   </div>
                 )}
-                <div className={cn("flex items-center gap-2 rounded-lg p-1.5 transition-colors", scene === 4 && currentStop(s) === i && PICKED)}>
+                <div className={cn("flex items-center gap-2 rounded-lg p-1.5 transition-colors", scene === 3 && currentStop(s) === i && PICKED)}>
                   <Num n={i + 1} />
                   <span className="font-semibold">
                     {tr(p.name)}
@@ -214,18 +205,20 @@ function Sidebar({ scene, s }: { scene: number; s: number }) {
       ) : (
         <div className="-mx-1 flex flex-col gap-[5px]">
           <Group color="#ef4444" name={say("Destinations")}>
-            <Item name="Kiyomizu-dera" />
-            {added && <Item name="Fushimi Inari" />}
-            {!moved && <Item name="Nishiki Market" ghost={scene === 1 && s > 1300} />}
+            {added(1) ? <Item name="Fushimi Inari" /> : <Empty />}
+            {added(2) && <Item name="Kiyomizu-dera" />}
           </Group>
           <Group color="#10b981" name={say("Places to Stay")}>
             <Item name={say("Hotel in Kyoto")} />
           </Group>
-          <Group color="#f59e0b" name={say("Places to Eat")} waiting={scene === 1 && s > 1300 && s < 3100} target={scene === 1 && s > 2200 && s < 3100}>
-            {moved ? <Item name="Nishiki Market" /> : <Sub className="h-[42px] px-1 py-[5px]">{say("Nothing saved yet")}</Sub>}
+          <Group color="#f59e0b" name={say("Places to Eat")}>
+            {added(3) ? <Item name="Nishiki Market" /> : <Empty />}
           </Group>
         </div>
       )}
+      <span className={cn("mt-auto flex h-8 items-center gap-2 rounded-lg px-2 font-medium transition-colors", scene === 4 && s > 700 && s < 1900 && "bg-sidebar-accent")}>
+        <SlidersHorizontalIcon className="size-3.5" /> {say("Advanced")}
+      </span>
     </div>
   )
 }
@@ -234,67 +227,127 @@ const Num = ({ n }: { n: number }) => (
   <i className="grid size-5 shrink-0 place-items-center rounded-full bg-[#ea4335] text-[10px] font-bold text-white not-italic">{n}</i>
 )
 
-function Group({ color, name, target, waiting, children }: { color: string; name: string; target?: boolean; waiting?: boolean; children: React.ReactNode }) {
-  return (
-    <div
-      className={cn(
-        "rounded-lg px-1.5 py-[5px] outline-2 -outline-offset-2 outline-transparent outline-dotted transition-colors",
-        waiting && "outline-foreground/20",
-        target && "bg-sidebar-accent outline-foreground/80",
-      )}
-    >
-      <span className="flex h-6 items-center gap-2 text-xs font-medium text-muted-foreground">
-        <Dot color={color} /> {name}
-      </span>
-      {children}
-    </div>
-  )
-}
+const Empty = () => <Sub className="px-1 py-[5px]">{say("Nothing saved yet")}</Sub>
 
-const Item = ({ name, ghost }: { name: string; ghost?: boolean }) => (
-  <span className={cn("block px-1 py-[5px] font-semibold transition-opacity duration-150", ghost && "opacity-40")}>
+const Group = ({ color, name, children }: { color: string; name: string; children: React.ReactNode }) => (
+  <div className="rounded-lg px-1.5 py-[5px]">
+    <span className="flex h-6 items-center gap-2 text-xs font-medium text-muted-foreground">
+      <Dot color={color} /> {name}
+    </span>
+    {children}
+  </div>
+)
+
+const Item = ({ name }: { name: string }) => (
+  <span className="block px-1 py-[5px] font-semibold transition-opacity duration-250 ease-out starting:opacity-0">
     {name}
     <Sub>{say("Kyoto, Japan")}</Sub>
   </span>
 )
 
-function Drag({ s }: { s: number }) {
-  const over = s > 1500
-  const held = s > 1300 && s < 3100
+/** Sky's chat, over the map like in the planner. They ask, and what it found can be added. */
+function Chat({ scene, s }: { scene: number; s: number }) {
+  const question = say("Where do the locals go in Kyoto?")
+  // As long in Chinese, where a sentence has fewer characters.
+  const typing = typed(question, s, 600, 1700 / question.length)
+  const sent = scene === 1 || s > 2700
+  return (
+    <div className={cn("absolute right-4 bottom-7 z-10 flex w-[300px] flex-col rounded-2xl", PANEL)}>
+      {sent && (
+        <div className="flex h-[212px] flex-col gap-2.5 px-3.5 pt-3.5 transition-opacity duration-250 ease-out starting:opacity-0">
+          <span className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-muted px-3 py-2">{question}</span>
+          {scene === 0 ? (
+            <span className="flex items-center gap-2 text-muted-foreground">
+              <Spinner /> {say("Searching what locals post…")}
+            </span>
+          ) : (
+            <>
+              <span>{say("People who live there keep going back to these.")}</span>
+              <span className="flex flex-wrap gap-1.5">
+                {FOUND.map((i) => (
+                  <span key={i} data-show={isFound(i, scene, s) || undefined} className={cn("flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs", isAdded(i, scene, s) && "text-muted-foreground", FADE)}>
+                    {isAdded(i, scene, s) && <CheckIcon className="size-3" />}
+                    {STOPS[i].name}
+                  </span>
+                ))}
+              </span>
+            </>
+          )}
+        </div>
+      )}
+      <div className={cn("flex items-center gap-2 p-3.5", sent && "border-t")}>
+        <SparklesIcon className="size-4 shrink-0 text-primary" />
+        <span className={cn("flex-1", (sent || !typing) && "text-muted-foreground")}>
+          {sent || !typing ? say("Ask Sky") : typing}
+          {!sent && <Caret />}
+        </span>
+        <span className={cn("grid size-7 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity", (sent || !typing) && "opacity-50")}>
+          <ArrowUpIcon className="size-4" />
+        </span>
+      </div>
+    </div>
+  )
+}
+
+/** The trip goes out as a file, from the menu it has in the planner. */
+function Export({ s }: { s: number }) {
   return (
     <>
-      <Dragged x={24} y={over ? 414 : 249} show={held} className="w-[200px] px-3 py-1.5 font-semibold">
-        Nishiki Market
-        <Sub>{say("Kyoto, Japan")}</Sub>
-      </Dragged>
-      <Cursor x={s < 600 ? 340 : 150} y={s < 600 ? 330 : over ? 436 : 271} down={held} />
+      <div data-show={(s > 700 && s < 1900) || undefined} className={cn("absolute bottom-[52px] left-3 z-20 w-[200px] rounded-xl p-1.5", PANEL, FADE)}>
+        <span className={cn("flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors", s > 1300 && PICKED)}>
+          <DownloadIcon className="size-4 text-primary" /> {say("Export itinerary")}
+        </span>
+      </div>
+      {s < 2200 && <Cursor x={s < 200 ? 330 : 120} y={s < 200 ? 440 : s < 900 ? 572 : 528} />}
     </>
   )
 }
 
-/** Which stop is current while the last scene steps through the day. */
+/** A chat with a friend, who gets the trip. */
+function Friend({ s }: { s: number }) {
+  return (
+    <div data-show={s > 1900 || undefined} className={cn("absolute top-[130px] left-[245px] z-10 flex w-[300px] flex-col gap-2.5 rounded-2xl p-3.5", PANEL, FADE)}>
+      <span data-show={s > 2200 || undefined} className={cn("ml-auto w-[210px] rounded-2xl rounded-br-md bg-primary p-3 text-primary-foreground", FADE)}>
+        <span className="flex items-center gap-2 font-semibold">
+          <MapPinIcon className="size-4" /> {say("Kyoto, Japan")}
+        </span>
+        <span className="mt-1 block text-[11px]/[15px] opacity-85">
+          {count(1, "day")} · {count(STOPS.length, "stop")}
+        </span>
+      </span>
+      <span data-show={s > 2700 || undefined} className={cn("ml-auto rounded-2xl rounded-br-md bg-primary px-3 py-2 text-primary-foreground", FADE)}>
+        {say("Here's our trip!")}
+      </span>
+      <span data-show={s > 3500 || undefined} className={cn("mr-auto rounded-2xl rounded-bl-md bg-muted px-3 py-2", FADE)}>
+        {say("Looks great. When do we go?")}
+      </span>
+    </div>
+  )
+}
+
+/** Which stop is current while a scene steps through the day. */
 const currentStop = (s: number) => (s < 900 ? 0 : s < 1900 ? 1 : s < 2900 ? 2 : 3)
 
 function Map({ scene, s }: { scene: number; s: number }) {
-  const current = scene === 4 ? currentStop(s) : -1
+  const current = scene === 3 ? currentStop(s) : -1
   return (
     <div className="relative flex-1 overflow-hidden">
       <MapArt />
-      <RouteLine id="demo-route" d={ROUTE} width={790} height={600} show={scene === 4 || (scene === 3 && s > 2000)} />
+      <RouteLine id="demo-route" d={ROUTE} width={790} height={600} show={scene > 2 || (scene === 2 && s > 2000)} />
       {STOPS.map((p, i) => (
         <Pin
           key={p.name}
           x={p.x}
           y={p.y}
           label={scene >= 2 ? i + 1 : undefined}
-          show={scene === 2 ? s > 500 + i * 450 : i !== 1 || scene > 0 || s > 3000}
-          current={i === current || (i === 1 && scene === 0 && s > 3000)}
+          show={i === 0 || isFound(i, scene, s)}
+          current={i === current}
         />
       ))}
       <span className="absolute top-3 left-3 grid size-9 place-items-center rounded-lg border bg-background shadow-md">
         <PanelLeftIcon className="size-4" />
       </span>
-      <Status show={scene === 3 && s > 400 && s < 4500}>
+      <Status show={scene === 2 && s > 400 && s < 4500}>
         {s < 2000 ? (
           <>
             <Spinner /> {say("Comparing trains, bikes and walking…")}
@@ -305,7 +358,8 @@ function Map({ scene, s }: { scene: number; s: number }) {
           </>
         )}
       </Status>
-      <div data-show={(scene === 4 && s > 150) || undefined} className={cn("absolute inset-x-0 bottom-16", FADE)}>
+      {scene === 4 && <Friend s={s} />}
+      <div data-show={(scene === 3 && s > 150) || undefined} className={cn("absolute inset-x-0 bottom-16", FADE)}>
         <div
           className="flex gap-3 transition-transform duration-400 ease-in-out motion-reduce:transition-none"
           style={{ transform: `translateX(${280 - Math.max(0, current) * 242}px)` }}
