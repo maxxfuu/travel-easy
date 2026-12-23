@@ -174,7 +174,7 @@ function openBox(userId: string) {
     onTrouble: (stuck) => {
       if (!stuck) return void toast.dismiss("offline")
       const description = t(box.unsaved ? "Keep this page open: some changes don't fit in this browser's storage." : "Your changes are kept on this device and saved once you're back.")
-      toast(t("Can't reach SkyHop"), { id: "offline", duration: Infinity, closeButton: true, description })
+      toast.warning(t("Can't reach SkyHop"), { id: "offline", duration: Infinity, closeButton: true, description })
     },
   })
 }
@@ -223,7 +223,7 @@ export async function refresh() {
     if (changes.length || data.trip.id !== id) return
     const found = list.itineraries.find((i) => i.id === id)
     if (!found) {
-      toast(t("This itinerary was deleted somewhere else"))
+      toast.warning(t("This itinerary was deleted somewhere else"))
       return await load(data.settings)
     }
     const fresh = found.updatedAt === updatedAt ? null : await fetchTrip(id)
