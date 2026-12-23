@@ -98,7 +98,8 @@ const decode = (s: string) =>
     .replace(/&amp;/g, "&")
 
 export function readPreview(html: string, base: URL) {
-  const tags = html.match(/<meta\b[^>]*>/gi) ?? []
+  // Without "<" in it, a page full of unfinished tags can't keep the server busy.
+  const tags = html.match(/<meta\b[^<>]*>/gi) ?? []
   const meta = (...names: string[]) => {
     for (const name of names) {
       const tag = tags.find((t) => new RegExp(`\\b(property|name)\\s*=\\s*["']${name}["']`, "i").test(t))

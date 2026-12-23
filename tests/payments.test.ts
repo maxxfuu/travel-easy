@@ -35,7 +35,12 @@ beforeEach(async () => {
     const method = init.method ?? "GET"
     asked.push({ method, host, path: pathname, body: init.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : null, auth: new Headers(init.headers).get("Authorization") })
     if (down) return new Response("private details", { status: 500 })
-    if (pathname === "/v1/checkouts/" && String(asked.at(-1)!.body!.customer_email).endsWith("@no-mail.example")) return Response.json({ error: "RequestValidationError" }, { status: 422 })
+    if (pathname === "/v1/customers/") {
+      const { external_id, email } = asked.at(-1)!.body as { external_id: string; email: string }
+      if (email.endsWith("@taken.example")) return Response.json({ error: "PolarRequestValidationError" }, { status: 422 })
+      paying.set(external_id, [])
+      return Response.json({ id: uid() }, { status: 201 })
+    }
     if (pathname === "/v1/checkouts/") return Response.json({ url: "https://polar.test/checkout" }, { status: 201 })
     if (pathname === "/v1/customer-sessions/") return Response.json({ customer_portal_url: "https://polar.test/portal" }, { status: 201 })
     const [, id, state] = /^\/v1\/customers\/external\/([^/]+)(\/state)?$/.exec(pathname) ?? []
@@ -182,20 +187,35 @@ describe("buying", () => {
     expect(body).toEqual({
       external_products: ["plus-year"],
       external_customer_id: who.id,
-      customer_email: who.email,
-      customer_name: "Test person",
       success_url: "http://localhost/app?paid",
       return_url: "http://localhost/app",
     })
+    // Polar has to know whose it is before they pay: on its page they'd only be an email address.
+    const [before, page] = ["/v1/customers/", "/v1/checkouts/"].map((path) => asked.findIndex((a) => a.path === path))
+    expect(asked[before].body).toEqual({ external_id: who.id, email: who.email, name: "Test person" })
+    expect(before).toBeLessThan(page)
     // Opening the page, or coming back from it, isn't paying.
     expect(await ok<Access>(who.post("/payments/check", {}))).toMatchObject({ plan: "free", saves: false })
   })
 
-  test("an address Polar doesn't take isn't in the way", async () => {
-    const odd = await signUp(t, `${uid()}@no-mail.example`)
-    expect(await ok<PageLink>(odd.post("/payments/checkout", { plan: "plus", every: "month" }))).toEqual({ url: "https://polar.test/checkout" })
-    expect(asked.at(-1)!.body).not.toHaveProperty("customer_email")
-    expect(asked.at(-1)!.body).toMatchObject({ external_customer_id: odd.id })
+  test("nobody pays with an address another customer has, as the plan would go to them", async () => {
+    const second = await signUp(t, `${uid()}@taken.example`)
+    await refused(second.post("/payments/checkout", { plan: "plus", every: "month" }), 409)
+    expect(asked.some((a) => a.path === "/v1/checkouts/")).toBe(false)
+  })
+
+  test("someone Polar knows already isn't made again", async () => {
+    paying.set(who.id, [])
+    await ok(who.post("/payments/checkout", { plan: "plus", every: "month" }))
+    expect(asked.some((a) => a.path === "/v1/customers/")).toBe(false)
+  })
+
+  test("someone who pays can't delete their account while payments aren't set up, or they'd go on paying", async () => {
+    paying.set(who.id, [sub("plus-month")])
+    await message({ external_id: who.id })
+    vi.stubEnv("POLAR_ACCESS_TOKEN", "")
+    expect((await who.post("/auth/delete-user", { password: PASSWORD })).ok).toBe(false)
+    expect((await access()).plan).toBe("plus")
   })
 
   test("someone who pays already changes that plan instead of buying a second one", async () => {

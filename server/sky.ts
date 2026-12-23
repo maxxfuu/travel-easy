@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { Spot, type AskSky, type SkyEvent } from "../shared/api.js"
 import type { Db } from "./db/client.js"
-import { askGemini, streamGemini } from "./gemini.js"
+import { askGemini, streamGemini, tokensIn } from "./gemini.js"
 import { ApiFailure } from "./http.js"
 import { handleOnYouTube, PLATFORMS, searchPosts, UsedUp, type Post } from "./monid.js"
 
@@ -29,6 +29,34 @@ const LAST_MS = 1200
 const PATIENCE_MS = 15_000
 /** What Gemini reads of each site, so none of them drowns out the others. */
 const POSTS_EACH = 20
+
+/**
+ * How many bytes go along with a question. Gemini is paid by how much it reads, and without our page someone could send
+ * megabytes. What doesn't fit is left out, so a big trip still gets an answer.
+ */
+const ROOM = { earlier: 30_000, places: 30_000, days: 20_000, textFiles: 60_000 }
+/** A PDF can be small and still have a thousand pages. This is about a hundred. */
+const FILE_TOKENS = 60_000
+
+/** The first of them, as many as fit. */
+function fitting<T>(items: T[], bytes: number): T[] {
+  let left = bytes
+  const end = items.findIndex((item) => (left -= Buffer.byteLength(JSON.stringify(item))) < 0)
+  return end < 0 ? items : items.slice(0, end)
+}
+
+async function readable(files: Question["files"], signal: AbortSignal): Promise<Question["files"]> {
+  let left = ROOM.textFiles
+  const cut = files.map((file) => {
+    if (file.type !== "text/plain") return file
+    const start = Buffer.from(file.data, "base64").subarray(0, left)
+    left -= start.length
+    return { ...file, data: Buffer.from(start.toString("utf8")).toString("base64") }
+  })
+  const pdfs = cut.filter((file) => file.type === "application/pdf")
+  if (pdfs.length > 0 && (await tokensIn(pdfs, signal)) > FILE_TOKENS) throw new ApiFailure("too_large", "That's too much for Sky to read. Send fewer pages.")
+  return cut.filter((file) => file.data !== "")
+}
 
 /** Checks before the answer starts, while an error can still be a proper one. */
 export function askSky(db: Db, question: Question, left: AbortSignal): AsyncGenerator<SkyEvent> {
@@ -118,14 +146,16 @@ Pick the places worth going to for this traveller, best first.
 async function* answer(db: Db, asked: Question, signal: AbortSignal): AsyncGenerator<SkyEvent> {
   const about = {
     question: asked.question,
-    earlier: asked.earlier,
+    // The latest matter most.
+    earlier: fitting(asked.earlier.toReversed(), ROOM.earlier).reverse(),
     travellersLanguage: LANGUAGES[asked.language],
     today: new Date().toISOString().slice(0, 10),
-    trip: { days: asked.trip.days, places: asked.trip.places.slice(0, 300) },
+    trip: { days: fitting(asked.trip.days, ROOM.days), places: fitting(asked.trip.places, ROOM.places) },
   }
   yield { type: "start", sample: false }
   yield { type: "step", step: "planning" }
-  const plan = await askGemini({ shape: Plan, rules: PLAN_RULES, input: about, files: asked.files, patienceMs: asked.files.length ? 15_000 : 8_000, signal })
+  const files = await readable(asked.files, signal)
+  const plan = await askGemini({ shape: Plan, rules: PLAN_RULES, input: about, files, patienceMs: asked.files.length ? 15_000 : 8_000, signal })
   if (asked.files.length > 0 && plan.files) yield { type: "files", text: plan.files.slice(0, 2000) }
   const { name, lat, lng, language } = plan.area
   const area = {
@@ -150,7 +180,7 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal): AsyncGener
 
   yield { type: "step", step: "reading" }
   const numbered = posts.map((p, post) => ({ post, platform: p.platform, author: p.author, date: p.date, views: p.views, taggedPlace: p.at || undefined, text: p.text }))
-  const input = { ...about, files: plan.files, alreadyShown: named.map((place) => place.name), area: name, posts: numbered }
+  const input = { ...about, files: plan.files.slice(0, 2000), alreadyShown: named.map((place) => place.name), area: name, posts: numbered }
   let found = 0
   for await (const part of streamGemini({ shape: Picks, rules: PICK_RULES, input, patienceMs: 12_000, signal }, "answer", "spots")) {
     if ("words" in part) {

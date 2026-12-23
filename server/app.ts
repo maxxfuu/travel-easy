@@ -24,6 +24,7 @@ export function createApp({ db, auth }: Deps) {
     c.set("db", db)
     c.set("auth", auth)
     await next()
+    c.res.headers.set("X-Content-Type-Options", "nosniff")
     // Everything here is someone's own; routes that may be cached say so themselves.
     if (!c.res.headers.has("Cache-Control")) c.res.headers.set("Cache-Control", "no-store")
   })

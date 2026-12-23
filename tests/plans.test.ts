@@ -173,6 +173,29 @@ describe("asking Sky", () => {
     expect(await ask(await signUp(t), { "X-Forwarded-For": "2001:db8:1:3::1" })).toBe(200)
   })
 
+  test("everyone who doesn't pay shares a limit for the day, and people who pay don't", async () => {
+    await t.db.delete(usage).where(sql`${usage.key} = 'sky-unpaid'`)
+    await t.db.insert(usage).values({ key: "sky-unpaid", period: new Date().toISOString().slice(0, 10), count: 200 })
+    expect(await ask(who)).toBe(422)
+    const other = await signUp(t)
+    await give(other, "plus")
+    expect(await ask(other)).toBe(200)
+    // It didn't use up their own try.
+    await t.db.delete(usage).where(sql`${usage.key} = 'sky-unpaid'`)
+    expect(await ask(who)).toBe(200)
+  })
+
+  test("before the plans start, one network can't ask without end either", async () => {
+    vi.stubEnv("SKYHOP_PLANS", "")
+    const from = { "X-Forwarded-For": "2001:db8:9:9::1" }
+    const statuses = []
+    for (let i = 0; i < 3; i++) {
+      const person = await signUp(t)
+      statuses.push(...(await Promise.all(Array.from({ length: 25 }, () => ask(person, from)))))
+    }
+    expect(statuses.filter((s) => s === 200)).toHaveLength(60)
+  })
+
   test("Vercel's address counts, not one the visitor makes up", async () => {
     const statuses = []
     for (let i = 0; i < 6; i++) statuses.push(await ask(await signUp(t), { "X-Vercel-Forwarded-For": "198.51.100.7", "X-Forwarded-For": `203.0.113.${i}` }))
@@ -191,6 +214,12 @@ describe("asking Sky", () => {
     await give(next, "plus")
     await t.db.insert(usage).values({ key: `sky:${next.id}`, period: "2026-01", count: 100, userId: next.id })
     expect(await ask(next)).toBe(200)
+  })
+
+  test("a program on Premium stops after a day's worth", async () => {
+    await give(who, "premium")
+    await t.db.insert(usage).values({ key: `sky-day:${who.id}`, period: new Date().toISOString().slice(0, 10), count: 199, userId: who.id })
+    expect([await ask(who), await ask(who)]).toEqual([200, 422])
   })
 
   test("Premium has no limit, but a program is slowed down", async () => {

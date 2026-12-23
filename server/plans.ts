@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto"
 import { and, eq, gt, isNotNull, isNull, lt, or } from "drizzle-orm"
 import { createMiddleware } from "hono/factory"
 import type { Access, Plan } from "../shared/api.js"
@@ -7,7 +6,7 @@ import { subscription, user } from "./db/schema.js"
 import { ApiFailure, type Env } from "./http.js"
 import { canPay, paidBy } from "./polar.js"
 import { lockUser } from "./session.js"
-import { countOf, countOne, today, uncountOne } from "./usage.js"
+import { countOf, countOne, inbox, scrambled, today, uncountOne } from "./usage.js"
 
 /**
  * What each plan allows. The server decides it for every request from its own tables: nothing the browser sends has a say,
@@ -23,8 +22,14 @@ const PLANS: Record<Plan, { saves: boolean; /** Questions for Sky. Null: as many
 const BEFORE = { saves: true, sky: { max: 30, per: "day" } } as const
 /** For every plan, also Premium. Nobody types this fast: it stops programs, which would cost a lot very quickly. */
 const PER_HOUR = 60
+/** The same for a whole day, far more than planning a trip takes. */
+const PER_DAY = 200
 /** Free tries from one network in a day. Someone could otherwise make account after account. */
 const TRIES_PER_NETWORK = 5
+/** The same before the plans start, when each account may ask more. */
+const PER_NETWORK_BEFORE = 60
+/** Questions in a day from everyone who doesn't pay, together. Each costs us about 5 cents, or a few times that when it's as long as sky.ts allows, and new accounts and networks are easy to get. */
+const UNPAID_PER_DAY = 200
 
 const NO_SAVING = "Your plan doesn't save trips. Get Plus or Premium to keep this one."
 const TRIED = "You've used your free try with Sky. Get Plus or Premium to keep asking."
@@ -32,6 +37,7 @@ const MONTH_USED = "You've reached this month's limit for Sky. It starts again n
 const DAY_USED = "That's a lot of questions for one day. Try again tomorrow."
 const HOUR_USED = "That's a lot of questions in one hour. Try again a little later."
 const NETWORK_USED = "Too many free tries from this network today. Try again tomorrow."
+const UNPAID_USED = "Sky has answered a lot of free questions today. Try again tomorrow."
 
 /** SKYHOP_PLANS turns the plans on. Anything that isn't clearly "off" does, so a typing mistake never gives them away. */
 const plansOn = () => !["", "off", "false", "no", "0"].includes((process.env.SKYHOP_PLANS ?? "").trim().toLowerCase())
@@ -90,16 +96,6 @@ async function catchUp(db: Db, userId: string) {
   if (found) await syncPlan(db, userId).catch(() => {}) // Next time, then.
 }
 
-/** Only the server can make or recognise these, so the table doesn't say whose address it was. */
-const scrambled = (what: string, value: string) => createHmac("sha256", process.env.BETTER_AUTH_SECRET || "only-for-development").update(`${what}:${value}`).digest("base64url")
-
-/** The inbox behind an address: "Ann.B+trip@gmail.com" and "annb@gmail.com" are the same one. */
-function inbox(email: string) {
-  const [, name, host] = /^(.*)@([^@]*)$/.exec(email.toLowerCase()) ?? ["", email.toLowerCase(), ""]
-  const plain = name.replace(/(?!^)\+.*$/, "")
-  return host === "gmail.com" || host === "googlemail.com" ? `${plain.replaceAll(".", "")}@gmail.com` : `${plain}@${host}`
-}
-
 /** One home or phone gets a whole block of IPv6 addresses, so only its first half counts. */
 function network(ip: string) {
   if (!ip.includes(":") || ip.includes(".")) return ip
@@ -152,6 +148,7 @@ export const requireSaving = createMiddleware<Env>(async (c, next) => {
 export async function spendQuestion(db: Db, who: Person, ip: string): Promise<() => Promise<void>> {
   // First, and never given back, so asking again and again after a refusal or an error stops too.
   if (!(await countOne(db, { key: `sky-hour:${who.id}`, period: new Date().toISOString().slice(0, 13), userId: who.id }, PER_HOUR))) throw new ApiFailure("limit_reached", HOUR_USED)
+  if (!(await countOne(db, { key: `sky-day:${who.id}`, period: today(), userId: who.id }, PER_DAY))) throw new ApiFailure("limit_reached", DAY_USED)
   const { sky } = await rulesFor(db, who.id)
   if (!sky) return async () => {}
   const counter = skyCounter(who, sky.per)
@@ -160,9 +157,16 @@ export async function spendQuestion(db: Db, who: Person, ip: string): Promise<()
     throw new ApiFailure("limit_reached", sky.per === "month" ? MONTH_USED : DAY_USED)
   }
   const undo = async () => void (await uncountOne(db, counter))
-  if (sky.per === "once" && ip && !(await countOne(db, { key: `sky-network:${scrambled("network", network(ip))}`, period: today() }, TRIES_PER_NETWORK))) {
-    await undo()
-    throw new ApiFailure("limit_reached", NETWORK_USED)
+  if (sky.per !== "month") {
+    const perNetwork = sky.per === "once" ? TRIES_PER_NETWORK : PER_NETWORK_BEFORE
+    const refused =
+      ip && !(await countOne(db, { key: `sky-network:${scrambled("network", network(ip))}`, period: today() }, perNetwork))
+        ? NETWORK_USED
+        : !(await countOne(db, { key: "sky-unpaid", period: today() }, UNPAID_PER_DAY)) && UNPAID_USED
+    if (refused) {
+      await undo()
+      throw new ApiFailure("limit_reached", refused)
+    }
   }
   return undo
 }

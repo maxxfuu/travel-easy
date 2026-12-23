@@ -1,7 +1,7 @@
 import { createPrivateKey, sign } from "node:crypto"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
-import { and, eq, like } from "drizzle-orm"
+import { and, eq, isNotNull, like } from "drizzle-orm"
 import type { Config } from "../shared/api.js"
 import type { Db } from "./db/client.js"
 import * as schema from "./db/schema.js"
@@ -9,8 +9,11 @@ import { canSendEmail, sendPasswordReset } from "./email.js"
 import { forLog } from "./http.js"
 import { macSignIn } from "./mac.js"
 import { canPay, forgetCustomer } from "./polar.js"
+import { countOne, inbox, scrambled, today } from "./usage.js"
 
 const DAY = 60 * 60 * 24
+/** Password emails to one inbox in a day. Anyone can ask for them, from as many networks as they like. */
+const RESETS_PER_DAY = 5
 
 const google = () => {
   const { GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret } = process.env
@@ -122,8 +125,11 @@ export function createAuth(db: Db, { production = process.env.NODE_ENV === "prod
       revokeSessionsOnPasswordReset: true,
       resetPasswordTokenExpiresIn: 60 * 60,
       ...(canSendEmail() && {
-        sendResetPassword: ({ user, url, token }: { user: { email: string }; url: string; token: string }) =>
-          sendPasswordReset(user.email, `${new URL(url).origin}/login?reset=${token}`),
+        sendResetPassword: async ({ user, url, token }: { user: { email: string }; url: string; token: string }) => {
+          // Nobody is told, as that would give away who has an account. Earlier links still work.
+          if (!(await countOne(db, { key: `reset:${scrambled("inbox", inbox(user.email))}`, period: today() }, RESETS_PER_DAY))) return
+          await sendPasswordReset(user.email, `${new URL(url).origin}/login?reset=${token}`)
+        },
       }),
       onPasswordReset: async ({ user }) => {
         // The link went to their inbox, so the address is theirs. Google and Apple can now join this account.
@@ -152,7 +158,8 @@ export function createAuth(db: Db, { production = process.env.NODE_ENV === "prod
         enabled: true,
         // First, or they'd go on paying for an account that's gone. If Polar doesn't answer, the account stays and they can try again.
         beforeDelete: async ({ id }) => {
-          if (canPay()) await forgetCustomer(id)
+          const [paying] = await db.select({ id: schema.subscription.polarId }).from(schema.subscription).where(and(eq(schema.subscription.userId, id), isNotNull(schema.subscription.polarId)))
+          if (paying || canPay()) await forgetCustomer(id)
         },
       },
     },

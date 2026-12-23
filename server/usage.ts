@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto"
 import { and, eq, gt, lt, or, sql } from "drizzle-orm"
 import type { Db } from "./db/client.js"
 import { usage } from "./db/schema.js"
@@ -37,6 +38,16 @@ export const forgetOld = (db: Db, now = Date.now()) =>
   db.delete(usage).where(or(lt(usage.at, new Date(now - 366 * DAY_MS)), and(lt(usage.at, new Date(now - 62 * DAY_MS)), sql`${usage.period} <> 'once'`)))
 
 export const today = (now = new Date()) => now.toISOString().slice(0, 10)
+
+/** Only the server can make or recognise these, so the table doesn't say whose address it was. */
+export const scrambled = (what: string, value: string) => createHmac("sha256", process.env.BETTER_AUTH_SECRET || "only-for-development").update(`${what}:${value}`).digest("base64url")
+
+/** The inbox behind an address: "Ann.B+trip@gmail.com" and "annb@gmail.com" are the same one. */
+export function inbox(email: string) {
+  const [, name, host] = /^(.*)@([^@]*)$/.exec(email.toLowerCase()) ?? ["", email.toLowerCase(), ""]
+  const plain = name.replace(/(?!^)\+.*$/, "")
+  return host === "gmail.com" || host === "googlemail.com" ? `${plain.replaceAll(".", "")}@gmail.com` : `${plain}@${host}`
+}
 
 /** So nobody spends what everyone shares. */
 export function dailyLimit(what: string, perDay: number, message: string) {

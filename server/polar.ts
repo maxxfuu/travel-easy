@@ -64,19 +64,27 @@ export async function paidBy(userId: string): Promise<Paid | null> {
 
 type Checkout = { plan: "plus" | "premium"; every: "month" | "year"; who: { id: string; name: string; email: string }; site: string; ip: string }
 
+/**
+ * Makes sure Polar knows them before they pay. Otherwise it goes by the email address typed on its page, and if another
+ * customer has that one, the plan goes to them and not to who paid.
+ */
+async function introduce({ id, name, email }: Checkout["who"]) {
+  const known = () => ask<{ id: string }>("GET", customer(id))
+  const found = (await known()) ?? (await ask<{ id: string }>("POST", "/customers/", { external_id: id, email, name })) ?? (await known())
+  // Polar refuses an address that another customer has, or that it thinks gets no mail.
+  if (!found) throw new ApiFailure("conflict", "Payments don't work with this account's email address. Write to founders@skyhop.now, and we'll help.")
+}
+
 /** The address of a page where they can pay. Its price comes from Polar, never from the browser. */
 export async function checkoutPage({ plan, every, who, site, ip }: Checkout) {
-  const open = (more: object) => ask<{ url: string }>("POST", "/checkouts/", { ...order, ...more })
-  const order = {
+  await introduce(who)
+  const made = await ask<{ url: string }>("POST", "/checkouts/", {
     external_products: [`${plan}-${every}`],
     external_customer_id: who.id,
-    customer_name: who.name,
     ...(ip && { customer_ip_address: ip }),
     success_url: `${site}/app?paid`,
     return_url: `${site}/app`,
-  }
-  // Polar refuses an address it thinks gets no mail. Then they fill one in there.
-  const made = (await open({ customer_email: who.email })) ?? (await open({}))
+  })
   if (!made) throw new ApiFailure("unavailable", NOT_ANSWERING)
   return made.url
 }

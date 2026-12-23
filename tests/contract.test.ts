@@ -429,6 +429,8 @@ describe("the tables", () => {
 
   /** How many rows each table has. */
   async function counts(app: TestApp) {
+    // How much each network asked today. It's a scrambled address without an account, and stays so a new one doesn't start over.
+    await app.db.execute(sql`delete from usage where key like 'sky-network:%' and user_id is null`)
     const tables = await rowsOf(app, sql`select table_name from information_schema.tables where table_schema = 'public'`)
     const all: Record<string, number> = {}
     for (const { table_name } of tables) {

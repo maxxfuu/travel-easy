@@ -127,6 +127,22 @@ describe("other websites", () => {
 })
 
 describe("password reset", () => {
+  test("nobody can fill someone's inbox, also from many networks or with a second account for it", async () => {
+    vi.stubEnv("RESEND_API_KEY", "key")
+    vi.stubEnv("EMAIL_FROM", "SkyHop <hello@example.com>")
+    const mail = vi.fn(async (_url: unknown, _init: RequestInit) => Response.json({ id: "1" }))
+    vi.stubGlobal("fetch", mail)
+    const own = await makeApp()
+    const name = uid()
+    const [first, second] = [await signUp(own, `${name}@example.com`), await signUp(own, `${name}+2@example.com`)]
+    for (const { email } of [first, first, first, second, second, second, first]) await ok(browser(own).post("/auth/request-password-reset", { email }))
+    const other = await signUp(own)
+    await ok(browser(own).post("/auth/request-password-reset", { email: other.email }))
+    const to = () => mail.mock.calls.map((call) => (JSON.parse(call[1].body as string) as { to: string }).to)
+    await vi.waitFor(() => expect(to()).toContain(other.email))
+    expect(to()).toHaveLength(6)
+  })
+
   test("doesn't say who has an account, ends other sessions and works once", async () => {
     vi.stubEnv("RESEND_API_KEY", "key")
     vi.stubEnv("EMAIL_FROM", "SkyHop <hello@example.com>")

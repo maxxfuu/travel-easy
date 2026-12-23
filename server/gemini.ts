@@ -25,14 +25,33 @@ function problem(what: string) {
   return new ApiFailure("unavailable", "Sky isn't answering. Try again in a minute.")
 }
 
+const inline = (files: File[]) => files.map((f) => ({ inlineData: { mimeType: f.type, data: f.data } }))
+
+/** How much it would have to read, which costs nothing to ask. */
+export async function tokensIn(files: File[], signal: AbortSignal): Promise<number> {
+  try {
+    const res = await fetch(`${MODEL}:countTokens`, {
+      method: "POST",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+      headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
+      body: JSON.stringify({ contents: [{ role: "user", parts: inline(files) }] }),
+    })
+    return z.object({ totalTokens: z.number() }).parse(await res.json()).totalTokens
+  } catch {
+    // Without knowing, it isn't sent.
+    throw problem("couldn't count a file")
+  }
+}
+
 /** Asks for an answer in the given shape, and gives its text as it's written. */
 async function* write<S extends z.ZodType>({ shape, rules, input, files = [], patienceMs, signal }: Ask<S>): AsyncGenerator<string> {
   const { $schema: _, ...schema } = z.toJSONSchema(shape)
   // The seed makes the same question lead to the same searches more often, which are quick the second time.
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: rules }] },
-    contents: [{ role: "user", parts: [...files.map((f) => ({ inlineData: { mimeType: f.type, data: f.data } })), { text: JSON.stringify(input) }] }],
-    generationConfig: { responseMimeType: "application/json", responseJsonSchema: schema, seed: 1, thinkingConfig: { thinkingLevel: "low" } },
+    contents: [{ role: "user", parts: [...inline(files), { text: JSON.stringify(input) }] }],
+    // Plenty for ten places and the thinking before them. One that never ends can't cost much.
+    generationConfig: { maxOutputTokens: 12_000, responseMimeType: "application/json", responseJsonSchema: schema, seed: 1, thinkingConfig: { thinkingLevel: "low" } },
   })
   for (let attempt = 1; ; attempt++) {
     const slow = new AbortController()

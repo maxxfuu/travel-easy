@@ -2,6 +2,7 @@
 import http from "node:http"
 import type { AddressInfo } from "node:net"
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
+import { usage } from "../server/db/schema.js"
 import { findSitePhoto, mayVisit, publicLookup, readPreview } from "../server/site-photo.js"
 import { browser, makeApp, ok, refused, signUp, type Person, type TestApp } from "./helpers.js"
 
@@ -25,6 +26,14 @@ describe("who may ask", () => {
   test.each([TRIP, "/yelp-photo?name=Ramen&lat=35&lng=135", "/site-photo?url=https://example.com"])("%s needs an account", async (path) => {
     await refused(browser(t).get(path), 401)
   })
+})
+
+test("one account can't use up the photo lookups everyone shares", async () => {
+  await t.db.insert(usage).values({ key: `photos:${who.id}`, period: new Date().toISOString().slice(0, 10), count: 999, userId: who.id })
+  vi.stubEnv("YELP_API_KEY", "")
+  await ok(who.get("/yelp-photo?name=Ramen&lat=35&lng=135"))
+  await refused(who.get("/yelp-photo?name=Ramen&lat=35&lng=135"), 422)
+  await refused(who.get("/site-photo?url=http://localhost/"), 422)
 })
 
 describe("GET /fares", () => {
@@ -115,6 +124,12 @@ describe("GET /site-photo", () => {
   test("public addresses are fine", () => {
     expect(mayVisit(new URL("https://example.com/hotel"))).toBe(true)
     expect(mayVisit(new URL("http://93.184.215.14/"))).toBe(true)
+  })
+
+  test("a page full of unfinished tags doesn't keep the server busy", () => {
+    const start = performance.now()
+    readPreview("<meta".repeat(80_000), new URL("https://inn.example/"))
+    expect(performance.now() - start).toBeLessThan(1000)
   })
 
   test("reads the photo and description a page gives", () => {

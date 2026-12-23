@@ -205,6 +205,34 @@ describe("with keys", () => {
     expect(JSON.stringify(asked.monid)).not.toContain("Jouroku")
   })
 
+  test("however much someone sends, Gemini only gets so much of it", async () => {
+    const asked = services([gemini(fresh()), gemini({ answer: "", spots: [] })])
+    const long = "word ".repeat(100)
+    const odd = {
+      earlier: Array.from({ length: 30 }, (_, i) => ({ question: `Question ${i}.`, answer: long.repeat(8), spots: Array(20).fill(long), files: "" })),
+      files: [{ type: "text/plain", data: Buffer.from(`Start ${long.repeat(1000)}`).toString("base64") }],
+      trip: { places: Array(2000).fill({ name: long, address: long, lat: 1, lng: 1 }), days: [QUESTION.trip.days[0], ...Array.from({ length: 5 }, () => ({ name: "Long", date: "", stops: Array(200).fill(long) }))] },
+    }
+    expect((await eventsOf(await who.post("/chat", { ...QUESTION, ...odd }))).at(-1)).toEqual({ type: "done" })
+    expect(asked.gemini).toHaveLength(2)
+    for (const body of asked.gemini) expect(body.length).toBeLessThan(200_000)
+    // What fits is still there, and of the conversation it's the end.
+    expect(asked.gemini[0]).toContain("Osaka Castle")
+    expect(asked.gemini[0]).toContain("Question 29.")
+    expect(asked.gemini[0]).not.toContain("Question 0.")
+    expect(asked.gemini[0]).toContain(Buffer.from("Start word").toString("base64").slice(0, 12))
+  })
+
+  test.each([
+    [560, "done"],
+    [504_000, "error"],
+  ])("a PDF of %i tokens ends in %s", async (totalTokens, end) => {
+    const asked = services([Response.json({ totalTokens }), gemini({ ...plan, needsSearch: false, reply: "Hi" })])
+    const events = await eventsOf(await who.post("/chat", { ...QUESTION, files: [{ type: "application/pdf", data: "aGVsbG8=" }] }))
+    expect(events.at(-1)!.type).toBe(end)
+    expect(asked.gemini).toHaveLength(end === "done" ? 2 : 1)
+  })
+
   test.each([
     [{ type: "image/svg+xml", data: "aGVsbG8=" }],
     [{ type: "image/png", data: "not base64!" }],
