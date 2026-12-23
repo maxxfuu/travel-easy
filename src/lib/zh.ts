@@ -470,7 +470,6 @@ export const zh = {
   "Don't have an account?": "還沒有帳號？",
   "Sign up": "註冊",
   "Create your account": "建立帳號",
-  "Your whole trip on one map.": "一張地圖，規劃整個旅程。",
   "Already have an account?": "已有帳號？",
   "Log in": "登入",
   "Your name": "姓名",
@@ -621,7 +620,7 @@ export const zh = {
   // Landing page
   "Coming Soon!": "敬請期待！",
   "Save places, sort them into days, get the best route.": "儲存地點，安排到每一天，找到最佳路線。",
-  "Plan your whole trip on one map": "在一張地圖上規劃整個旅程",
+  "Plan your trip with AI": "用 AI 規劃你的旅程",
   "Download for Mac": "下載 Mac 版",
   "Download": "下載",
   "Download SkyHop": "下載 SkyHop",

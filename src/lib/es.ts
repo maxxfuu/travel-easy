@@ -473,7 +473,6 @@ export const es: Record<keyof typeof zh, string> = {
   "Don't have an account?": "¿No tienes cuenta?",
   "Sign up": "Regístrate",
   "Create your account": "Crea tu cuenta",
-  "Your whole trip on one map.": "Todo tu viaje en un mapa.",
   "Already have an account?": "¿Ya tienes cuenta?",
   "Log in": "Iniciar sesión",
   "Your name": "Nombre",
@@ -625,7 +624,7 @@ export const es: Record<keyof typeof zh, string> = {
   // Landing page
   "Coming Soon!": "¡Próximamente!",
   "Save places, sort them into days, get the best route.": "Guarda lugares, organízalos por días y consigue la mejor ruta.",
-  "Plan your whole trip on one map": "Planifica todo tu viaje en un solo mapa",
+  "Plan your trip with AI": "Planifica tu viaje con IA",
   "Download for Mac": "Descargar para Mac",
   "Download": "Descargar",
   "Download SkyHop": "Descargar SkyHop",

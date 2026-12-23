@@ -56,7 +56,7 @@ export function Login() {
   const panel = useRef<HTMLDivElement>(null)
   const before = useRef(mode)
   useEffect(() => {
-    document.title = `${t(TITLES[mode])} – SkyHop`
+    document.title = `${t(TITLES[mode])} - SkyHop`
   }, [mode, lang])
   useEffect(() => {
     if (before.current === mode) return

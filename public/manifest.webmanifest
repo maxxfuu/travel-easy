@@ -1,7 +1,7 @@
 {
   "name": "SkyHop",
   "short_name": "SkyHop",
-  "description": "Save places, sort them into days and get the best route between them.",
+  "description": "Ask Sky where the locals go, pin the places on your map and get the best route for each day.",
   "start_url": "/app",
   "scope": "/",
   "display": "standalone",

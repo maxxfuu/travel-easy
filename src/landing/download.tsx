@@ -27,7 +27,7 @@ const ORDER = COMPUTER ? [COMPUTER, ...ALL.filter((c) => c !== COMPUTER)] : ALL
 export function Download() {
   const lang = useLang()
   useEffect(() => {
-    document.title = `${t("Download")} – SkyHop`
+    document.title = `${t("Download")} - SkyHop`
   }, [lang])
   const steps = useRef<HTMLElement>(null)
   const showSteps = () => steps.current?.scrollIntoView({ block: "center" })

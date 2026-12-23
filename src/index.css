@@ -185,16 +185,17 @@
   from { translate: -14px 0; }
   to { translate: 14px 4px; }
 }
+/* Follows the page by being inside it, which is why the sky is clipped instead of hidden: that would make it the nearest
+   to scroll. Safari doesn't find a timeline by its name here, and would leave the sky invisible. */
 @supports (animation-timeline: scroll()) {
   .profile-sky {
     animation: profile-sky-fade linear both;
-    animation-timeline: --profile;
+    animation-timeline: scroll(nearest);
     animation-range: 0 300px;
   }
-  .profile-page { scroll-timeline: --profile block; }
   .profile-cloud {
     animation: profile-part linear both;
-    animation-timeline: --profile;
+    animation-timeline: scroll(nearest);
     animation-range: 0 300px;
   }
 }

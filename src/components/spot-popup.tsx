@@ -70,7 +70,7 @@ export function SpotPopup({
             {source && (
               <a
                 data-slot="source"
-                className="flex w-fit max-w-full items-center gap-1.5 py-0.5 text-xs font-medium text-foreground underline-offset-2 hover:underline"
+                className="flex w-fit max-w-full items-center gap-1.5 py-0.5 text-xs font-medium text-foreground! underline-offset-2 hover:underline"
                 href={source.url}
                 target="_blank"
                 rel="noreferrer"

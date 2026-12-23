@@ -37,7 +37,7 @@ export function ProfilePage() {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     const { title } = document
-    document.title = `${t("Profile")} – SkyHop`
+    document.title = `${t("Profile")} - SkyHop`
     heading.current?.focus({ preventScroll: true })
     return () => {
       document.title = title

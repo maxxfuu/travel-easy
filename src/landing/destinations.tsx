@@ -1,8 +1,7 @@
-import { useState } from "react"
 import { useReducedMotion } from "motion/react"
 import { msg, t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
-import { PlayButton, Reveal } from "./parts"
+import { Reveal } from "./parts"
 import { Athens, Giza, Kyoto, Porto, Rio, Shanghai, Taipei, Zermatt } from "./scenes"
 
 const DESTINATIONS = [
@@ -19,20 +18,17 @@ const DESTINATIONS = [
 /** Places to go, passing by in a loop. With reduced motion they stand still, to be scrolled by hand. */
 export function Destinations({ className }: { className?: string }) {
   const still = useReducedMotion() ?? false
-  const [playing, setPlaying] = useState(true)
   const title = t("Where to next?")
   return (
     <section data-part="destinations" className="py-16 outline-none sm:py-20">
-      <Reveal className={cn("flex items-center justify-between py-0! sm:py-0!", className)}>
+      <Reveal className={cn("py-0! sm:py-0!", className)}>
         <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-        {!still && <PlayButton className="text-muted-foreground" playing={playing} onClick={() => setPlaying((p) => !p)} what={title} />}
       </Reveal>
       {/* No wider than one round of cards, or the end of the loop would show. */}
       <div
         tabIndex={still ? 0 : undefined}
         role={still ? "region" : undefined}
         aria-label={still ? title : undefined}
-        data-paused={!playing || undefined}
         className={cn("mx-auto mt-8 flex max-w-[150rem] py-2 mask-[linear-gradient(90deg,transparent,#000_6%,#000_94%,transparent)]", still ? "overflow-x-auto" : "overflow-hidden")}
       >
         {[false, true].slice(0, still ? 1 : 2).map((copy) => (

@@ -20,7 +20,7 @@ const TEXT = {
   },
   signup: {
     title: "Create your account",
-    intro: "Your whole trip on one map.",
+    intro: "Plan your trip with AI",
     question: "Already have an account?",
     other: "Log in",
     href: "#login",
