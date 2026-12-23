@@ -442,8 +442,8 @@ describe("the tables", () => {
     await ok(who.patch("/me/settings", { sidebarWidth: 300 }))
     return who
   }
-  // Not about anyone: attempts by address, and tokens that run out by themselves.
-  const SHARED = ["rate_limit", "verification"]
+  // Not about anyone: attempts by address, tokens that run out by themselves, and what Sky found.
+  const SHARED = ["rate_limit", "verification", "sky_search"]
 
   test.each([
     ["the row", (app: TestApp, who: Person) => app.db.execute(sql`delete from "user" where id = ${who.id}`)],

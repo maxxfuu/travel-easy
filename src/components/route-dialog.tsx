@@ -103,7 +103,7 @@ export function RouteDialog({
                     </div>
                   )}
                   <div className="flex items-center gap-2 text-sm font-medium">
-                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#ea4335] text-[10px] font-bold text-white tabular-nums">
+                    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#ea4335] text-[0.625rem] font-bold text-white tabular-nums">
                       {i + 1}
                     </span>
                     <span className="truncate">{p.name}</span>

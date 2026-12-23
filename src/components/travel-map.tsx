@@ -6,10 +6,12 @@ import { maplibreGL } from "@maplibre/maplibre-gl-leaflet"
 import { MapContainer, Marker, Polygon, Polyline, Popup, useMap, useMapEvents } from "react-leaflet"
 import { MapCredits } from "@/components/map-credits"
 import { PlacePopupContent } from "@/components/map-shared"
+import type { FoundSpot } from "@/lib/sky"
 import { PIN_RED, ROUTE_BLUE, pinMarkup, pinSize, type PinOptions } from "@/lib/pins"
+import { useDark } from "@/lib/look"
 import { loadMapStyle, withLabels } from "@/lib/map-style"
 import { skipMotion } from "@/lib/motion"
-import { setMapView } from "@/lib/map-view"
+import { chatInset, setMapView } from "@/lib/map-view"
 import { enableSmoothWheelZoom } from "@/lib/smooth-wheel-zoom"
 import { sidebarRoom } from "@/lib/sidebar-width"
 import { boundsOf, type Region } from "@/lib/stay"
@@ -38,6 +40,10 @@ function pinIcon(opts: PinOptions = {}) {
   })
 }
 
+// Kept, as a new one would make every pin drop in again.
+const SPOT = pinIcon({ spot: true })
+const OPEN_SPOT = pinIcon({ spot: true, selected: true })
+
 let canDraw: boolean | undefined
 /** The basemap needs WebGL. Without it, MapLibre fails halfway, and again when it's removed, which would take the whole page down. */
 const hasWebGL = () => (canDraw ??= !!document.createElement("canvas").getContext("webgl2"))
@@ -47,12 +53,15 @@ function Basemap() {
   const map = useMap()
   const layerRef = useRef<L.MaplibreGL | null>(null)
   const lang = useLang()
+  const dark = useDark()
+  /** For the map that's made only once. */
+  const first = useRef(dark)
   useEffect(() => {
     let layer: L.MaplibreGL | null = null
     let cancelled = false
     // Draw in the same frame as the pins; otherwise the map trails them by one frame while zooming.
     const redraw = () => layer?.getMaplibreMap()?.redraw()
-    loadMapStyle().then((style) => {
+    loadMapStyle(first.current).then((style) => {
       if (cancelled || !hasWebGL()) return
       layer = maplibreGL({
         style: withLabels(style),
@@ -71,9 +80,14 @@ function Basemap() {
     }
   }, [map])
   useEffect(() => {
-    // Changes the names in place. A map still loading its style already has the right ones.
-    loadMapStyle().then((style) => layerRef.current?.getMaplibreMap()?.setStyle(withLabels(style)))
-  }, [lang])
+    // Changes the names and colors in place. A map still loading its style already has the right ones.
+    let gone = false
+    first.current = dark
+    loadMapStyle(dark).then((style) => !gone && layerRef.current?.getMaplibreMap()?.setStyle(withLabels(style)))
+    return () => {
+      gone = true
+    }
+  }, [lang, dark])
   return null
 }
 
@@ -237,6 +251,44 @@ function RegionCamera({ region, bottomInset }: { region: Region; bottomInset: nu
   return null
 }
 
+/** Shows where Sky's spots are: the city first, then all of them. The box for writing covers the bottom. */
+function SpotCamera({ focus }: { focus: { lat: number; lng: number }[] }) {
+  const map = useMap()
+  useEffect(() => {
+    map.flyToBounds(L.latLngBounds(focus.map((p) => [p.lat, p.lng])), {
+      paddingTopLeft: [60, 112],
+      paddingBottomRight: [60, chatInset(map.getSize().y)],
+      maxZoom: focus.length > 1 ? 15 : 12,
+      duration: 0.8,
+      animate: !skipMotion(),
+    })
+  }, [map, focus])
+  return null
+}
+
+function SpotMarker({ spot, open, onSelect, children }: { spot: FoundSpot; open: boolean; onSelect: () => void; children: React.ReactNode }) {
+  const ref = useRef<L.Marker>(null)
+  const map = useMap()
+  useEffect(() => {
+    if (!open) {
+      ref.current?.closePopup()
+      return
+    }
+    ref.current?.openPopup()
+    // The pin goes right above Sky's answer, which leaves the most room for its card.
+    const { y } = map.getSize()
+    const zoom = Math.max(map.getZoom(), 14)
+    map.flyTo(map.unproject(map.project([spot.lat, spot.lng], zoom).add([0, chatInset(y) - y / 2]), zoom), zoom, { duration: 0.8, animate: !skipMotion() })
+  }, [map, open, spot.lat, spot.lng])
+  return (
+    <Marker ref={ref} position={[spot.lat, spot.lng]} icon={open ? OPEN_SPOT : SPOT} title={spot.name} zIndexOffset={open ? 1000 : 500} eventHandlers={{ click: onSelect }}>
+      <Popup autoPan={false} maxWidth={840}>
+        {children}
+      </Popup>
+    </Marker>
+  )
+}
+
 function SelectedMarker({ place, label, children }: { place: Place; label?: number; children: React.ReactNode }) {
   const ref = useRef<L.Marker>(null)
   useEffect(() => {
@@ -264,6 +316,11 @@ export function TravelMap({
   stayId,
   onSelectStay,
   onSelect,
+  spots,
+  spot,
+  spotFocus,
+  onSelectSpot,
+  spotCard,
 }: {
   places: Place[]
   categories: Category[]
@@ -284,6 +341,14 @@ export function TravelMap({
   stayId: string | null
   onSelectStay: (id: string) => void
   onSelect: (id: string | null) => void
+  /** What Sky found, and which one is open. */
+  spots: FoundSpot[]
+  spot: FoundSpot | null
+  /** What the map should show after Sky answered. */
+  spotFocus: { lat: number; lng: number }[] | null
+  onSelectSpot: (id: string) => void
+  /** What the open spot's card says. */
+  spotCard: (spot: FoundSpot) => React.ReactNode
 }) {
   const categoryOf = useMemo(() => {
     const m = new Map(categories.map((c) => [c.id, c]))
@@ -370,6 +435,13 @@ export function TravelMap({
           {popup(selected)}
         </SelectedMarker>
       )}
+
+      {spotFocus && <SpotCamera focus={spotFocus} />}
+      {spots.map((s) => (
+        <SpotMarker key={s.id} spot={s} open={s === spot} onSelect={() => onSelectSpot(s.id)}>
+          {spotCard(s)}
+        </SpotMarker>
+      ))}
 
       {candidate && <Marker position={[candidate.lat, candidate.lng]} icon={pinIcon({ pending: true })} zIndexOffset={2000} />}
     </MapContainer>

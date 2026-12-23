@@ -1,0 +1,101 @@
+import { useLayoutEffect, useRef } from "react"
+import { CheckIcon, Loader2Icon, PaperclipIcon, SquarePenIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import type { SkyState } from "@/hooks/use-sky"
+import { t, tr, type Message } from "@/lib/i18n"
+import type { Turn } from "@/lib/sky-chat"
+
+/** Scrolled at most this far up still counts as being at the end. */
+const NEAR_END = 40
+
+/** Everything asked and answered so far, above the box for writing. */
+export function SkyChat({ sky }: { sky: SkyState }) {
+  const { turns, step } = sky
+  const list = useRef<HTMLDivElement>(null)
+  /** Follow what's being written, unless they scrolled up to read. */
+  const following = useRef(true)
+  const last = turns.at(-1)
+  const asked = useRef(last?.id)
+  useLayoutEffect(() => {
+    if (asked.current !== last?.id) following.current = true
+    asked.current = last?.id
+    if (following.current && list.current) list.current.scrollTop = list.current.scrollHeight
+  }, [last, step])
+
+  if (turns.length === 0) return null
+  return (
+    <section aria-label={t("Conversation with Sky")} className="border-b border-border text-sm">
+      <div className="flex items-center justify-end gap-2 px-4 pt-2.5 pb-1">
+        <h2 className="sr-only">Sky</h2>
+        {last?.sample && <span className="rounded-full bg-muted px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">{t("Sample")}</span>}
+        <Button variant="ghost" size="sm" className="-mr-2 text-muted-foreground pointer-coarse:h-10" onClick={sky.startOver}>
+          <SquarePenIcon />
+          {t("New chat")}
+        </Button>
+      </div>
+      <div
+        ref={list}
+        role="log"
+        tabIndex={0}
+        aria-label={t("Messages")}
+        className="grid max-h-[min(19rem,36dvh)] gap-4 overflow-y-auto overscroll-contain px-4 pt-1 pb-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        onScroll={({ currentTarget: el }) => {
+          following.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END
+        }}
+      >
+        {turns.map((turn) => (
+          <TurnView key={turn.id} turn={turn} step={turn === last ? step : null} sky={sky} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function TurnView({ turn, step, sky }: { turn: Turn; step: Message | null; sky: SkyState }) {
+  const { question, files, answer, spots, missing, planned, error } = turn
+  return (
+    <div className="grid gap-2">
+      <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-muted px-3 py-2">
+        <p className="wrap-anywhere whitespace-pre-wrap">{question}</p>
+        {files.length > 0 && (
+          <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+            <PaperclipIcon className="size-3 shrink-0" />
+            <span className="truncate">{files.join(", ")}</span>
+          </p>
+        )}
+      </div>
+      {answer && <p className="wrap-anywhere whitespace-pre-wrap">{answer}</p>}
+      {spots.length > 0 && (
+        <ul aria-label={t("Places Sky found")} className="flex flex-wrap gap-1.5">
+          {spots.map((s) => (
+            <li key={s.id}>
+              <button
+                type="button"
+                disabled={s.added}
+                title={s.added ? t("In your trip") : undefined}
+                aria-pressed={s.id === sky.selected?.id}
+                onClick={() => sky.select(s.id)}
+                className="flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs outline-none transition-colors duration-150 enabled:hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:text-muted-foreground aria-pressed:border-foreground pointer-coarse:py-2"
+              >
+                {s.added && <CheckIcon className="size-3" />}
+                {s.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!step && missing.length > 0 && spots.length < 3 && <p className="text-xs text-muted-foreground">{t("Couldn't find on the map: {names}", { names: missing.join(", ") })}</p>}
+      {!step && !error && planned > 0 && spots.length === 0 && missing.length === 0 && <p className="text-xs text-muted-foreground">{t("Everything Sky found is already in your trip.")}</p>}
+      <div role="status" className="empty:hidden">
+        {step ? (
+          <span className="flex items-center gap-2 text-muted-foreground">
+            <Loader2Icon className="size-3.5 animate-spin motion-reduce:animate-none" />
+            {t(step)}
+          </span>
+        ) : (
+          error && <span className="text-destructive">{tr(error)}</span>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -168,13 +168,13 @@ export function PlacesView({
                       <span className="flex items-center gap-2">
                         <span className="truncate font-medium">{p.name}</span>
                         {mealLabel(p, category) && (
-                          <span className="shrink-0 rounded-full border border-sidebar-border px-1.5 text-[11px] text-muted-foreground">
+                          <span className="shrink-0 rounded-full border border-sidebar-border px-1.5 text-[0.6875rem] text-muted-foreground">
                             {mealLabel(p, category)}
                           </span>
                         )}
                         {distance && (
                           <span
-                            className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums group-hover/menu-item:hidden"
+                            className="ml-auto shrink-0 text-[0.6875rem] text-muted-foreground tabular-nums group-hover/menu-item:hidden"
                             title={t("Straight-line distance from {name}", { name: selected!.name })}
                           >
                             {distance}

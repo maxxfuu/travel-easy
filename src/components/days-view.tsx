@@ -217,7 +217,7 @@ function DayGroup({
                   }}
                   className="h-auto py-1.5"
                 >
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#ea4335] text-[10px] font-bold text-white tabular-nums">
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#ea4335] text-[0.625rem] font-bold text-white tabular-nums">
                     {i + 1}
                   </span>
                   <span className="min-w-0 flex-1">
@@ -225,7 +225,7 @@ function DayGroup({
                       <span className="truncate font-medium">{p.name}</span>
                       {leg && (
                         <span
-                          className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums group-hover/menu-item:hidden"
+                          className="ml-auto shrink-0 text-[0.6875rem] text-muted-foreground tabular-nums group-hover/menu-item:hidden"
                           title={t("Straight-line distance from stop {n}", { n: i })}
                         >
                           +{leg}

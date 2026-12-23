@@ -1,0 +1,345 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { ArrowLeftIcon, LogOutIcon } from "lucide-react"
+import { toast } from "sonner"
+import { Choice } from "@/components/choice"
+import { ConfirmDialog } from "@/components/confirm-dialog"
+import { DeleteAccountDialog } from "@/components/delete-account-dialog"
+import { ProfileSky } from "@/components/profile-sky"
+import { ThemeChoice } from "@/components/theme-choice"
+import { Button } from "@/components/ui/button"
+import { FieldError } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
+import { UserAvatar } from "@/components/user-avatar"
+import { changeUser, useUser } from "@/hooks/use-user"
+import { ApiRequestError, deleteAvatar, errorText, updateMe, uploadAvatar } from "@/lib/api"
+import { authClient, failureOf, failureText } from "@/lib/auth-client"
+import { avatarImage } from "@/lib/avatar-image"
+import { useGoogle } from "@/lib/google"
+import { t, tr, useLang } from "@/lib/i18n"
+import { chooseLang } from "@/lib/library"
+import { setLook, useLook, useSystemStill } from "@/lib/look"
+import { closeProfile, focusOpener } from "@/lib/page"
+import { forgetChats } from "@/lib/sky-chat"
+import { flushAndClear, USER_KEY } from "@/lib/sync"
+import { cn } from "@/lib/utils"
+import type { User } from "@shared/api"
+
+const reason = (e: unknown) => (e instanceof ApiRequestError ? errorText(e) : failureText("OFFLINE"))
+
+/** Who they are, how the app looks and reads, and logging out. It covers the planner, which stays as it was. */
+export function ProfilePage() {
+  const user = useUser()
+  const lang = useLang()
+  const look = useLook()
+  const systemStill = useSystemStill()
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    const { title } = document
+    document.title = `${t("Profile")} – SkyHop`
+    heading.current?.focus({ preventScroll: true })
+    return () => {
+      document.title = title
+      focusOpener()
+    }
+  }, [])
+
+  return (
+    <main className="profile-page fixed inset-0 isolate z-40 overflow-x-hidden overflow-y-auto overscroll-contain bg-sidebar dark:bg-background text-foreground transition-opacity duration-150 ease-out starting:opacity-0">
+      <ProfileSky />
+      <div className="pointer-events-none sticky top-0 z-10">
+        <div className="mx-auto flex h-16 max-w-2xl items-center px-4 sm:px-6">
+          <Button variant="outline" className="pointer-events-auto rounded-full border-transparent bg-background/80 px-3 shadow-sm backdrop-blur-md hover:bg-background dark:border-transparent dark:bg-background/70 dark:hover:bg-background pointer-coarse:h-10" onClick={closeProfile}>
+            <ArrowLeftIcon />
+            {t("Back to the map")}
+          </Button>
+        </div>
+      </div>
+      <div className="profile-parts mx-auto grid max-w-2xl grid-cols-1 gap-8 px-4 pt-10 pb-16 sm:px-6 sm:pt-14">
+        <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none">
+          {t("Profile")}
+        </h1>
+
+        <Account key={user?.id} user={user} />
+
+        <Section title={t("Preferences")}>
+          <div className="grid gap-3 p-4">
+            <span className="text-sm font-medium">{t("Theme")}</span>
+            <ThemeChoice />
+          </div>
+          <Row title={t("Language")}>
+            <Choice
+              label={t("Language")}
+              name="language"
+              value={lang}
+              options={[
+                { value: "en", label: "English" },
+                { value: "zh", label: "中文" },
+                { value: "es", label: "Español" },
+              ]}
+              onChange={(next) => {
+                chooseLang(next)
+                // Google Maps can only be loaded in one language per visit.
+                if (useGoogle) location.reload()
+              }}
+            />
+          </Row>
+        </Section>
+
+        <Section title={t("Accessibility")}>
+          <Row title={t("Text size")}>
+            <Choice
+              label={t("Text size")}
+              name="text"
+              value={look.text}
+              options={[
+                { value: "small", label: t("Small") },
+                { value: "normal", label: t("Normal") },
+                { value: "large", label: t("Large") },
+              ]}
+              onChange={(text) => setLook({ text })}
+            />
+          </Row>
+          <Toggle
+            title={t("Reduce motion")}
+            hint={t(systemStill ? "Your device already asks for this." : "Things appear in place instead of moving.")}
+            checked={look.lessMotion || systemStill}
+            disabled={systemStill}
+            onChange={(lessMotion) => setLook({ lessMotion })}
+          />
+          <Toggle title={t("Increase contrast")} hint={t("Stronger text and clearer outlines.")} checked={look.moreContrast} onChange={(moreContrast) => setLook({ moreContrast })} />
+        </Section>
+
+        <Leaving user={user} />
+      </div>
+    </main>
+  )
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className="grid grid-cols-1 gap-2.5">
+      <h2 id={id} className="px-1 text-sm font-medium text-muted-foreground">
+        {title}
+      </h2>
+      <div className="divide-y divide-border rounded-xl border border-border bg-card">{children}</div>
+    </section>
+  )
+}
+
+const Row = ({ title, children }: { title: string; children: ReactNode }) => (
+  <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3">
+    <span className="text-sm font-medium">{title}</span>
+    {children}
+  </div>
+)
+
+/** The whole row can be pressed. */
+function Toggle({ title, hint, checked, disabled, onChange }: { title: string; hint: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+  const id = useId()
+  return (
+    <label className={cn("flex min-h-14 items-center justify-between gap-4 px-4 py-3", !disabled && "cursor-pointer")}>
+      <span className="grid gap-0.5">
+        <span id={id} className="text-sm font-medium">
+          {title}
+        </span>
+        <span id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </span>
+      </span>
+      <Switch aria-labelledby={id} aria-describedby={`${id}-hint`} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+    </label>
+  )
+}
+
+function Account({ user }: { user: User | null }) {
+  const [name, setName] = useState(user?.name ?? "")
+  const [nameError, setNameError] = useState<string>()
+  const [saving, setSaving] = useState(false)
+  /** The new photo while it's on its way up. */
+  const [preview, setPreview] = useState<string | null>(null)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoError, setPhotoError] = useState<string>()
+  const file = useRef<HTMLInputElement>(null)
+  const nameField = useRef<HTMLInputElement>(null)
+  useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview])
+  const changed = !!user && name.trim() !== user.name
+
+  const photo = async (work: () => Promise<void>) => {
+    setPhotoError(undefined)
+    setPhotoBusy(true)
+    try {
+      await work()
+    } catch (e) {
+      setPhotoError(reason(e))
+      setPreview(null)
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+  const changePhoto = (chosen: File) =>
+    photo(async () => {
+      const blob = await avatarImage(chosen).catch((e: Error) => {
+        setPhotoError(tr(e.message))
+        return null
+      })
+      if (!blob) return
+      setPreview(URL.createObjectURL(blob))
+      changeUser({ image: (await uploadAvatar(blob)).image })
+    })
+  const removePhoto = () =>
+    photo(async () => {
+      await deleteAvatar()
+      setPreview(null)
+      changeUser({ image: null })
+    })
+
+  const save = async () => {
+    const trimmed = name.trim()
+    if (saving || !changed) return
+    if (!trimmed) {
+      setNameError(t("Enter your name."))
+      nameField.current?.focus()
+      return
+    }
+    setSaving(true)
+    try {
+      const saved = (await updateMe({ name: trimmed })).user.name
+      changeUser({ name: saved })
+      setName(saved)
+      toast.success(t("Name saved"), { id: "name" })
+    } catch (e) {
+      setNameError(reason(e))
+    }
+    setSaving(false)
+  }
+
+  return (
+    <Section title={t("Account")}>
+      <div className="grid grid-cols-1 gap-2 p-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <UserAvatar user={user} image={preview ?? user?.image} className={cn("size-16 text-xl transition-opacity duration-150 ease-out", photoBusy && "opacity-60")} />
+          <div className="min-w-0 flex-1 basis-40">
+            <p className="truncate font-medium">{user?.name ?? t("Your account")}</p>
+            <p className="truncate text-sm text-muted-foreground">{user?.email}</p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {user?.image && (
+              <Button variant="ghost" disabled={photoBusy} focusableWhenDisabled className="text-muted-foreground data-disabled:opacity-50 pointer-coarse:h-10" onClick={() => void removePhoto()}>
+                {t("Remove photo")}
+              </Button>
+            )}
+            <Button variant="outline" disabled={!user || photoBusy} focusableWhenDisabled className="data-disabled:opacity-50 pointer-coarse:h-10" onClick={() => file.current?.click()}>
+              {t("Change photo")}
+            </Button>
+          </div>
+          <input
+            ref={file}
+            type="file"
+            accept="image/*"
+            aria-label={t("Photo")}
+            className="hidden"
+            onChange={(e) => {
+              const chosen = e.target.files?.[0]
+              e.target.value = "" // so the same file can be chosen again
+              if (chosen) void changePhoto(chosen)
+            }}
+          />
+        </div>
+        <FieldError>{photoError}</FieldError>
+      </div>
+      <form
+        noValidate
+        className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save()
+        }}
+      >
+        <label htmlFor="profile-name" className="text-sm font-medium">
+          {t("Your name")}
+        </label>
+        <div className="flex min-w-0 flex-1 basis-56 justify-end gap-2">
+          <Input
+            ref={nameField}
+            id="profile-name"
+            autoComplete="name"
+            maxLength={100}
+            disabled={!user}
+            value={name}
+            aria-invalid={!!nameError}
+            aria-describedby={nameError ? "profile-name-error" : undefined}
+            className="max-w-64 max-sm:max-w-none pointer-coarse:h-10"
+            onChange={(e) => {
+              setName(e.target.value)
+              setNameError(undefined)
+            }}
+          />
+          <Button type="submit" disabled={!changed || saving} focusableWhenDisabled className="data-disabled:opacity-50 pointer-coarse:h-10">
+            {t(saving ? "Saving…" : "Save")}
+          </Button>
+        </div>
+        <FieldError id="profile-name-error" className="basis-full">
+          {nameError}
+        </FieldError>
+      </form>
+    </Section>
+  )
+}
+
+/** Logging out, or for good. */
+function Leaving({ user }: { user: User | null }) {
+  const [dialog, setDialog] = useState<"delete" | "unsaved" | null>(null)
+  const [leaving, setLeaving] = useState(false)
+  const show = (name: NonNullable<typeof dialog>) => (open: boolean) => setDialog((d) => (open ? name : d === name ? null : d))
+
+  const signOut = async () => {
+    const failure = await failureOf(authClient.signOut())
+    if (!failure) {
+      forgetChats()
+      return location.replace("/login")
+    }
+    setLeaving(false)
+    toast.error(t("Couldn't log out"), { description: failureText(failure) })
+  }
+  const logOut = async () => {
+    if (leaving) return
+    setLeaving(true)
+    // Usually instant; on a bad connection it can take ten seconds.
+    const slow = setTimeout(() => toast.loading(t("Saving your changes…"), { id: "logging-out" }), 500)
+    const saved = await flushAndClear().catch(() => false)
+    clearTimeout(slow)
+    toast.dismiss("logging-out")
+    if (saved) return signOut()
+    setLeaving(false)
+    setDialog("unsaved")
+  }
+  const forget = () => {
+    // Changes still waiting to be sent have nowhere to go now.
+    for (const key of Object.keys(localStorage)) if (key === USER_KEY || key.startsWith(`skyhop:outbox:${user?.id}:`)) localStorage.removeItem(key)
+    forgetChats()
+    location.replace("/")
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <Button variant="outline" size="lg" disabled={leaving} focusableWhenDisabled className="bg-card data-disabled:opacity-50 pointer-coarse:h-11" onClick={() => void logOut()}>
+        <LogOutIcon />
+        {t("Log out")}
+      </Button>
+      <Button variant="ghost" size="lg" disabled={!user} className="text-destructive hover:bg-destructive/10 hover:text-destructive pointer-coarse:h-11" onClick={() => setDialog("delete")}>
+        {t("Delete account")}
+      </Button>
+      <DeleteAccountDialog open={dialog === "delete"} onOpenChange={show("delete")} onDeleted={forget} />
+      <ConfirmDialog
+        open={dialog === "unsaved"}
+        onOpenChange={show("unsaved")}
+        title={t("Log out before everything is saved?")}
+        description={t("Some changes haven't reached your account yet. They stay in this browser and are saved the next time you log in here.")}
+        confirmLabel={t("Log out")}
+        onConfirm={() => void signOut()}
+      />
+    </div>
+  )
+}

@@ -3,7 +3,7 @@
   "framework": "vite",
   "buildCommand": "if [ \"$VERCEL_ENV\" = production ]; then npm run db:migrate; else echo \"Not updating the database: VERCEL_ENV is '$VERCEL_ENV', not production.\"; fi && npm run build",
   "cleanUrls": true,
-  "functions": { "api/stays.ts": { "maxDuration": 30 }, "api/index.ts": { "maxDuration": 30 } },
+  "functions": { "api/stays.ts": { "maxDuration": 30 }, "api/index.ts": { "maxDuration": 60 } },
   "redirects": [{ "source": "/landing", "destination": "/", "permanent": false }],
   "rewrites": [{ "source": "/api/(.*)", "destination": "/api?__path=$1" }]
 }

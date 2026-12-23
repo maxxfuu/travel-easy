@@ -17,6 +17,9 @@ export const LIMITS = {
   itineraryBytes: 4 * MB,
   /** All of someone's itineraries, in the database. */
   accountBytes: 20 * MB,
+  /** Sent with a question for Sky: how many, and all of them as base64. */
+  files: 4,
+  filesLength: 3.4 * MB,
 } as const
 
 export const AVATAR_TYPES = ["image/webp", "image/png", "image/jpeg"] as const
@@ -139,6 +142,54 @@ export const ApplyRoute = z.object({ placeIds: z.array(Id).max(LIMITS.stops), le
 
 export const UpdateMe = z.object({ name: text(100).trim().min(1) })
 export const Language = z.enum(["en", "zh", "es"])
+
+/** What Sky can read. Other text files go as plain text. */
+export const FILE_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain"] as const
+
+/** A question for Sky, the AI, with what's planned. */
+export const AskSky = z.object({
+  question: text(2000).trim().min(1),
+  language: Language,
+  /** What was asked before in this conversation, oldest first, with what the files showed and the spots it found. It's only kept in the browser. */
+  earlier: z.array(z.object({ question: text(2000), files: text(2000).default(""), answer: text(4000), spots: z.array(text(800)).max(20) })).max(30).default([]),
+  files: z
+    .array(z.object({ type: z.enum(FILE_TYPES), data: z.base64().min(1) }))
+    .max(LIMITS.files)
+    .refine((files) => files.reduce((sum, f) => sum + f.data.length, 0) <= LIMITS.filesLength, "The files are too big.")
+    .default([]),
+  trip: z.object({
+    places: z.array(Place.pick({ name: true, address: true, lat: true, lng: true })).max(LIMITS.places),
+    days: z.array(z.object({ name: Name, date: Day.shape.date, stops: z.array(text(500)).max(LIMITS.stops) })).max(LIMITS.days),
+  }),
+})
+
+/** Somewhere people talk about. Only its name is known: the browser finds where it is. */
+export const Spot = z.object({
+  name: text(200).trim().min(1),
+  kind: z.enum(["food", "sight", "stay"]),
+  /** Its name as written there, which often finds it when the other doesn't. May be empty. */
+  localName: text(200),
+  /** Its address as far as a post gives it, to tell branches apart. May be empty. */
+  address: text(300),
+  /** What someone said about it, retold. Empty for one the traveller asked for by name. */
+  said: text(500),
+  /** The post it comes from. Null for one the traveller asked for by name. */
+  source: z.object({ platform: z.enum(["tiktok", "instagram", "youtube"]), url: z.url({ protocol: /^https$/ }), author: text(100) }).nullable(),
+})
+
+/** What Sky answers with, one after another. "done" comes last: without it, the answer broke off. */
+export const SkyEvent = z.discriminatedUnion("type", [
+  /** `sample`: made up, while Sky can't answer yet. */
+  z.object({ type: z.literal("start"), sample: z.boolean() }),
+  z.object({ type: z.literal("step"), step: z.enum(["planning", "searching", "reading"]) }),
+  z.object({ type: z.literal("spots"), /** Where they all are, roughly. */ area: z.object({ name: text(200), lat: Place.shape.lat, lng: Place.shape.lng, /** Nothing farther from its middle belongs to it. */ radiusKm: z.number().positive().max(100), /** Of its local names, like "ja". */ language: z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/) }), spots: z.array(Spot).max(20) }),
+  /** What the files show, to send along with later questions. */
+  z.object({ type: z.literal("files"), text: z.string() }),
+  z.object({ type: z.literal("answer"), text: z.string() }),
+  /** It went wrong after it started. Nothing comes after this. */
+  z.object({ type: z.literal("error"), code: z.enum(["unavailable", "internal"]), message: z.string() }),
+  z.object({ type: z.literal("done") }),
+])
 export const UpdateSettings = z
   .object({
     currentItineraryId: Id,
@@ -153,6 +204,8 @@ export const UpdateSettings = z
 
 export type Category = z.infer<typeof Category>
 export type Place = z.infer<typeof Place>
+export type Spot = z.output<typeof Spot>
+export type SkyEvent = z.output<typeof SkyEvent>
 export type TravelLeg = z.infer<typeof TravelLeg>
 export type Day = z.infer<typeof Day>
 export type Display = z.infer<typeof Display>

@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from "react"
 import { ChevronLeftIcon, ChevronRightIcon, MapPinIcon } from "lucide-react"
+import { CHAT_BUTTON_HEIGHT } from "@/components/chat-button"
 import { Button } from "@/components/ui/button"
 import { PhotoCredit } from "@/components/candidate-photo"
 import { skipMotion } from "@/lib/motion"
 import { mapPreviewTile } from "@/lib/place-info"
 import { cn } from "@/lib/utils"
 
-/** Card height + padding; the map keeps pins clear of this strip. */
-export const CAROUSEL_HEIGHT = 330
+/** Card height + padding, above the chat button; the map keeps pins clear of this strip. */
+export const CAROUSEL_HEIGHT = 306 + CHAT_BUTTON_HEIGHT + 8
 
 /** Small label or button laid over a card's photo. */
-export const PHOTO_CHIP = "rounded-full bg-black/65 px-2 py-0.5 text-[11px] font-medium text-white"
+export const PHOTO_CHIP = "rounded-full bg-black/65 px-2 py-0.5 text-[0.6875rem] font-medium text-white"
 
 /** Cards docked to the bottom of the map, under a pill that names them and steps through. */
 export function MapCarousel({
@@ -44,7 +45,7 @@ export function MapCarousel({
 
   return (
     <div
-      className="pointer-events-none absolute inset-x-0 bottom-0 z-[1000] flex flex-col gap-2 px-3 pb-6 transition-[opacity,translate] duration-250 ease-out starting:translate-y-4 starting:opacity-0 motion-reduce:transition-opacity motion-reduce:starting:translate-y-0"
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-[1000] flex flex-col gap-2 px-3 pb-10.5 transition-[opacity,translate] duration-250 ease-out starting:translate-y-4 starting:opacity-0 motion-reduce:transition-opacity motion-reduce:starting:translate-y-0"
       onKeyDown={(e) => {
         if (e.key === "ArrowRight") onArrow(1)
         if (e.key === "ArrowLeft") onArrow(-1)

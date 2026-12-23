@@ -36,7 +36,7 @@ export function PopupPhoto({ place, isFood }: { place: Place; isFood: boolean })
             className="size-full object-cover transition-opacity duration-200 ease-out starting:opacity-0"
           />
           {photo === example && (
-            <span className="absolute top-2 left-2 rounded-full bg-black/65 px-2 py-0.5 text-[11px] font-medium text-white">
+            <span className="absolute top-2 left-2 rounded-full bg-black/65 px-2 py-0.5 text-[0.6875rem] font-medium text-white">
               {t("Example: {dish}", { dish: tr(dish!.name) })}
             </span>
           )}

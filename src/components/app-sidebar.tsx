@@ -17,7 +17,7 @@ import { FilterChip, FilterChips } from "@/components/filter-chip"
 import { PlacesView } from "@/components/places-view"
 import { StayChips, StayFooter, StayView } from "@/components/stay-view"
 import { SidebarResizer } from "@/components/sidebar-resizer"
-import { UserMenu } from "@/components/user-menu"
+import { ProfileButton } from "@/components/profile-button"
 import { StayFilters } from "@/components/stay-filters"
 import { focusOther } from "@/components/map-sidebar-trigger"
 import type { StayState } from "@/hooks/use-stay"
@@ -30,7 +30,7 @@ export type View = "places" | "days" | "stay"
 
 /** Beside the button that closes the sidebar, a narrow sidebar only has room for the icons. */
 const TAB =
-  "min-w-0 gap-1 px-0 text-[13px] @[15.4rem]:[&_svg:not([class*='size-'])]:size-3.5 @[16.5rem]:px-1 @[16.5rem]:text-sm @[16.5rem]:[&_svg:not([class*='size-'])]:size-4"
+  "min-w-0 gap-1 px-0 text-[0.8125rem] @[15.4rem]:[&_svg:not([class*='size-'])]:size-3.5 @[16.5rem]:px-1 @[16.5rem]:text-sm @[16.5rem]:[&_svg:not([class*='size-'])]:size-4"
 const TAB_NAME = "sr-only @[15.4rem]:not-sr-only"
 
 export function AppSidebar({
@@ -100,7 +100,7 @@ export function AppSidebar({
           <img src="/app-icon.svg" alt="" width={28} height={28} className="shrink-0" />
           <ItineraryTitle library={itineraries.library} isEmpty={places.length === 0 && days.length === 0} onRename={itineraries.onRename} />
           <div className="ml-auto flex shrink-0 pl-1">
-            <UserMenu />
+            <ProfileButton />
           </div>
         </div>
         <div className="flex items-center gap-1.5">
@@ -151,11 +151,9 @@ export function AppSidebar({
       ) : (
         days.length > 0 && (
           <FilterChips label={t("Show day on map")}>
-            <FilterChip active={dayFilter === "all"} onClick={() => onDayFilterChange("all")}>
-              {t("All days")}
-            </FilterChip>
             {days.map((d) => (
-              <FilterChip key={d.id} active={dayFilter === d.id} onClick={() => onDayFilterChange(d.id)} count={d.placeIds.length}>
+              // Pressing the chosen one again goes back to all days.
+              <FilterChip key={d.id} active={dayFilter === d.id} onClick={() => onDayFilterChange(dayFilter === d.id ? "all" : d.id)} count={d.placeIds.length}>
                 {d.name}
               </FilterChip>
             ))}

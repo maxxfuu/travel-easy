@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowLeftIcon, Loader2Icon, MapPinIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react"
+import { ArrowLeftIcon, Loader2Icon, MapPinIcon, SearchIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { SidebarInput } from "@/components/ui/sidebar"
 import { CandidatePhoto } from "@/components/candidate-photo"
+import { SaveOptions } from "@/components/save-options"
 import { parseCoordinates, searchLocations } from "@/lib/geo"
 import type { Suggestion } from "@/lib/google-search"
 import type { Candidate, Category, Day } from "@/lib/types"
@@ -45,7 +46,6 @@ export function SearchPanel({
   /** With "osm", Enter runs a deeper search and lets the user choose instead of taking the top match. */
   source: "google" | "osm"
 }) {
-  const [dayIds, setDayIds] = useState<string[]>(defaultDayIds)
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<Suggestion[] | null>(null)
   const [loading, setLoading] = useState(false)
@@ -150,7 +150,7 @@ export function SearchPanel({
     onCandidateChange(null)
   }
 
-  const save = (categoryId: string) => {
+  const save = (categoryId: string, dayIds: string[]) => {
     if (!candidate) return
     onSave({ ...candidate, name: draftName.trim() || candidate.name }, categoryId, dayIds)
     reset()
@@ -188,7 +188,7 @@ export function SearchPanel({
             find(pasted, { autoPick: false, deep: source === "osm" })
           }}
           placeholder={t("Search places or paste a Maps link")}
-          className="h-12 rounded-xl border-border pr-11 pl-11 shadow-md md:text-[15px]"
+          className="h-12 rounded-xl border-border pr-11 pl-11 shadow-md md:text-[0.9375rem]"
           aria-label={t("Search for a location")}
         />
         {loading ? (
@@ -240,53 +240,13 @@ export function SearchPanel({
               <p className="line-clamp-2 text-xs text-muted-foreground">{candidate.address}</p>
             </div>
           </div>
-          {days.length > 0 && (
-            <div className="grid gap-1.5">
-              <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                {t("Add to day")} <span className="normal-case">{t("(optional)")}</span>
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {days.map((d) => {
-                  const on = dayIds.includes(d.id)
-                  return (
-                    <button
-                      key={d.id}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => setDayIds((ids) => (on ? ids.filter((x) => x !== d.id) : [...ids, d.id]))}
-                      className={cn(
-                        "h-6 rounded-full border px-2 text-xs pointer-coarse:h-8 pointer-coarse:px-3 transition-[color,background-color,border-color,scale] duration-150 active:scale-[0.97] motion-reduce:active:scale-100",
-                        on
-                          ? "border-transparent bg-[#ea4335] text-white"
-                          : "border-sidebar-border bg-background text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {d.name}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-          <div className="grid gap-1.5">
-            <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t("Save to category")}</span>
-            <div className="flex flex-wrap gap-1.5">
-              {categories.map((c) => (
-                <Button key={c.id} size="sm" variant="outline" onClick={() => save(c.id)}>
-                  <span className="size-2 shrink-0 rounded-full" style={{ background: c.color }} />
-                  {c.name}
-                </Button>
-              ))}
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => onNewCategory({ candidate: { ...candidate, name: draftName.trim() || candidate.name }, dayIds })}
-              >
-                <PlusIcon />
-                {t("New")}
-              </Button>
-            </div>
-          </div>
+          <SaveOptions
+            categories={categories}
+            days={days}
+            defaultDayIds={defaultDayIds}
+            onSave={save}
+            onNewCategory={(dayIds) => onNewCategory({ candidate: { ...candidate, name: draftName.trim() || candidate.name }, dayIds })}
+          />
           </div>
         </div>
       ) : (
@@ -310,7 +270,7 @@ export function SearchPanel({
               </li>
             ))}
             {source !== "google" && (
-              <li className="px-2 pt-1 pb-0.5 text-right text-[10px] text-muted-foreground">{t("Enter to search deeper")}</li>
+              <li className="px-2 pt-1 pb-0.5 text-right text-[0.625rem] text-muted-foreground">{t("Enter to search deeper")}</li>
             )}
           </ul>
         )

@@ -2,7 +2,7 @@ import { distanceKm } from "./geo"
 import type { Candidate } from "./types"
 
 /** The Maps script loads in the background; wait for it rather than giving up on the first card. */
-async function placesLibrary(signal: AbortSignal) {
+export async function placesLibrary(signal: AbortSignal) {
   for (let i = 0; i < 50; i++) {
     signal.throwIfAborted()
     const load = globalThis.google?.maps?.importLibrary

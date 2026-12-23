@@ -198,7 +198,7 @@ export function StayView({ places, stay, onSave }: { places: Place[]; stay: Stay
                       <span className="flex items-center gap-2">
                         <span className="truncate font-medium">{r.name}</span>
                         <span
-                          className="ml-auto shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums"
+                          className="ml-auto shrink-0 text-[0.6875rem] font-normal text-muted-foreground tabular-nums"
                           title={t("Estimated average trip to your places in this city")}
                         >
                           ~{t("{n} min", { n: r.minutes })}
@@ -321,7 +321,7 @@ function StayThumb({ stay, index }: { stay: Stay; index: number }) {
           <BedDoubleIcon />
         )}
       </span>
-      <span className="absolute -top-1 -left-1 flex size-4 items-center justify-center rounded-full bg-[#1a73e8] text-[9px] font-bold text-white ring-2 ring-sidebar tabular-nums">
+      <span className="absolute -top-1 -left-1 flex size-4 items-center justify-center rounded-full bg-[#1a73e8] text-[0.5625rem] font-bold text-white ring-2 ring-sidebar tabular-nums">
         {index + 1}
       </span>
     </span>

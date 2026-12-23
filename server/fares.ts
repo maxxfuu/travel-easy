@@ -1,3 +1,4 @@
+import { dailyLimit } from "./daily-limit.js"
 import { ApiFailure } from "./http.js"
 
 /**
@@ -14,19 +15,8 @@ const NOT_SET_UP = "Fares aren't available right now."
 const BUSY = "NAVITIME isn't answering. Try again in a minute."
 const USED_UP = "This month's fare lookups are used up."
 
-/** Everyone shares the plan's monthly requests, so nobody gets to spend them all. Counted for as long as this server runs. */
-const PER_DAY = 20
-const DAY_MS = 86_400_000
-const used = new Map<string, { since: number; count: number }>()
-
-function spend(userId: string) {
-  const now = Date.now()
-  for (const [id, { since }] of used) if (now - since >= DAY_MS) used.delete(id)
-  const mine = used.get(userId) ?? { since: now, count: 0 }
-  if (mine.count >= PER_DAY) throw new ApiFailure("limit_reached", "That's a lot of fares for one day. Try again tomorrow.")
-  mine.count++
-  used.set(userId, mine)
-}
+/** Everyone shares the plan's monthly requests. */
+const spend = dailyLimit(20, "That's a lot of fares for one day. Try again tomorrow.")
 
 export async function findFares(query: URLSearchParams, userId: string): Promise<{ items: unknown[] }> {
   const key = process.env.NAVITIME_API_KEY

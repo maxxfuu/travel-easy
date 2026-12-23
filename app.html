@@ -5,6 +5,16 @@
     <link rel="icon" type="image/svg+xml" href="/app-icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SkyHop</title>
+    <script>
+      // Before anything is drawn, or a dark app would start with a white flash. The rest is in src/lib/look.ts.
+      try {
+        const { theme = "system" } = JSON.parse(localStorage.getItem("skyhop:look") ?? "{}")
+        if (theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)) {
+          document.documentElement.classList.add("dark")
+          document.documentElement.style.background = "#0a0a0a"
+        }
+      } catch {}
+    </script>
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="robots" content="noindex" />
