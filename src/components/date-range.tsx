@@ -52,7 +52,7 @@ export function DateRange({ from, to, onChange }: { from: string; to: string; on
           <ChevronRightIcon />
         </Button>
       </div>
-      <div className="grid grid-cols-7 pb-1 text-center text-[11px] text-muted-foreground" aria-hidden>
+      <div className="grid grid-cols-7 pb-1 text-center text-[0.6875rem] text-muted-foreground" aria-hidden>
         {(["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const).map((d) => (
           <span key={d}>{t(d)}</span>
         ))}
@@ -90,7 +90,7 @@ export function DateRange({ from, to, onChange }: { from: string; to: string; on
               onClick={() => pick(day)}
               onPointerEnter={() => setHovered(day)}
               className={cn(
-                "group/day h-9 text-[13px] tabular-nums outline-none disabled:text-muted-foreground/40",
+                "group/day h-9 text-[0.8125rem] tabular-nums outline-none disabled:text-muted-foreground/40",
                 inRange && "bg-muted",
                 day === first && "rounded-l-full",
                 day === last && "rounded-r-full",

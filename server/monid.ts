@@ -4,7 +4,7 @@ import { skySearch } from "./db/schema.js"
 import { forLog } from "./http.js"
 
 /**
- * What people post on TikTok, YouTube and Instagram, through Monid (https://monid.ai). A question costs about $0.002
+ * What people post on TikTok, YouTube and Instagram, through Monid (https://monid.ai). A question costs about $0.005
  * of its balance. When that's used up, its free searches take over: slower, not for Instagram, and at most 50 an hour
  * for everyone together. What was found is kept for a day, for whoever searches the same next.
  */
@@ -13,7 +13,8 @@ const KEEP_MS = 86_400_000
 const KEEP_IN_MEMORY = 200
 const POLL_MS = 300
 
-export type Platform = "tiktok" | "youtube" | "instagram"
+export const PLATFORMS = ["tiktok", "youtube", "instagram"] as const
+export type Platform = (typeof PLATFORMS)[number]
 export type Post = { platform: Platform; url: string; author: string; date: string; views: number | null; /** The place it's tagged with. */ at: string; text: string }
 
 /** Nothing left to search with for now. */
@@ -142,4 +143,16 @@ export async function searchPosts(db: Db, platform: Platform, query: string, sig
     }
   }
   throw problem
+}
+
+const HANDLE_MS = 1500
+/** The @name of whoever posted a video, from YouTube itself. Empty when it can't be told. */
+export async function handleOnYouTube(video: string, signal: AbortSignal): Promise<string> {
+  try {
+    const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(video)}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(HANDLE_MS)]) })
+    const { author_url } = (await res.json()) as { author_url?: string }
+    return clean(decodeURIComponent(/\/@([^/?#]+)$/.exec(author_url ?? "")?.[1] ?? ""), 100)
+  } catch {
+    return ""
+  }
 }

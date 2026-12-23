@@ -1,3 +1,5 @@
+import { stillness } from "./look"
+
 const ARROWS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"])
 
 /**
@@ -15,4 +17,4 @@ window.addEventListener("pointerdown", track, true)
 
 /** Whether motion started from code should be skipped; styles use `motion-reduce:` and `in-data-arrow-keys:`. */
 export const skipMotion = () =>
-  document.documentElement.hasAttribute("data-arrow-keys") || window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  document.documentElement.hasAttribute("data-arrow-keys") || stillness()

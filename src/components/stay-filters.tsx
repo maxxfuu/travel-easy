@@ -60,7 +60,7 @@ export function StayFilters({ stay }: { stay: StayState }) {
           <PopoverTrigger className={SEGMENT} aria-label={active ? t("Filters, {n} on", { n: active }) : t("Filters")}>
             <SlidersHorizontalIcon />
             {active > 0 && (
-              <span className="flex size-4 items-center justify-center rounded-full bg-primary text-[10px] text-primary-foreground">{active}</span>
+              <span className="flex size-4 items-center justify-center rounded-full bg-primary text-[0.625rem] text-primary-foreground">{active}</span>
             )}
           </PopoverTrigger>
           <PopoverContent aria-label={t("Filters")} className="flex w-80 flex-col overflow-hidden p-0">

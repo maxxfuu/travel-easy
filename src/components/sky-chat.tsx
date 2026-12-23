@@ -25,9 +25,9 @@ export function SkyChat({ sky }: { sky: SkyState }) {
   if (turns.length === 0) return null
   return (
     <section aria-label={t("Conversation with Sky")} className="border-b border-border text-sm">
-      <div className="flex items-center gap-2 px-4 pt-2.5 pb-1">
-        <h2 className="flex-1 font-medium">Sky</h2>
-        {last?.sample && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{t("Sample")}</span>}
+      <div className="flex items-center justify-end gap-2 px-4 pt-2.5 pb-1">
+        <h2 className="sr-only">Sky</h2>
+        {last?.sample && <span className="rounded-full bg-muted px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">{t("Sample")}</span>}
         <Button variant="ghost" size="sm" className="-mr-2 text-muted-foreground pointer-coarse:h-10" onClick={sky.startOver}>
           <SquarePenIcon />
           {t("New chat")}
@@ -84,7 +84,7 @@ function TurnView({ turn, step, sky }: { turn: Turn; step: Message | null; sky: 
           ))}
         </ul>
       )}
-      {!step && missing.length > 0 && <p className="text-xs text-muted-foreground">{t("Couldn't find on the map: {names}", { names: missing.join(", ") })}</p>}
+      {!step && missing.length > 0 && spots.length < 3 && <p className="text-xs text-muted-foreground">{t("Couldn't find on the map: {names}", { names: missing.join(", ") })}</p>}
       {!step && !error && planned > 0 && spots.length === 0 && missing.length === 0 && <p className="text-xs text-muted-foreground">{t("Everything Sky found is already in your trip.")}</p>}
       <div role="status" className="empty:hidden">
         {step ? (

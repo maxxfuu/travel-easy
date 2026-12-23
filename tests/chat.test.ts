@@ -1,4 +1,5 @@
 /** Asking Sky. */
+import { PLATFORMS } from "../server/monid.js"
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
 import { skySearch } from "../server/db/schema.js"
 import { partsOf } from "../server/gemini.js"
@@ -71,6 +72,7 @@ test("spots only link to safe addresses", () => {
 
 describe("with keys", () => {
   const plan = {
+    named: [] as object[],
     needsSearch: true,
     reply: "",
     files: "",
@@ -112,6 +114,7 @@ describe("with keys", () => {
         asked.gemini.push(String(init.body))
         return answers.shift() ?? new Response("", { status: 400 })
       }
+      if (url.startsWith("https://www.youtube.com/oembed")) return Response.json({ author_url: "https://www.youtube.com/@b-channel" })
       const sent = JSON.parse(String(init.body)) as Sent
       asked.monid.push(sent)
       return monid(sent)
@@ -134,7 +137,7 @@ describe("with keys", () => {
     expect(events.filter((e) => e.type === "answer").length).toBeGreaterThan(1)
     expect(spots(events).map((s) => s.source)).toEqual([
       { platform: "tiktok", url: "https://www.tiktok.com/@a/video/1", author: "a" },
-      { platform: "youtube", url: "https://www.youtube.com/watch?v=abc", author: "b" },
+      { platform: "youtube", url: "https://www.youtube.com/watch?v=abc", author: "b-channel" },
       { platform: "instagram", url: "https://www.instagram.com/reel/x/", author: "c" },
     ])
     expect(spots(events)[0]!.said).toBe('Good "broth" {really}.')
@@ -166,11 +169,27 @@ describe("with keys", () => {
     expect(first.monid).toHaveLength(3)
   })
 
+  test("asks each site three times at most, and lets none drown out the others", async () => {
+    const many = PLATFORMS.flatMap((platform) => Array.from({ length: 5 }, (_, i) => ({ platform, query: `${platform} ${i} ${++asks}` })))
+    let n = 0
+    const asked = services([gemini({ ...plan, searches: many }), gemini({ answer: "", spots: [] })], (sent) =>
+      Response.json({
+        status: "COMPLETED",
+        output: sent.provider === "unlimitedscrapers" ? { data: Array.from({ length: 12 }, () => ({ url: `https://www.tiktok.com/@a/video/${++n}`, desc: "T" })) } : FOUND[sent.provider],
+      }),
+    )
+    await eventsOf(await who.post("/chat", QUESTION))
+    expect(asked.monid).toHaveLength(9)
+    const read = asked.gemini[1]!
+    const times = (platform: string) => read.split(`\\"platform\\":\\"${platform}\\"`).length - 1
+    expect([times("tiktok"), times("youtube"), times("instagram")]).toEqual([20, 1, 1])
+  })
+
   test("goes on with the free searches when the balance is used up", async () => {
     services([gemini(fresh()), gemini({ answer: "", spots: [pick(0)] })], (sent) =>
       sent.provider === "sft" ? Response.json({ status: "COMPLETED", output: FOUND.sft }) : new Response("", { status: 402 }),
     )
-    expect(spots(await eventsOf(await who.post("/chat", QUESTION)))[0]!.source.author).toBe("free")
+    expect(spots(await eventsOf(await who.post("/chat", QUESTION)))[0]!.source!.author).toBe("free")
   })
 
   test("sends along files and what was asked before", async () => {
@@ -199,6 +218,25 @@ describe("with keys", () => {
     const asked = services([gemini({ ...plan, needsSearch: false, reply: "Which city?" })])
     expect(words(await eventsOf(await who.post("/chat", QUESTION)))).toBe("Which city?")
     expect(asked.monid).toEqual([])
+  })
+
+  test("a place asked for by name goes straight to the map", async () => {
+    const school = { name: "Morrison Academy", localName: "馬禮遜美國學校", address: "Taichung", kind: "sight" }
+    const asked = services([gemini({ ...plan, named: [school], needsSearch: false, reply: "Off to school.", searches: [] })])
+    const events = await eventsOf(await who.post("/chat", QUESTION))
+    expect(spots(events)).toEqual([{ ...school, said: "", source: null }])
+    expect(events.flatMap((e) => (e.type === "spots" ? [e.area.radiusKm] : []))).toEqual([25])
+    expect(words(events)).toBe("Off to school.")
+    expect(asked.monid).toEqual([])
+    expect(asked.gemini).toHaveLength(1)
+  })
+
+  test("shows a named place, and still searches when they want ideas too", async () => {
+    const school = { name: "Morrison Academy", localName: "", address: "", kind: "sight" }
+    const asked = services([gemini({ ...fresh(), named: [school] }), gemini({ answer: "Eat.", spots: [pick(0)] })])
+    const events = await eventsOf(await who.post("/chat", QUESTION))
+    expect(spots(events).map((s) => s.name)).toEqual(["Morrison Academy", "Shop 0"])
+    expect(asked.monid).toHaveLength(3)
   })
 
   test("says when the searches are used up", async () => {

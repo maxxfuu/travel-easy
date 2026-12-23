@@ -6,9 +6,9 @@ import { maplibreGL } from "@maplibre/maplibre-gl-leaflet"
 import { MapContainer, Marker, Polygon, Polyline, Popup, useMap, useMapEvents } from "react-leaflet"
 import { MapCredits } from "@/components/map-credits"
 import { PlacePopupContent } from "@/components/map-shared"
-import { SpotPopup } from "@/components/spot-popup"
 import type { FoundSpot } from "@/lib/sky"
 import { PIN_RED, ROUTE_BLUE, pinMarkup, pinSize, type PinOptions } from "@/lib/pins"
+import { useDark } from "@/lib/look"
 import { loadMapStyle, withLabels } from "@/lib/map-style"
 import { skipMotion } from "@/lib/motion"
 import { chatInset, setMapView } from "@/lib/map-view"
@@ -53,12 +53,15 @@ function Basemap() {
   const map = useMap()
   const layerRef = useRef<L.MaplibreGL | null>(null)
   const lang = useLang()
+  const dark = useDark()
+  /** For the map that's made only once. */
+  const first = useRef(dark)
   useEffect(() => {
     let layer: L.MaplibreGL | null = null
     let cancelled = false
     // Draw in the same frame as the pins; otherwise the map trails them by one frame while zooming.
     const redraw = () => layer?.getMaplibreMap()?.redraw()
-    loadMapStyle().then((style) => {
+    loadMapStyle(first.current).then((style) => {
       if (cancelled || !hasWebGL()) return
       layer = maplibreGL({
         style: withLabels(style),
@@ -77,9 +80,14 @@ function Basemap() {
     }
   }, [map])
   useEffect(() => {
-    // Changes the names in place. A map still loading its style already has the right ones.
-    loadMapStyle().then((style) => layerRef.current?.getMaplibreMap()?.setStyle(withLabels(style)))
-  }, [lang])
+    // Changes the names and colors in place. A map still loading its style already has the right ones.
+    let gone = false
+    first.current = dark
+    loadMapStyle(dark).then((style) => !gone && layerRef.current?.getMaplibreMap()?.setStyle(withLabels(style)))
+    return () => {
+      gone = true
+    }
+  }, [lang, dark])
   return null
 }
 
@@ -258,7 +266,7 @@ function SpotCamera({ focus }: { focus: { lat: number; lng: number }[] }) {
   return null
 }
 
-function SpotMarker({ spot, open, onSelect, onAdd }: { spot: FoundSpot; open: boolean; onSelect: () => void; onAdd: (spot: FoundSpot) => Promise<void> }) {
+function SpotMarker({ spot, open, onSelect, children }: { spot: FoundSpot; open: boolean; onSelect: () => void; children: React.ReactNode }) {
   const ref = useRef<L.Marker>(null)
   const map = useMap()
   useEffect(() => {
@@ -274,8 +282,8 @@ function SpotMarker({ spot, open, onSelect, onAdd }: { spot: FoundSpot; open: bo
   }, [map, open, spot.lat, spot.lng])
   return (
     <Marker ref={ref} position={[spot.lat, spot.lng]} icon={open ? OPEN_SPOT : SPOT} title={spot.name} zIndexOffset={open ? 1000 : 500} eventHandlers={{ click: onSelect }}>
-      <Popup autoPan={false}>
-        <SpotPopup spot={spot} onAdd={onAdd} />
+      <Popup autoPan={false} maxWidth={840}>
+        {children}
       </Popup>
     </Marker>
   )
@@ -312,7 +320,7 @@ export function TravelMap({
   spot,
   spotFocus,
   onSelectSpot,
-  onAddSpot,
+  spotCard,
 }: {
   places: Place[]
   categories: Category[]
@@ -339,7 +347,8 @@ export function TravelMap({
   /** What the map should show after Sky answered. */
   spotFocus: { lat: number; lng: number }[] | null
   onSelectSpot: (id: string) => void
-  onAddSpot: (spot: FoundSpot) => Promise<void>
+  /** What the open spot's card says. */
+  spotCard: (spot: FoundSpot) => React.ReactNode
 }) {
   const categoryOf = useMemo(() => {
     const m = new Map(categories.map((c) => [c.id, c]))
@@ -429,7 +438,9 @@ export function TravelMap({
 
       {spotFocus && <SpotCamera focus={spotFocus} />}
       {spots.map((s) => (
-        <SpotMarker key={s.id} spot={s} open={s === spot} onSelect={() => onSelectSpot(s.id)} onAdd={onAddSpot} />
+        <SpotMarker key={s.id} spot={s} open={s === spot} onSelect={() => onSelectSpot(s.id)}>
+          {spotCard(s)}
+        </SpotMarker>
       ))}
 
       {candidate && <Marker position={[candidate.lat, candidate.lng]} icon={pinIcon({ pending: true })} zIndexOffset={2000} />}

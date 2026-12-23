@@ -49,6 +49,7 @@
     --color-card: var(--card);
     --color-foreground: var(--foreground);
     --color-background: var(--background);
+    --color-link: var(--link);
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
@@ -59,6 +60,8 @@
 }
 
 :root {
+    color-scheme: light;
+    --link: #1a73e8;
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
@@ -94,6 +97,8 @@
 }
 
 .dark {
+    color-scheme: dark;
+    --link: #8ab4f8;
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);
@@ -125,6 +130,99 @@
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.556 0 0);
+}
+
+/* Chosen on the profile page (src/lib/look.ts). Sizes in rem follow the text size. */
+:root[data-text="small"] { font-size: 87.5%; }
+:root[data-text="large"] { font-size: 112.5%; }
+
+:root[data-more-contrast] {
+    --muted-foreground: oklch(0.37 0 0);
+    --border: oklch(0.6 0 0);
+    --sidebar-border: oklch(0.6 0 0);
+    --input: oklch(0.55 0 0);
+    --ring: oklch(0.4 0 0);
+}
+.dark[data-more-contrast] {
+    --muted-foreground: oklch(0.88 0 0);
+    --border: oklch(1 0 0 / 45%);
+    --sidebar-border: oklch(1 0 0 / 45%);
+    --input: oklch(1 0 0 / 50%);
+    --ring: oklch(0.85 0 0);
+}
+
+/* The same as a device that asks for less motion. */
+:root[data-less-motion] *,
+:root[data-less-motion] *::before,
+:root[data-less-motion] *::after {
+  scroll-behavior: auto !important;
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0ms !important;
+}
+
+/* Changing between light and dark. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 220ms;
+  animation-timing-function: ease;
+}
+
+/* The sky of the profile page: clouds come in from the sides, drift, and part as the page is scrolled. */
+.profile-cloud > div {
+  transition: translate 700ms var(--wait) var(--ease-out);
+
+  @starting-style {
+    translate: var(--from) 0;
+  }
+}
+.profile-cloud img {
+  animation: profile-drift 26s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+@keyframes profile-drift {
+  from { translate: -14px 0; }
+  to { translate: 14px 4px; }
+}
+@supports (animation-timeline: scroll()) {
+  .profile-sky {
+    animation: profile-sky-fade linear both;
+    animation-timeline: --profile;
+    animation-range: 0 300px;
+  }
+  .profile-page { scroll-timeline: --profile block; }
+  .profile-cloud {
+    animation: profile-part linear both;
+    animation-timeline: --profile;
+    animation-range: 0 300px;
+  }
+}
+@keyframes profile-sky-fade { to { opacity: 0; } }
+@keyframes profile-part { to { transform: translate(var(--part), var(--rise)); } }
+
+:root[data-less-motion] .profile-cloud { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .profile-cloud, .profile-cloud img { animation: none; }
+  .profile-cloud > div { transition: none; }
+}
+
+/* The parts of the profile page come in one after another. It's opened rarely enough for that. */
+.profile-parts > * {
+  transition: opacity 260ms var(--ease-out), translate 260ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+.profile-parts > :nth-child(2) { transition-delay: 35ms; }
+.profile-parts > :nth-child(3) { transition-delay: 70ms; }
+.profile-parts > :nth-child(4) { transition-delay: 105ms; }
+.profile-parts > :nth-child(5) { transition-delay: 140ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-parts > * { transition: none; }
 }
 
 @layer base {
@@ -170,6 +268,33 @@
   transition: transform 150ms var(--ease-out);
 }
 
+/* The map shows through, slightly blurred. A filter on the pin itself would hide the map from the glass. */
+.te-pin--spot {
+  position: relative;
+  filter: none;
+}
+
+/* Only the rim, or its shadow would show through the glass. */
+.te-pin-rim {
+  filter: drop-shadow(0 1px 0.8px rgb(0 0 0 / 0.35));
+}
+
+/* A dark circle can't be seen on a dark map. */
+.dark .te-pin-core {
+  fill: #b9defa;
+}
+
+.te-pin-glass {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 24px;
+  height: 24px;
+  transform-origin: 0 0;
+  -webkit-backdrop-filter: blur(1.5px) saturate(1.3) brightness(1.08);
+  backdrop-filter: blur(1.5px) saturate(1.3) brightness(1.08);
+}
+
 /* Touch screens report a hover on tap, which would leave pins stuck enlarged. */
 @media (hover: hover) and (pointer: fine) {
   .te-pin:hover {
@@ -204,6 +329,32 @@
   .te-pin--selected, .te-pin--spot, .te-pin--pending { animation: none; }
   .te-pin { transition: none; }
   .te-pin:hover, .te-pin:active { transform: none; }
+}
+
+.dark .leaflet-container {
+  background: #1d2229;
+}
+
+/* Google's cards, in the app's own colors. */
+.gm-style .gm-style-iw-c,
+.gm-style .gm-style-iw-tc::after {
+  background: var(--popover);
+}
+.gm-style .gm-style-iw-d {
+  color: var(--popover-foreground);
+}
+
+/* Google leaves its cards narrower than the map, and cuts off what doesn't fit. This one sizes itself. */
+.gm-style .gm-style-iw-c:has([data-spot-card]) {
+  max-width: none !important;
+  max-height: none !important;
+  padding: 12px !important;
+}
+
+.gm-style .gm-style-iw-d:has([data-spot-card]) {
+  max-width: none !important;
+  max-height: none !important;
+  overflow: visible !important;
 }
 
 /* Leaflet fades popups linearly; match the rest of the app. */
@@ -245,7 +396,7 @@
 }
 
 .leaflet-container .leaflet-popup-content a:not([data-slot]) {
-  color: #1a73e8;
+  color: var(--link);
 }
 
 .leaflet-container a.leaflet-popup-close-button {

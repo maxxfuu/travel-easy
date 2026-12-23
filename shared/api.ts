@@ -171,9 +171,10 @@ export const Spot = z.object({
   localName: text(200),
   /** Its address as far as a post gives it, to tell branches apart. May be empty. */
   address: text(300),
-  /** What someone said about it, retold. */
+  /** What someone said about it, retold. Empty for one the traveller asked for by name. */
   said: text(500),
-  source: z.object({ platform: z.enum(["tiktok", "instagram", "youtube"]), url: z.url({ protocol: /^https$/ }), author: text(100) }),
+  /** The post it comes from. Null for one the traveller asked for by name. */
+  source: z.object({ platform: z.enum(["tiktok", "instagram", "youtube"]), url: z.url({ protocol: /^https$/ }), author: text(100) }).nullable(),
 })
 
 /** What Sky answers with, one after another. "done" comes last: without it, the answer broke off. */

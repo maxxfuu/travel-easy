@@ -10,6 +10,8 @@ import { CAROUSEL_HEIGHT } from "@/components/map-carousel"
 import { APIProvider } from "@vis.gl/react-google-maps"
 import { GoogleSearchPanel } from "@/components/google-search-panel"
 import { OsmSearchPanel } from "@/components/osm-search-panel"
+import { ProfilePage } from "@/components/profile-page"
+import { SpotPopup } from "@/components/spot-popup"
 import { StayCarousel } from "@/components/stay-carousel"
 import { NotesDialog } from "@/components/notes-dialog"
 import { MapSidebarTrigger } from "@/components/map-sidebar-trigger"
@@ -40,6 +42,8 @@ import {
   useData,
 } from "@/lib/library"
 import type { FoundSpot } from "@/lib/sky"
+import { useDark } from "@/lib/look"
+import { useOnProfile } from "@/lib/page"
 import { forgetChats } from "@/lib/sky-chat"
 import { nightsOf, type Stay } from "@/lib/stay"
 import { useTravelStore } from "@/lib/store"
@@ -61,12 +65,14 @@ function Mounted({ onMount }: { onMount: () => void }) {
   return null
 }
 
-type PendingSave = { candidate: Candidate; dayIds: string[] }
+type PendingSave = { candidate: Candidate; dayIds: string[]; /** When Sky found it. */ spotId?: string }
 
 /** `revealed` is false while something still covers the app, like the clouds in the Mac app. */
 export default function App({ revealed = true }: { revealed?: boolean }) {
   useLang()
   const data = useData()
+  const onProfile = useOnProfile()
+  const dark = useDark()
   const [failure, setFailure] = useState<Error | null>(null)
   const begin = () => void start().catch(setFailure)
   useEffect(begin, [])
@@ -118,6 +124,8 @@ export default function App({ revealed = true }: { revealed?: boolean }) {
   )
   return (
     <>
+      {/* Kept while the profile covers it, so the map and the chat are still there after. */}
+      <div className="isolate" inert={onProfile && !!planner}>
       {!planner ? (
         <Loading
           failure={failure}
@@ -134,7 +142,9 @@ export default function App({ revealed = true }: { revealed?: boolean }) {
       ) : (
         planner
       )}
-      <Toaster theme="light" position="bottom-right" />
+      </div>
+      {data && onProfile && <ProfilePage />}
+      <Toaster theme={dark ? "dark" : "light"} position="bottom-right" />
     </>
   )
 }
@@ -259,21 +269,24 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
     })
   }
 
-  /** Saves a spot Sky found, on the day that's open if there is one. */
-  const addSpot = async (spot: FoundSpot) => {
-    const { address, lat, lng, wikidata, website, googlePlaceId } = await spot.resolve()
-    const { name } = spot
-    const found: Candidate = { name, address, lat, lng, wikidata, website, googlePlaceId }
-    const dayIds = view === "days" && activeDay ? [activeDay.id] : []
-    const category = store.categories.find((c) => (spot.kind === "food" ? isFoodCategory(c) : c.id === (spot.kind === "stay" ? "stays" : "destinations")))
-    if (category) {
-      savePlace(found, category.id, dayIds)
-      sky.markAdded(spot.id)
-    } else {
-      setCategoryDialog((d) => ({ open: true, editing: null, pending: { candidate: found, dayIds }, session: d.session + 1 }))
-    }
-    sky.select(null)
-  }
+  const defaultDayIds = view === "days" && activeDay ? [activeDay.id] : []
+  /** The card of a spot Sky found, for saving it like any search result. */
+  const spotCard = (spot: FoundSpot) => (
+    <SpotPopup
+      spot={spot}
+      categories={store.categories}
+      days={store.days}
+      defaultDayIds={defaultDayIds}
+      onSave={(place, categoryId, dayIds) => {
+        savePlace(place, categoryId, dayIds)
+        sky.markAdded(spot.id)
+        sky.select(null)
+      }}
+      onNewCategory={(candidate, dayIds) =>
+        setCategoryDialog((d) => ({ open: true, editing: null, pending: { candidate, dayIds, spotId: spot.id }, session: d.session + 1 }))
+      }
+    />
+  )
 
   /** Saves a suggested hotel, and adds it to the end of each day that ends there. The map stays where it is. */
   const saveStay = ({ name, address, lat, lng, website }: Stay) => {
@@ -373,7 +386,7 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
               spot={sky.selected}
               spotFocus={sky.focus}
               onSelectSpot={selectSpot}
-              onAddSpot={addSpot}
+              spotCard={spotCard}
             />
           </Suspense>
           {/* A place being added has the map to itself. */}
@@ -405,7 +418,7 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
                 key={searchKey}
                 categories={store.categories}
                 days={store.days}
-                defaultDayIds={view === "days" && activeDay ? [activeDay.id] : []}
+                defaultDayIds={defaultDayIds}
                 candidate={candidate}
                 onCandidateChange={setCandidate}
                 onSave={savePlace}
@@ -431,8 +444,13 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
           }
           const created = store.addCategory(name, color)
           const pending = categoryDialog.pending
-          if (pending) savePlace(pending.candidate, created.id, pending.dayIds, created)
-          else toast.success(t("Created “{name}”", { name }))
+          if (pending) {
+            savePlace(pending.candidate, created.id, pending.dayIds, created)
+            if (pending.spotId) {
+              sky.markAdded(pending.spotId)
+              sky.select(null)
+            }
+          } else toast.success(t("Created “{name}”", { name }))
         }}
       />
 

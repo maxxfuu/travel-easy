@@ -27,7 +27,7 @@ delete that folder to start over. Google, Apple and password reset emails need k
   then the one most mentioned in Google reviews (with a Google key), then the restaurant's name or OpenStreetMap cuisine.
 - **Meals** — places in a food category can be marked breakfast, lunch, dinner or not sure.
 - **Resizable sidebar** — drag its right edge; double-click to reset.
-- **Collapsible days** — with All days showing, click a day's title to hide or show its stops.
+- **Collapsible days** — while no single day is chosen, click a day's title to hide or show its stops.
 - **Best route** — a day's ⋯ menu orders its stops with breakfast first, lunch around midday and dinner last, choosing the
   quickest of walking, cycling and public transport for each leg (OSRM and [Transitous](https://transitous.org), no key needed).
   Food places without a meal tag get a best guess from their name, notes, cuisine, opening hours and country.
@@ -89,13 +89,14 @@ the server (`server/fares.ts`). For the live site, add it in Vercel too: [Going 
 
 ## Sky, the AI (optional)
 
-Sky finds places that people recommend on TikTok, YouTube and Instagram, and pins them on the map. Each itinerary has one
-conversation, kept in the browser until **New chat** or logging out. Sky remembers its last 30 questions, and reads images, PDFs and text files.
+Sky finds places that people recommend on TikTok, YouTube and Instagram, and pins them on the map. Each itinerary has its
+own chats, kept in the browser until they're deleted or you log out. Ask for a place by name ("take me to Morrison Academy in Taichung") and it goes straight to the map, without searching
+what people post. **Past chats** opens an earlier one. Sky remembers the last 30 questions of a chat, and reads images, PDFs and text files.
 
 1. Create a key in [Google AI Studio](https://aistudio.google.com), with billing on: Google may use what's sent with a free key to improve its products.
    Set a spending limit there too.
-2. Create a key at [Monid](https://monid.ai) and add a little balance. A question costs about $0.002 of it, so $1 lasts about 500 questions.
-   When it runs out, Sky uses Monid's free searches: slower, without Instagram, and at most 50 an hour and 200 a day for the whole site.
+2. Create a key at [Monid](https://monid.ai) and add a little balance. Each question makes nine searches, three on each site, for about $0.005 of it, so $1 lasts about 190 questions.
+   When it runs out, Sky uses Monid's free searches: slower, without Instagram, and at most 50 searches an hour and 200 a day for the whole site, which is about 8 questions an hour.
 3. Add them as `GEMINI_API_KEY=...` and `MONID_API_KEY=...` to `.env.local` and restart `npm run dev`. Without them, Sky always answers with a sample.
 4. Recommended: add a Google Maps key, as above. The free map data misses many small restaurants and bars, and Sky only pins what it can find.
    Google's [Place Details Pro](https://developers.google.com/maps/billing-and-pricing/pricing) covers this: one for each spot, with 5,000 a month free.

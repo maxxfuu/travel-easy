@@ -12,7 +12,7 @@ export function PlacePopupContent({ place, category, days, photo }: { place: Pla
   return (
     <div className={photo ? "w-64 space-y-1 font-sans" : "max-w-64 space-y-1 font-sans"}>
       {photo && <PopupPhoto place={place} isFood={isFoodCategory(category)} />}
-      <div className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide uppercase" style={{ color: category?.color }}>
+      <div className="flex items-center gap-1.5 text-[0.6875rem] font-medium tracking-wide uppercase" style={{ color: category?.color }}>
         <span className="size-2 shrink-0 rounded-full" style={{ background: category?.color }} />
         {[category?.name, mealLabel(place, category)].filter(Boolean).join(" · ")}
       </div>
@@ -22,13 +22,13 @@ export function PlacePopupContent({ place, category, days, photo }: { place: Pla
       {onDays.length > 0 && (
         <div className="flex flex-wrap gap-1 pt-0.5">
           {onDays.map((d) => (
-            <span key={d.id} className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground">
+            <span key={d.id} className="rounded bg-muted px-1.5 py-0.5 text-[0.6875rem] font-medium text-foreground">
               {d.name}
             </span>
           ))}
         </div>
       )}
-      <a className="text-xs text-[#1a73e8] underline underline-offset-2" href={mapsUrl} target="_blank" rel="noreferrer">
+      <a className="text-xs text-link underline underline-offset-2" href={mapsUrl} target="_blank" rel="noreferrer">
         {t("Open in Google Maps")}
       </a>
     </div>

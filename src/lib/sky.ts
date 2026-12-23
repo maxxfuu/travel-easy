@@ -15,7 +15,7 @@ import type { Day, Place } from "./types"
 /** A spot that was found on the map. */
 export type FoundSpot = Spot & Named & { id: string }
 
-export const PLATFORMS: Record<Spot["source"]["platform"], string> = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" }
+export const PLATFORMS: Record<NonNullable<Spot["source"]>["platform"], string> = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" }
 
 /** Sky takes a while, but not this long. */
 const TIMEOUT_MS = 90_000
@@ -30,7 +30,7 @@ function earlierOf(turns: Turn[]): z.input<typeof AskSky>["earlier"] {
     question,
     files: saw,
     answer: answer.slice(0, 4000),
-    spots: [...spots.map((s) => (i >= answered.length - REMEMBER_SAID ? `${s.name}: ${s.said}` : s.name)), ...missing].slice(0, 20),
+    spots: [...spots.map((s) => (i >= answered.length - REMEMBER_SAID && s.said ? `${s.name}: ${s.said}` : s.name)), ...missing].slice(0, 20),
   }))
 }
 

@@ -4,7 +4,7 @@ import { ArrowUpIcon, Loader2Icon, PlusIcon, SparklesIcon } from "lucide-react"
 import { LIMITS } from "@shared/api"
 import { toast } from "sonner"
 import { ChatFiles, toChatFile, type ChatFile } from "@/components/chat-files"
-import { ChatModels } from "@/components/chat-models"
+import { ChatHistory } from "@/components/chat-history"
 import { SkyChat } from "@/components/sky-chat"
 import { Button } from "@/components/ui/button"
 import { PromptInput, PromptInputAction, PromptInputActions, PromptInputTextarea } from "@/components/ui/prompt-input"
@@ -12,6 +12,7 @@ import type { SkyState } from "@/hooks/use-sky"
 import { errorText } from "@/lib/api"
 import { ACCEPT } from "@/lib/chat-files"
 import { t, tr, useLang } from "@/lib/i18n"
+import { stillness } from "@/lib/look"
 
 /** Room it takes at the bottom of the map. */
 export const CHAT_BUTTON_HEIGHT = 34
@@ -19,6 +20,8 @@ export const CHAT_BUTTON_HEIGHT = 34
 /** A mouse only passing over it shouldn't open it, and one slipping off for a moment shouldn't close it. */
 const OPEN_MS = 80
 const CLOSE_MS = 250
+/** The card of a spot on the map, which belongs to the answer. */
+const CARD = "[data-spot-card], .leaflet-popup, .gm-style-iw-c"
 
 /**
  * A half circle rising from the bottom edge of the map, that grows into a box for writing to Sky, the AI.
@@ -34,12 +37,14 @@ export function ChatButton({ sky }: { sky: SkyState }) {
   const button = useRef<HTMLButtonElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const timer = useRef(0)
-  /** The list of models is open. It lies outside the box, but belongs to it. */
+  /** The list of past chats is open. It lies outside the box, but belongs to it. */
   const choosing = useRef(false)
 
   /** Someone writing, choosing or using the keyboard keeps it open wherever the mouse goes. */
   const inUse = () => {
     const at = document.activeElement
+    // Reading or saving a spot shouldn't put away the answer it's from.
+    if (sky.selected) return true
     return choosing.current || (!!at && !!root.current?.contains(at) && (at instanceof HTMLTextAreaElement || at.matches(":focus-visible")))
   }
   const later = (next: boolean, ms: number) => {
@@ -59,7 +64,8 @@ export function ChatButton({ sky }: { sky: SkyState }) {
   useEffect(() => {
     if (!open) return
     const press = (e: PointerEvent) => {
-      if (!choosing.current && !root.current?.contains(e.target as Node)) setOpen(false)
+      const at = e.target as Element
+      if (!choosing.current && !root.current?.contains(at) && !at.closest(CARD)) setOpen(false)
     }
     document.addEventListener("pointerdown", press, true)
     return () => document.removeEventListener("pointerdown", press, true)
@@ -110,7 +116,7 @@ export function ChatButton({ sky }: { sky: SkyState }) {
       onPointerLeave={(e) => e.pointerType === "mouse" && later(false, CLOSE_MS)}
       onBlur={(e) => {
         // Tabbed on to something else. Without a target, it's only the window that was left.
-        if (!choosing.current && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+        if (!choosing.current && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && !e.relatedTarget.closest(CARD)) setOpen(false)
       }}
       onKeyDown={(e) => {
         if (e.key !== "Escape" || !open || choosing.current || e.nativeEvent.isComposing) return
@@ -122,7 +128,19 @@ export function ChatButton({ sky }: { sky: SkyState }) {
       <div className="chat-shape">
         <div className="chat-clip">
           <div ref={content} inert={!open} className="chat-content">
-            <SkyChat sky={sky} />
+            <SkyChat
+              sky={{
+                ...sky,
+                select: (id) => {
+                  // A phone has no room for both the answer and the spot's card.
+                  if (matchMedia("(width < 40rem)").matches) {
+                    clearTimeout(timer.current)
+                    setOpen(false)
+                  }
+                  sky.select(id)
+                },
+              }}
+            />
             <PromptInput value={text} onValueChange={setText} onSubmit={() => void send()} maxHeight={160} className="rounded-none border-0 bg-transparent shadow-none">
               <ChatFiles
                 files={files}
@@ -132,7 +150,7 @@ export function ChatButton({ sky }: { sky: SkyState }) {
                 }}
               />
               <div className="relative">
-                <PromptInputTextarea aria-label={t("Message Sky")} className="px-2 py-2 max-sm:min-h-14 md:text-sm" />
+                <PromptInputTextarea aria-label={t("Message Sky")} className="px-2 py-2 max-sm:min-h-14 md:text-sm dark:bg-transparent" />
                 {open && !text && <TypedHints key={lang} />}
               </div>
               <PromptInputActions className="justify-between pt-1">
@@ -164,10 +182,16 @@ export function ChatButton({ sky }: { sky: SkyState }) {
                       <PlusIcon />
                     </Button>
                   </PromptInputAction>
-                  <ChatModels
+                  <ChatHistory
+                    sky={sky}
                     onOpenChange={(next) => {
                       choosing.current = next
                       if (!next && !root.current?.matches(":hover")) later(false, CLOSE_MS)
+                    }}
+                    onPick={() => {
+                      clearTimeout(timer.current)
+                      // On phones that would bring up the keyboard, over what they came to read.
+                      if (matchMedia("(pointer: fine)").matches) write()
                     }}
                   />
                 </div>
@@ -219,7 +243,7 @@ function TypedHints() {
       t("Discuss with Sky about where the locals are going"),
       t("Discuss with Sky about the hottest places right now"),
     ].map((hint) => Array.from(hint))
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (stillness()) {
       setShown(`${hints[0].join("")}...`)
       return
     }

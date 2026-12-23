@@ -16,7 +16,7 @@ export function CandidatePhoto({ candidate }: { candidate: Candidate }) {
 }
 
 export const PhotoCredit = ({ credit }: { credit: string }) => (
-  <span className="absolute bottom-1 left-1 max-w-[65%] truncate rounded bg-black/55 px-1 text-[9px] text-white" title={t("Photo: {credit}", { credit })}>
+  <span className="absolute bottom-1 left-1 max-w-[65%] truncate rounded bg-black/55 px-1 text-[0.5625rem] text-white" title={t("Photo: {credit}", { credit })}>
     {credit}
   </span>
 )

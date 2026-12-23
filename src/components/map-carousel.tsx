@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils"
 export const CAROUSEL_HEIGHT = 306 + CHAT_BUTTON_HEIGHT + 8
 
 /** Small label or button laid over a card's photo. */
-export const PHOTO_CHIP = "rounded-full bg-black/65 px-2 py-0.5 text-[11px] font-medium text-white"
+export const PHOTO_CHIP = "rounded-full bg-black/65 px-2 py-0.5 text-[0.6875rem] font-medium text-white"
 
 /** Cards docked to the bottom of the map, under a pill that names them and steps through. */
 export function MapCarousel({

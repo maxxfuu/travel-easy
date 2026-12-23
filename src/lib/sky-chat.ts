@@ -2,7 +2,7 @@ import type { FoundSpot } from "./sky"
 import { inMyLanguage } from "./google-find"
 import { USER_KEY } from "./sync"
 
-/** The conversation with Sky, one for each itinerary. It's only kept in this browser, until a new one or logging out. */
+/** The chats with Sky about each itinerary. They're only kept in this browser, until they're deleted or someone logs out. */
 
 /** One question and what came back. */
 export type Turn = {
@@ -22,30 +22,82 @@ export type Turn = {
   error: string
 }
 
+export type Chat = { id: string; /** When something was last asked. */ at: number; turns: Turn[] }
+
+/** Every chat about one itinerary, and which one was open. None is when a new one was started. */
+type Saved = { openId: string | null; chats: Chat[] }
+
 const PREFIX = "skyhop:sky:"
-const KEEP = 60
+const KEEP_TURNS = 60
+const KEEP_CHATS = 50
 const keyOf = (itineraryId: string) => `${PREFIX}${localStorage.getItem(USER_KEY) ?? ""}:${itineraryId}`
 
-export function loadChat(itineraryId: string): Turn[] {
+export const newChat = (): Chat => ({ id: crypto.randomUUID(), at: Date.now(), turns: [] })
+
+function read(itineraryId: string): Saved {
   try {
-    const turns = JSON.parse(localStorage.getItem(keyOf(itineraryId)) ?? "[]") as Turn[]
-    return turns.map((turn) => ({ ...turn, spots: turn.spots.map((s) => ({ ...s, resolve: () => (s.googlePlaceId ? inMyLanguage(s) : Promise.resolve(s)) })) }))
+    const saved = JSON.parse(localStorage.getItem(keyOf(itineraryId)) ?? "null") as Saved | Turn[] | null
+    if (!saved) return { openId: null, chats: [] }
+    if (!Array.isArray(saved)) return saved
+    // There used to be only one chat.
+    return saved.length > 0 ? { openId: "first", chats: [{ id: "first", at: Date.now(), turns: saved }] } : { openId: null, chats: [] }
   } catch {
-    return []
+    return { openId: null, chats: [] }
   }
 }
 
-export function saveChat(itineraryId: string, turns: Turn[]) {
+function write(itineraryId: string, { openId, chats }: Saved) {
   const key = keyOf(itineraryId)
-  try {
-    if (turns.length > 0) localStorage.setItem(key, JSON.stringify(turns.slice(-KEEP)))
-    else localStorage.removeItem(key)
-  } catch {
-    // Full: it lasts until the page is closed.
+  let kept = chats.toSorted((a, b) => b.at - a.at).slice(0, KEEP_CHATS)
+  if (kept.length === 0) return localStorage.removeItem(key)
+  while (kept.length > 0) {
+    try {
+      return localStorage.setItem(key, JSON.stringify({ openId, chats: kept }))
+    } catch {
+      // Full: the oldest make room. If even one doesn't fit, it lasts until the page is closed.
+      kept = kept.slice(0, -1)
+    }
   }
 }
 
-/** Forgets the conversation of one itinerary, or all of them. */
+const revive = (chat: Chat): Chat => ({
+  ...chat,
+  turns: chat.turns.map((turn) => ({ ...turn, spots: turn.spots.map((s) => ({ ...s, resolve: () => (s.googlePlaceId ? inMyLanguage(s) : Promise.resolve(s)) })) })),
+})
+
+/** The chat that was open last, or a new one. */
+export function lastChat(itineraryId: string): Chat {
+  const { openId } = read(itineraryId)
+  return (openId && loadChat(itineraryId, openId)) || newChat()
+}
+
+export function loadChat(itineraryId: string, id: string): Chat | null {
+  const chat = read(itineraryId).chats.find((c) => c.id === id)
+  return chat ? revive(chat) : null
+}
+
+/** Newest first. */
+export const listChats = (itineraryId: string) => read(itineraryId).chats.toSorted((a, b) => b.at - a.at)
+
+/** Saves the open chat among the others, which may have changed in another tab. */
+export function saveChat(itineraryId: string, chat: Chat) {
+  const others = read(itineraryId).chats.filter((c) => c.id !== chat.id)
+  const empty = chat.turns.length === 0
+  write(itineraryId, { openId: empty ? null : chat.id, chats: empty ? others : [{ ...chat, turns: chat.turns.slice(-KEEP_TURNS) }, ...others] })
+}
+
+export function deleteChat(itineraryId: string, id: string) {
+  const { openId, chats } = read(itineraryId)
+  write(itineraryId, { openId: openId === id ? null : openId, chats: chats.filter((c) => c.id !== id) })
+}
+
+/** Puts back one that was deleted, without opening it. */
+export function restoreChat(itineraryId: string, chat: Chat) {
+  const { openId, chats } = read(itineraryId)
+  write(itineraryId, { openId, chats: [chat, ...chats.filter((c) => c.id !== chat.id)] })
+}
+
+/** Forgets the chats about one itinerary, or all of them. */
 export function forgetChats(itineraryId?: string) {
   if (itineraryId) return localStorage.removeItem(keyOf(itineraryId))
   for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) localStorage.removeItem(key)

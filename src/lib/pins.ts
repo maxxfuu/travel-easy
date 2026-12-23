@@ -2,7 +2,7 @@ export const PIN_RED = "#ea4335"
 export const PIN_RED_DARK = "#b31412"
 export const ROUTE_BLUE = "#1a73e8"
 
-export type PinOptions = { selected?: boolean; pending?: boolean; /** A suggested place to stay. */ stay?: boolean; /** Found by Sky: polished metal, like the rim of the box for writing to it. */ spot?: boolean; label?: number }
+export type PinOptions = { selected?: boolean; pending?: boolean; /** A suggested place to stay. */ stay?: boolean; /** Found by Sky: glass in a polished metal rim, like the box for writing to it. */ spot?: boolean; label?: number }
 
 export const pinSize = (opts: PinOptions) => (opts.selected ? 42 : 34)
 
@@ -27,23 +27,26 @@ export function pinMarkup(opts: PinOptions = {}) {
 }
 
 const SHAPE = "M12 1.6C7.7 1.6 4.3 5 4.3 9.3c0 5.5 6.6 11.9 7.1 12.4.3.3.9.3 1.2 0 .5-.5 7.1-6.9 7.1-12.4 0-4.3-3.4-7.7-7.7-7.7z"
-const SPARKLE = "M12 5.4c.5 2.6 1.3 3.4 3.9 3.9-2.6.5-3.4 1.3-3.9 3.9-.5-2.6-1.3-3.4-3.9-3.9 2.6-.5 3.4-1.3 3.9-3.9z"
-
 /** Every pin brings the same gradients, so it doesn't matter which of them the names point to. */
 const spotMarkup = (size: number, selected = false) => `
     <div class="te-pin te-pin--spot ${selected ? "te-pin--selected" : ""}">
-      <svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" style="display:block">
+      <div class="te-pin-glass" style="clip-path:path('${SHAPE}');transform:scale(${size / 24})"></div>
+      <svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" style="display:block;position:relative">
         <defs>
           <linearGradient id="spot-rim" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stop-color="#7391ab"/><stop offset=".16" stop-color="#fff"/><stop offset=".32" stop-color="#86a5bd"/>
             <stop offset=".48" stop-color="#f3faff"/><stop offset=".62" stop-color="#5f7f9a"/><stop offset=".78" stop-color="#dbeaf6"/><stop offset="1" stop-color="#7391ab"/>
           </linearGradient>
-          <linearGradient id="spot-face" x1=".4" y1="0" x2=".6" y2="1">
-            <stop offset=".08" stop-color="#fff"/><stop offset=".4" stop-color="#dbeaf6"/><stop offset=".48" stop-color="#f3faff"/><stop offset="1" stop-color="#b4d2ea"/>
+          <linearGradient id="spot-glass" x1=".3" y1="0" x2=".7" y2="1">
+            <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".45" stop-color="#e4f2fc" stop-opacity=".12"/><stop offset="1" stop-color="#a9d2f2" stop-opacity=".35"/>
           </linearGradient>
         </defs>
-        <path d="${SHAPE}" fill="url(#spot-face)" stroke="#0b4d8a" stroke-opacity=".45" stroke-width="2.3"/>
-        <path d="${SHAPE}" fill="none" stroke="url(#spot-rim)" stroke-width="1.7"/>
-        <path d="${SPARKLE}" fill="${selected ? ROUTE_BLUE : "#174a75"}"/>
+        <path d="${SHAPE}" fill="url(#spot-glass)"/>
+        <g class="te-pin-rim" fill="none">
+          <path d="${SHAPE}" stroke="#0b4d8a" stroke-opacity=".45" stroke-width="2.3"/>
+          <path d="${SHAPE}" stroke="url(#spot-rim)" stroke-width="1.7"/>
+        </g>
+        <path d="M6.7 8.4c.4-2.3 2.1-4 4.3-4.4" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width=".9" stroke-linecap="round"/>
+        <circle class="te-pin-core" cx="12" cy="9.6" r="3" fill="${selected ? "#0b4ea2" : "#174a75"}"/>
       </svg>
     </div>`
