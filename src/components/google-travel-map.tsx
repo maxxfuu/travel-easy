@@ -26,6 +26,21 @@ function Pin(opts: PinOptions) {
   return <div dangerouslySetInnerHTML={{ __html: pinMarkup(opts) }} />
 }
 
+/**
+ * Until the map has drawn, Google keeps the new middle within what's allowed at the old zoom. Zoomed out to the whole
+ * world, that's close to the equator, so a trip to Kyoto would open on the sea south of it. Zooming in first prevents it.
+ */
+function fit(map: google.maps.Map, bounds: google.maps.LatLngBounds | google.maps.LatLngBoundsLiteral, padding: google.maps.Padding) {
+  if (!map.getProjection()) map.setZoom(MAX_FIT_ZOOM)
+  map.fitBounds(bounds, padding)
+}
+
+/** Its own component, as what's inside the map only renders once Google's script is there: before that, SymbolPath doesn't exist. */
+function DottedLine({ path, color, size, gap }: { path: { lat: number; lng: number }[]; color: string; size: number; gap: number }) {
+  const icon = { path: google.maps.SymbolPath.CIRCLE, scale: size, fillColor: color, fillOpacity: 1, strokeOpacity: 0 }
+  return <Polyline path={path} clickable={false} strokeOpacity={0} icons={[{ icon, offset: "0", repeat: `${gap}px` }]} />
+}
+
 /** Moves the camera in response to selection, new candidates and filter changes. */
 function CameraController({
   places,
@@ -90,7 +105,7 @@ function CameraController({
     }
     const bounds = new google.maps.LatLngBounds()
     pts.forEach((p) => bounds.extend(p))
-    map.fitBounds(bounds, { top: 112, left: 60 + sideRef.current, right: 60 + sideRef.current, bottom: 60 + insetRef.current })
+    fit(map, bounds, { top: 112, left: 60 + sideRef.current, right: 60 + sideRef.current, bottom: 60 + insetRef.current })
     const listener = google.maps.event.addListenerOnce(map, "idle", () => {
       if ((map.getZoom() ?? 0) > MAX_FIT_ZOOM) map.setZoom(MAX_FIT_ZOOM)
     })
@@ -105,7 +120,7 @@ function RegionCamera({ region, bottomInset }: { region: Region; bottomInset: nu
   const map = useMap()
   useEffect(() => {
     if (!map) return
-    map.fitBounds(boundsOf(region.outline), { top: 84, left: 40, right: 40, bottom: 30 + bottomInset })
+    fit(map, boundsOf(region.outline), { top: 84, left: 40, right: 40, bottom: 30 + bottomInset })
   }, [map, region, bottomInset])
   return null
 }
@@ -152,7 +167,7 @@ function SpotCamera({ focus }: { focus: { lat: number; lng: number }[] }) {
     }
     const bounds = new google.maps.LatLngBounds()
     focus.forEach((p) => bounds.extend(p))
-    map.fitBounds(bounds, { top: 112, left: 60, right: 60, bottom: chatInset(map.getDiv().clientHeight) })
+    fit(map, bounds, { top: 112, left: 60, right: 60, bottom: chatInset(map.getDiv().clientHeight) })
   }, [map, focus])
   return null
 }
@@ -269,18 +284,7 @@ export function GoogleTravelMap({
         <>
           <RegionCamera region={region} bottomInset={bottomInset} />
           <Polygon paths={region.outline} clickable={false} strokeOpacity={0} fillColor={PIN_RED} fillOpacity={0.14} />
-          <Polyline
-            path={region.outline}
-            clickable={false}
-            strokeOpacity={0}
-            icons={[
-              {
-                icon: { path: google.maps.SymbolPath.CIRCLE, scale: 2, fillColor: PIN_RED, fillOpacity: 1, strokeOpacity: 0 },
-                offset: "0",
-                repeat: "8px",
-              },
-            ]}
-          />
+          <DottedLine path={region.outline} color={PIN_RED} size={2} gap={8} />
           {region.stays.map((s, i) => (
             <AdvancedMarker key={s.id} position={{ lat: s.lat, lng: s.lng }} title={s.name} onClick={() => onSelectStay(s.id)} zIndex={s.id === stayId ? 1000 : 0}>
               <Pin stay selected={s.id === stayId} label={i + 1} />
@@ -292,17 +296,7 @@ export function GoogleTravelMap({
       {path.length > 1 && (
         <>
           <Polyline path={path} strokeColor="#ffffff" strokeOpacity={0.9} strokeWeight={7} />
-          <Polyline
-            path={path}
-            strokeOpacity={0}
-            icons={[
-              {
-                icon: { path: google.maps.SymbolPath.CIRCLE, scale: 2.5, fillColor: ROUTE_BLUE, fillOpacity: 1, strokeOpacity: 0 },
-                offset: "0",
-                repeat: "10px",
-              },
-            ]}
-          />
+          <DottedLine path={path} color={ROUTE_BLUE} size={2.5} gap={10} />
         </>
       )}
 

@@ -20,6 +20,19 @@ function isAlike(a: string, b: string) {
 /** "麺屋 丈六 難波店" is "麺屋 丈六". Google often leaves out which branch it is. */
 const withoutBranch = (name: string) => name.replace(/\s+\S+[店점]$/u, "")
 
+/** Whether Google's name for a place is one of these. */
+function isNamed(onMap: string, names: string[]) {
+  const found = plain(onMap)
+  return names.map(plain).some((wanted) => found && wanted && (isCalled(found, wanted) || isAlike(found, wanted)))
+}
+
+/** Its name in English. Some names have more in front in the local language: "二条城", Nijo Castle, is "元離宮二条城". */
+async function englishName(id: string) {
+  const { Place } = await placesLibrary(AbortSignal.timeout(3000))
+  const { place } = await new Place({ id, requestedLanguage: "en" }).fetchFields({ fields: ["displayName"] })
+  return place.displayName ?? ""
+}
+
 /** The trip keeps the address in the language someone reads. */
 export function inMyLanguage(candidate: Candidate): Promise<Candidate> {
   const id = candidate.googlePlaceId!
@@ -41,7 +54,7 @@ async function translate(candidate: Candidate): Promise<Candidate> {
 
 /**
  * The place with this name on Google Maps, or null when Google comes up with another one. Google charges nothing for
- * the search itself, as it only asks for ids, and then for one set of details.
+ * the search itself, as it only asks for ids, and then for one set of details, or two when the first name differs.
  */
 export async function findOnGoogle(
   spot: { name: string; localName: string; address: string },
@@ -68,9 +81,9 @@ export async function findOnGoogle(
   await place.fetchFields({ fields: ["displayName", "formattedAddress", "location"] })
   signal.throwIfAborted()
   const at = place.location && { lat: place.location.lat(), lng: place.location.lng() }
-  const found = plain(place.displayName ?? "")
-  if (!at || !found || distanceKm(at, area) > area.radiusKm) return null
-  if (![name, withoutBranch(name), spot.name].map(plain).some((wanted) => wanted && (isCalled(found, wanted) || isAlike(found, wanted)))) return null
+  if (!at || distanceKm(at, area) > area.radiusKm) return null
+  if (!isNamed(place.displayName ?? "", [name, withoutBranch(name), spot.name]) && !(language !== "en" && isNamed(await englishName(id), [spot.name]))) return null
+  signal.throwIfAborted()
   const candidate = { name: spot.name, address: place.formattedAddress ?? area.name, ...at, googlePlaceId: id }
   return {
     ...candidate,

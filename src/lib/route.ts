@@ -145,6 +145,11 @@ async function fetchTransit(a: Place, b: Place, date: string, signal: AbortSigna
       await sleep(3000 * (attempt + 1), signal)
       continue
     }
+    // Too far ahead: no timetable has that day yet.
+    if (res.status === 400 && (await res.text()).includes("timetable window")) {
+      cache.set(key, null)
+      return null
+    }
     if (!res.ok) throw new Error(msg("The timetable service is busy. Try again in a minute."))
     const { itineraries } = (await res.json()) as { itineraries: Itinerary[] }
     const rides = itineraries.filter((it) => it.legs.some((l) => l.mode !== "WALK"))
