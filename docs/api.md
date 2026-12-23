@@ -19,7 +19,7 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 | Method and path | Body | Answer | |
 | --- | --- | --- | --- |
 | `GET /health` | | `{ ok }` | Database reachable, and its tables made |
-| `GET /config` | | `Config` | Which sign-ins are set up |
+| `GET /config` | | `Config` | Which sign-ins are set up, and whether visits are counted |
 | `* /auth/*` | | | [Better Auth](https://better-auth.com): sign up, sign in, sign out, Google, Apple, password reset, delete account |
 | `GET /auth/mac/start`, `GET /auth/mac/finish`, `POST /auth/mac/exchange` | | | Google and Apple for the [Mac app](https://github.com/skyhop-now/skyhop-mac), through the browser: see `server/mac.ts` |
 | `GET /me` | | `Me` | |

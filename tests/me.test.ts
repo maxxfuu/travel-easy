@@ -78,6 +78,7 @@ describe("profile", () => {
       user: { id: "ann", name: "ann", email: "ann@example.com", image: null },
       settings: { currentItineraryId: null, sidebarWidth: null, routeBikes: true, stayFilters: null, language: null },
       access: { plan: null, endsAt: null, renewsAt: null, paid: false, saves: true, sky: { max: 30, left: 30, per: "day" } },
+      code: null,
     })
   })
 

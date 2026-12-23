@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { Spot, type AskSky, type SkyEvent } from "../shared/api.js"
 import type { Db } from "./db/client.js"
-import { askGemini, streamGemini, tokensIn } from "./gemini.js"
+import { askGemini, streamGemini, tokensIn, type Used } from "./gemini.js"
 import { ApiFailure } from "./http.js"
 import { handleOnYouTube, PLATFORMS, searchPosts, UsedUp, type Post } from "./monid.js"
 
@@ -59,11 +59,11 @@ async function readable(files: Question["files"], signal: AbortSignal): Promise<
 }
 
 /** Checks before the answer starts, while an error can still be a proper one. */
-export function askSky(db: Db, question: Question, left: AbortSignal): AsyncGenerator<SkyEvent> {
+export function askSky(db: Db, question: Question, left: AbortSignal, onUsed?: (used: Used) => void): AsyncGenerator<SkyEvent> {
   const ready = !!process.env.GEMINI_API_KEY && !!process.env.MONID_API_KEY
   // Nobody using the real site should take the sample for an answer.
   if (!ready && process.env.VERCEL) throw new ApiFailure("unavailable", "Sky can't answer yet.")
-  return ready ? answer(db, question, AbortSignal.any([left, AbortSignal.timeout(TIMEOUT_MS)])) : sampleAnswer()
+  return ready ? answer(db, question, AbortSignal.any([left, AbortSignal.timeout(TIMEOUT_MS)]), onUsed) : sampleAnswer()
 }
 
 const LANGUAGES = { en: "English", zh: "Traditional Chinese, as written in Taiwan", es: "Spanish" }
@@ -143,7 +143,7 @@ Pick the places worth going to for this traveller, best first.
 - "answer" is at most 60 words of plain text: what people are saying, and why it fits the question and the trip. Don't name the places in it: which of them are shown is only known later, and they are listed below it. If nothing fits, say so and suggest what to ask instead.
 - Write "answer" and "said" in the traveller's language.`
 
-async function* answer(db: Db, asked: Question, signal: AbortSignal): AsyncGenerator<SkyEvent> {
+async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (used: Used) => void): AsyncGenerator<SkyEvent> {
   const about = {
     question: asked.question,
     // The latest matter most.
@@ -155,7 +155,7 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal): AsyncGener
   yield { type: "start", sample: false }
   yield { type: "step", step: "planning" }
   const files = await readable(asked.files, signal)
-  const plan = await askGemini({ shape: Plan, rules: PLAN_RULES, input: about, files, patienceMs: asked.files.length ? 15_000 : 8_000, signal })
+  const plan = await askGemini({ shape: Plan, rules: PLAN_RULES, input: about, files, patienceMs: asked.files.length ? 15_000 : 8_000, signal, onUsed })
   if (asked.files.length > 0 && plan.files) yield { type: "files", text: plan.files.slice(0, 2000) }
   const { name, lat, lng, language } = plan.area
   const area = {
@@ -182,7 +182,7 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal): AsyncGener
   const numbered = posts.map((p, post) => ({ post, platform: p.platform, author: p.author, date: p.date, views: p.views, taggedPlace: p.at || undefined, text: p.text }))
   const input = { ...about, files: plan.files.slice(0, 2000), alreadyShown: named.map((place) => place.name), area: name, posts: numbered }
   let found = 0
-  for await (const part of streamGemini({ shape: Picks, rules: PICK_RULES, input, patienceMs: 12_000, signal }, "answer", "spots")) {
+  for await (const part of streamGemini({ shape: Picks, rules: PICK_RULES, input, patienceMs: 12_000, signal, onUsed }, "answer", "spots")) {
     if ("words" in part) {
       yield { type: "answer", text: part.words }
       continue

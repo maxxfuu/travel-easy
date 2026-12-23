@@ -16,6 +16,8 @@ let who: Person
 let paying: Map<string, object[]>
 let asked: { method: string; path: string; host: string; body: Record<string, unknown> | null; auth: string | null }[]
 let down = false
+type Counted = { event: string; distinct_id: string; properties: Record<string, unknown> }
+let counted: Counted[] = []
 
 beforeAll(async () => {
   t = await makeApp()
@@ -30,8 +32,10 @@ beforeEach(async () => {
   paying = new Map()
   asked = []
   down = false
+  counted = []
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const { host, pathname } = new URL(url)
+    if (host === "eu.i.posthog.com") return counted.push(JSON.parse(init.body as string) as Counted), new Response()
     const method = init.method ?? "GET"
     asked.push({ method, host, path: pathname, body: init.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : null, auth: new Headers(init.headers).get("Authorization") })
     if (down) return new Response("private details", { status: 500 })
@@ -88,6 +92,22 @@ describe("Polar's messages", () => {
     expect(await access()).toMatchObject({ plan: "free", saves: false, paid: false })
   })
 
+  test("each change of plan is counted once, however often Polar says so", async () => {
+    vi.stubEnv("SKYHOP_POSTHOG_KEY", "phc_test")
+    const code = (await getMe(who)).code
+    const say = async (subs: object[]) => {
+      paying.set(who.id, subs)
+      await message({ external_id: who.id })
+      await message({ external_id: who.id })
+      return counted.splice(0).map((c) => [c.event, c.properties.plan, c.distinct_id === code])
+    }
+    const plus = sub("plus-month")
+    expect(await say([plus])).toEqual([["plan started", "plus", true]])
+    expect(await say([{ ...plus, current_period_end: inDays(60) }])).toEqual([])
+    expect(await say([sub("premium-year")])).toEqual([["plan changed", "premium", true]])
+    expect(await say([sub("premium-year", { cancel_at_period_end: true })])).toEqual([["plan cancelled", "premium", true]])
+    expect(await say([])).toEqual([["plan ended", "free", true]])
+  })
   test("what a message claims isn't believed", async () => {
     paying.set(who.id, [])
     await message({ external_id: who.id, active_subscriptions: [sub("premium-year")], plan: "premium" })

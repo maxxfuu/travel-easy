@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react"
 import { getMe } from "@/lib/api"
+import { thisIs } from "@/lib/metrics"
 import type { User } from "@shared/api"
 
 // Kept outside the components: the sidebar and the profile page show the same person.
@@ -22,7 +23,9 @@ async function loadUser() {
   if (current || loading) return
   loading = true
   try {
-    setUser((await getMe()).user)
+    const me = await getMe()
+    thisIs(me)
+    setUser(me.user)
   } catch {
     // Offline: tried again when the profile opens, or the connection is back.
   }

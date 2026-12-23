@@ -1,5 +1,6 @@
 import { handOff, tabStore, takeBack } from "./tab-store"
 import { ApiRequestError, request } from "./api"
+import { countChange } from "./metrics"
 
 /** One request that changes something, as listed in docs/api.md. */
 export type Change = { method: "POST" | "PUT" | "PATCH" | "DELETE"; path: string; body?: unknown }
@@ -100,6 +101,7 @@ export class Outbox {
   }
 
   add(change: Change) {
+    countChange(change.method, change.path)
     this.commit()
     this.#put(change)
   }

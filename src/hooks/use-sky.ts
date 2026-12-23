@@ -5,6 +5,7 @@ import { msg, type Message } from "@/lib/i18n"
 import { refreshAccess } from "@/lib/library"
 import { askSky, locate, type FoundSpot } from "@/lib/sky"
 import { deleteChat, lastChat, listChats, loadChat, newChat, restoreChat, saveChat, type Chat, type Turn } from "@/lib/sky-chat"
+import { count } from "@/lib/metrics"
 import { spotPicker } from "@/lib/spot-picker"
 import type { Spot } from "@shared/api"
 import type { Day, Place } from "@/lib/types"
@@ -98,6 +99,7 @@ export function useSky(itineraryId: string, places: Place[], days: Day[]) {
       if (area) setStep(STEPS.locating)
       await picker.finish()
       if (signal.aborted) return
+      if (area) count("Sky showed places", { shown: found.length })
       if (found.length > 0) setFocus(found)
       // The one place they asked for: its card is what they'd open next.
       if (found.length === 1 && !found[0].source) setSelectedId(found[0].id)
@@ -138,7 +140,10 @@ export function useSky(itineraryId: string, places: Place[], days: Day[]) {
       if (turn) setPickedTurn(turn.id)
     },
     /** Takes a spot off the map, once it's in the trip. */
-    markAdded: (id: string) => setTurns((all) => all.map((turn) => ({ ...turn, spots: turn.spots.map((s) => (s.id === id ? { ...s, added: true } : s)) }))),
+    markAdded: (id: string) => {
+      count("Sky's place added")
+      setTurns((all) => all.map((turn) => ({ ...turn, spots: turn.spots.map((s) => (s.id === id ? { ...s, added: true } : s)) })))
+    },
   }
 }
 

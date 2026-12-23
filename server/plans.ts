@@ -4,6 +4,7 @@ import type { Access, Plan } from "../shared/api.js"
 import type { Db } from "./db/client.js"
 import { subscription, user } from "./db/schema.js"
 import { ApiFailure, type Env } from "./http.js"
+import { count } from "./metrics.js"
 import { canPay, paidBy } from "./polar.js"
 import { lockUser } from "./session.js"
 import { countOf, countOne, inbox, scrambled, today, uncountOne } from "./usage.js"
@@ -72,11 +73,15 @@ async function planOf(db: Db, userId: string): Promise<Has> {
  * ourselves stays, unless they pay for one. Two at once wait for each other, so an older answer can't win.
  */
 export async function syncPlan(db: Db, userId: string) {
+  let before: PaidPlan | undefined
+  let now: PaidPlan | null = null
   const isThere = await db.transaction(async (tx) => {
     const [found] = await tx.select({ id: user.id }).from(user).where(eq(user.id, userId))
     if (!found) return false
     await lockUser(tx, userId)
     const paid = await paidBy(userId)
+    ;[before] = await tx.select({ plan: subscription.plan, endsAt: subscription.endsAt }).from(subscription).where(and(eq(subscription.userId, userId), isNotNull(subscription.polarId)))
+    now = paid
     if (!paid) await tx.delete(subscription).where(and(eq(subscription.userId, userId), isNotNull(subscription.polarId)))
     else {
       const set = { plan: paid.plan, endsAt: paid.endsAt, renewsAt: paid.renewsAt, polarId: paid.id, updatedAt: new Date() }
@@ -84,8 +89,21 @@ export async function syncPlan(db: Db, userId: string) {
     }
     return true
   })
+  if (isThere) countPlan(userId, before, now)
   // They deleted their account with the payment page still open.
   if (!isThere && (await paidBy(userId))) console.error("polar: someone pays for an account that's gone. Cancel and refund it in Polar.")
+}
+
+type PaidPlan = { plan: Plan; endsAt: Date | null }
+
+/** What changed about what they pay for, once, whoever noticed it first. */
+function countPlan(userId: string, before: PaidPlan | undefined, now: PaidPlan | null) {
+  const say = (event: string, plan: Plan) => count(event, userId, null, { plan, from: before?.plan ?? "free" })
+  if (!now) return before && say("plan ended", "free")
+  if (!before) say("plan started", now.plan)
+  else if (before.plan !== now.plan) say("plan changed", now.plan)
+  if (now.endsAt && !before?.endsAt) say("plan cancelled", now.plan)
+  if (!now.endsAt && before?.endsAt) say("plan resumed", now.plan)
 }
 
 /** Asks Polar about a renewal it should have told us about by now. */
@@ -144,19 +162,19 @@ export const requireSaving = createMiddleware<Env>(async (c, next) => {
   await next()
 })
 
-/** Counts a question for Sky, or refuses it. Gives back how to undo that, for when Sky couldn't answer. */
-export async function spendQuestion(db: Db, who: Person, ip: string): Promise<() => Promise<void>> {
+/** Counts a question for Sky, or refuses it. Gives back how to undo that, for when Sky couldn't answer, and their plan. */
+export async function spendQuestion(db: Db, who: Person, ip: string): Promise<{ giveBack: () => Promise<void>; plan: Plan | null }> {
   // First, and never given back, so asking again and again after a refusal or an error stops too.
   if (!(await countOne(db, { key: `sky-hour:${who.id}`, period: new Date().toISOString().slice(0, 13), userId: who.id }, PER_HOUR))) throw new ApiFailure("limit_reached", HOUR_USED)
   if (!(await countOne(db, { key: `sky-day:${who.id}`, period: today(), userId: who.id }, PER_DAY))) throw new ApiFailure("limit_reached", DAY_USED)
-  const { sky } = await rulesFor(db, who.id)
-  if (!sky) return async () => {}
+  const { sky, plan } = await rulesFor(db, who.id)
+  if (!sky) return { giveBack: async () => {}, plan }
   const counter = skyCounter(who, sky.per)
   if (!(await countOne(db, counter, sky.max))) {
     if (sky.per === "once") throw new ApiFailure("plan_required", TRIED)
     throw new ApiFailure("limit_reached", sky.per === "month" ? MONTH_USED : DAY_USED)
   }
-  const undo = async () => void (await uncountOne(db, counter))
+  const giveBack = async () => void (await uncountOne(db, counter))
   if (sky.per !== "month") {
     const perNetwork = sky.per === "once" ? TRIES_PER_NETWORK : PER_NETWORK_BEFORE
     const refused =
@@ -164,9 +182,9 @@ export async function spendQuestion(db: Db, who: Person, ip: string): Promise<()
         ? NETWORK_USED
         : !(await countOne(db, { key: "sky-unpaid", period: today() }, UNPAID_PER_DAY)) && UNPAID_USED
     if (refused) {
-      await undo()
+      await giveBack()
       throw new ApiFailure("limit_reached", refused)
     }
   }
-  return undo
+  return { giveBack, plan }
 }

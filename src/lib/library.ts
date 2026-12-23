@@ -9,6 +9,7 @@ import { defaultName, getLang, msg, setLang, t, type Lang } from "./i18n"
 import { PLAN_NAMES } from "./plans"
 import { goPay, planAfterPolar } from "./purchase"
 import { keepStarter, keptStarter, setWelcome, STARTERS } from "./starter"
+import { count } from "./metrics"
 import { holdOutbox, moveWaiting, openOutbox, USER_KEY, type Change, type Entry, type Outbox } from "./sync"
 
 /** `name` is null until it's given one. */
@@ -437,6 +438,7 @@ export function importTrip({ display: { sidebarWidth, ...display }, ...rest }: I
 }
 
 export function exportTrip(sidebarWidth: number) {
+  count("trip exported")
   const { display, ...rest } = toTrip(data!.trip)
   downloadItinerary({ ...rest, display: { ...display, sidebarWidth } })
 }

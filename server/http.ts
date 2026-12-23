@@ -45,3 +45,11 @@ export async function body<S extends z.ZodType>(c: Context, schema: S): Promise<
   const [issue] = result.error.issues
   throw new ApiFailure("bad_request", `${issue.path.join(".") || "Request"}: ${issue.message}`)
 }
+
+/** Lets work finish after the answer is sent. Vercel would otherwise pause the function; elsewhere it just runs. */
+export function afterwards(work: Promise<unknown>) {
+  const vercel = (globalThis as Record<symbol, { get?: () => { waitUntil?: (work: Promise<unknown>) => void } | undefined } | undefined>)[
+    Symbol.for("@vercel/request-context")
+  ]
+  vercel?.get?.()?.waitUntil?.(work)
+}

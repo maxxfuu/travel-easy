@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { Toaster } from "@/components/ui/sonner"
 import { getLang, msg, setLang, t, useLang } from "@/lib/i18n"
+import { askAgain, useMetrics } from "@/lib/metrics"
 import { PART_KEY } from "@/lib/plans"
 import { cn } from "@/lib/utils"
 import { Reveal } from "./parts"
@@ -104,6 +105,7 @@ export function Nav({ parts = false }: { parts?: boolean }) {
 export const Notices = () => <Toaster theme="light" mobileOffset={{ bottom: 16 }} />
 
 export function Footer() {
+  const { on } = useMetrics()
   return (
     <>
     <Separator className="mx-auto max-w-5xl" />
@@ -125,6 +127,11 @@ export function Footer() {
           <a href="/terms" className={LINK}>
             {t("Terms")}
           </a>
+          {on && (
+            <button type="button" className={LINK} onClick={askAgain}>
+              {t("Privacy choices")}
+            </button>
+          )}
           <a href="mailto:founders@skyhop.now" className={LINK}>
             founders@skyhop.now
           </a>

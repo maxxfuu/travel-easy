@@ -6,8 +6,9 @@ import type { Config } from "../shared/api.js"
 import type { Db } from "./db/client.js"
 import * as schema from "./db/schema.js"
 import { canSendEmail, sendPasswordReset } from "./email.js"
-import { forLog } from "./http.js"
+import { afterwards, forLog } from "./http.js"
 import { macSignIn } from "./mac.js"
+import { count } from "./metrics.js"
 import { canPay, forgetCustomer } from "./polar.js"
 import { countOne, inbox, scrambled, today } from "./usage.js"
 
@@ -58,7 +59,7 @@ const apple = () => {
 }
 
 /** Which ways of signing in are set up on this server. */
-export const authConfig = (): Omit<Config, "payments"> => ({ google: google() !== null, apple: apple() !== null, passwordReset: canSendEmail(), macApp: true })
+export const authConfig = (): Omit<Config, "payments" | "metrics"> => ({ google: google() !== null, apple: apple() !== null, passwordReset: canSendEmail(), macApp: true })
 
 /** The addresses Vercel gives this deployment, the one people use first. */
 function hostedUrls() {
@@ -76,14 +77,6 @@ function secretFor(production: boolean) {
   if (!production) return secret || "only-for-development-never-on-a-real-site"
   if (!secret || secret.length < 32) throw new Error("BETTER_AUTH_SECRET is missing or shorter than 32 characters. Make one with: openssl rand -base64 32")
   return secret
-}
-
-/** Lets work finish after the answer is sent. Vercel would otherwise pause the function; elsewhere it just runs. */
-function afterwards(work: Promise<unknown>) {
-  const vercel = (globalThis as Record<symbol, { get?: () => { waitUntil?: (work: Promise<unknown>) => void } | undefined } | undefined>)[
-    Symbol.for("@vercel/request-context")
-  ]
-  vercel?.get?.()?.waitUntil?.(work)
 }
 
 type Options = {
@@ -188,6 +181,10 @@ export function createAuth(db: Db, { production = process.env.NODE_ENV === "prod
             const name = user.name.replaceAll("\0", "").trim().slice(0, 100) || user.email.split("@")[0].slice(0, 100)
             const image = user.image && user.image.length <= 2000 && /^https:\/\/[^\0]+$/.test(user.image) ? user.image : null
             return { data: { ...user, name, image } }
+          },
+          after: async (user, ctx) => {
+            const headers = ctx?.headers ?? ctx?.request?.headers
+            if (headers) count("signed up", user.id, headers, { with: ctx?.path === "/sign-up/email" ? "email" : ((ctx?.params as { id?: string } | undefined)?.id ?? "other") })
           },
         },
       },

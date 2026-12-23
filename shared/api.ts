@@ -239,12 +239,12 @@ export type Access = {
   /** Questions for Sky. Null: no limit. */
   sky: { max: number; left: number; per: "once" | "day" | "month" } | null
 }
-export type Me = { user: User; settings: Settings; access: Access }
+export type Me = { user: User; settings: Settings; access: Access; /** Who they are in the metrics, if there are any. */ code: string | null }
 export type ItinerarySummary = { id: string; name: string | null; placeCount: number; dayCount: number; createdAt: string; updatedAt: string }
 export type ItineraryList = { currentId: string | null; itineraries: ItinerarySummary[] }
 export type FullItinerary = Trip & { id: string; name: string | null; createdAt: string; updatedAt: string }
 /** Which ways of signing in are set up on this server. */
-export type Config = { google: boolean; apple: boolean; passwordReset: boolean; /** Google and Apple also work from the Mac app. */ macApp: boolean; /** Plans can be bought. */ payments: boolean }
+export type Config = { google: boolean; apple: boolean; passwordReset: boolean; /** Google and Apple also work from the Mac app. */ macApp: boolean; /** Plans can be bought. */ payments: boolean; /** For counting visits with PostHog, and whether to ask before that. */ metrics: { key: string; askFirst: boolean } | null }
 /** A page at Polar to go to. */
 export type PageLink = { url: string }
 

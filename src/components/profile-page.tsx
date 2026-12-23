@@ -19,6 +19,7 @@ import { avatarImage } from "@/lib/avatar-image"
 import { useGoogle } from "@/lib/google"
 import { locale, t, tr, useLang } from "@/lib/i18n"
 import { chooseLang, useAccess } from "@/lib/library"
+import { chooseMetrics, nobody, useMetrics } from "@/lib/metrics"
 import { PLAN_NAMES, seePlans } from "@/lib/plans"
 import { leaveTo } from "@/lib/purchase"
 import { setLook, useLook, useSystemStill } from "@/lib/look"
@@ -35,6 +36,7 @@ export function ProfilePage() {
   const user = useUser()
   const lang = useLang()
   const look = useLook()
+  const metrics = useMetrics()
   const systemStill = useSystemStill()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -113,6 +115,12 @@ export function ProfilePage() {
           />
           <Toggle title={t("Increase contrast")} hint={t("Stronger text and clearer outlines.")} checked={look.moreContrast} onChange={(moreContrast) => setLook({ moreContrast })} />
         </Section>
+
+        {metrics.on && (
+          <Section title={t("Privacy")}>
+            <Toggle title={t("Help improve SkyHop")} hint={t("Shares how you use it, but never your places or chats.")} checked={metrics.allowed} onChange={(on) => chooseMetrics(on ? "yes" : "no")} />
+          </Section>
+        )}
 
         {/* Phones and tablets have no keys to press. */}
         <div className="pointer-coarse:hidden">
@@ -357,6 +365,7 @@ function Leaving({ user }: { user: User | null }) {
   const signOut = async () => {
     const failure = await failureOf(authClient.signOut())
     if (!failure) {
+      nobody()
       forgetChats()
       return location.replace("/login")
     }
@@ -378,6 +387,7 @@ function Leaving({ user }: { user: User | null }) {
   const forget = () => {
     // Changes still waiting to be sent have nowhere to go now.
     for (const key of Object.keys(localStorage)) if (key === USER_KEY || key.startsWith(`skyhop:outbox:${user?.id}:`)) localStorage.removeItem(key)
+    nobody()
     forgetHeld()
     forgetChats()
     location.replace("/")

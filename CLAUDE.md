@@ -151,6 +151,14 @@ await db.close()
 - Count limits in the database, with `countOne` in `server/usage.ts`. Vercel runs many copies of the server, so a count in memory doesn't hold.
 - Never log or send back keys, tokens, emails, or what another company's API answered.
 
+**Metrics**
+
+- [PostHog](https://posthog.com) counts what people do: `src/lib/metrics.ts` in the browser, `server/metrics.ts` on the server. Without `SKYHOP_POSTHOG_KEY` nothing is counted.
+- Never send what someone typed, a place, a name, an email address or their real ID. `privacy.html` promises that, and lists what is sent: keep the two the same.
+- In the planner, recordings hide all text, pictures, the map and the chat. A new part that shows something personal another way needs the class `ph-no-capture`.
+- People in Europe are asked first. The server follows the same choice, from the `skyhop-metrics` cookie.
+- Don't send PostHog's traffic through skyhop.now to get past ad blockers: Vercel would pass on the login cookies too.
+
 **Database**
 
 - After changing `server/db/schema.ts`, run `npm run db:generate` and commit what it writes. Never edit a migration that's already on `main`; add another.
@@ -190,8 +198,8 @@ the Supabase project. None of them are needed to develop.
 
 Update this part when it changes.
 
-- **Payments are built, but not live.** Buying Plus, cancelling it and deleting the account work in Polar's sandbox. The live Polar account has the products and the webhook, but nothing is sold while `SKYHOP_PLANS` is off.
-- **Before `SKYHOP_PLANS` is turned on:** the Mac app doesn't know about plans yet, so saving there would fail for people on Free.
+- **Plans are on and on sale** since December 23, 2026. Buying, cancelling and deleting the account were tried in Polar's sandbox, not yet with a real card.
+- **The Mac app doesn't know about plans yet**, so saving there fails for people on Free.
 - **Every download button says "Coming Soon!"**, also the Mac's: its installer is in a private repo and Apple hasn't checked it yet. The old link and install steps are in the git history of `src/landing/download.tsx`.
 - Signing up doesn't confirm the email address.
 

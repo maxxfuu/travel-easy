@@ -3,6 +3,7 @@ import { Hono, type Context } from "hono"
 import { StartCheckout, type Access, type PageLink } from "../../shared/api.js"
 import { subscription } from "../db/schema.js"
 import { ApiFailure, body, type Env } from "../http.js"
+import { count } from "../metrics.js"
 import { accessOf, sellsPlans, syncPlan } from "../plans.js"
 import { checkoutPage, isFromPolar, portalPage } from "../polar.js"
 import { requireUser, sameOrigin } from "../session.js"
@@ -40,6 +41,7 @@ payments.post("/checkout", async (c) => {
   const [has] = await db.select({ polarId: subscription.polarId }).from(subscription).where(eq(subscription.userId, user.id))
   const ip = c.req.header("X-Vercel-Forwarded-For")?.split(",")[0].trim() ?? ""
   const url = has?.polarId ? await portalPage(user.id, site(c)) : await checkoutPage({ plan, every, who: user, site: site(c), ip })
+  count("opened checkout", user.id, c.req.raw.headers, { plan, every, changing: !!has?.polarId })
   return c.json({ url } satisfies PageLink)
 })
 

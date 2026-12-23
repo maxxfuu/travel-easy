@@ -6,7 +6,10 @@ import { ApiFailure } from "./http.js"
 const MODEL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash"
 
 type File = z.output<typeof AskSky>["files"][number]
-type Answer = { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] }
+type Usage = { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number }
+/** What one answer took. Only numbers. */
+export type Used = { model: string; read: number; wrote: number; seconds: number }
+type Answer = { usageMetadata?: Usage; candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] }
 type Ask<S extends z.ZodType> = {
   shape: S
   /** Ours. */
@@ -17,6 +20,8 @@ type Ask<S extends z.ZodType> = {
   /** Once in a while it never answers, and asking again helps. How long to wait for that. */
   patienceMs: number
   signal: AbortSignal
+  /** Told once it has answered. */
+  onUsed?: (used: Used) => void
 }
 
 function problem(what: string) {
@@ -44,7 +49,7 @@ export async function tokensIn(files: File[], signal: AbortSignal): Promise<numb
 }
 
 /** Asks for an answer in the given shape, and gives its text as it's written. */
-async function* write<S extends z.ZodType>({ shape, rules, input, files = [], patienceMs, signal }: Ask<S>): AsyncGenerator<string> {
+async function* write<S extends z.ZodType>({ shape, rules, input, files = [], patienceMs, signal, onUsed }: Ask<S>): AsyncGenerator<string> {
   const { $schema: _, ...schema } = z.toJSONSchema(shape)
   // The seed makes the same question lead to the same searches more often, which are quick the second time.
   const body = JSON.stringify({
@@ -57,6 +62,8 @@ async function* write<S extends z.ZodType>({ shape, rules, input, files = [], pa
     const slow = new AbortController()
     const timer = setTimeout(() => slow.abort(), patienceMs)
     let started = false
+    let usage: Usage = {}
+    const from = Date.now()
     let why = "couldn't be reached in time"
     try {
       const res = await fetch(`${MODEL}:streamGenerateContent?alt=sse`, {
@@ -77,7 +84,9 @@ async function* write<S extends z.ZodType>({ shape, rules, input, files = [], pa
         rest = lines.pop()!
         for (const line of lines) {
           if (!line.startsWith("data:")) continue
-          const { candidates } = JSON.parse(line.slice(5)) as Answer
+          const { candidates, usageMetadata } = JSON.parse(line.slice(5)) as Answer
+          // The last one has the totals.
+          usage = usageMetadata ?? usage
           const text = (candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("")
           if (!text) continue
           clearTimeout(timer)
@@ -85,7 +94,11 @@ async function* write<S extends z.ZodType>({ shape, rules, input, files = [], pa
           yield text
         }
       }
-      if (started) return
+      if (started) {
+        const { promptTokenCount = 0, candidatesTokenCount = 0, thoughtsTokenCount = 0 } = usage
+        onUsed?.({ model: MODEL.split("/").at(-1)!, read: promptTokenCount, wrote: candidatesTokenCount + thoughtsTokenCount, seconds: (Date.now() - from) / 1000 })
+        return
+      }
       why = "gave no answer"
       throw new Error(why)
     } catch {
