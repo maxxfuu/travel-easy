@@ -11,6 +11,8 @@ import { DownloadButton } from "./download-button"
 import { Flight } from "./flight/flight"
 import { Footer, GLOSS, ICON, LOGIN, Nav, Notices, openAtPart } from "./frame"
 import { Reveal } from "./parts"
+import { Pricing } from "./pricing"
+import { Questions } from "./questions"
 import { Sky } from "./sky"
 import { Sources } from "./sources"
 import { COMPUTER } from "./system"
@@ -63,6 +65,12 @@ export function Landing() {
 
         <Separator className="mx-auto max-w-5xl" />
         <Destinations className={SECTION} />
+
+        <Separator className="mx-auto max-w-5xl" />
+        <Pricing className={SECTION} />
+
+        <Separator className="mx-auto max-w-5xl" />
+        <Questions className={SECTION} />
 
         <Separator className="mx-auto max-w-5xl" />
         <Closing />

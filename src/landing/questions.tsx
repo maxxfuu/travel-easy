@@ -1,0 +1,46 @@
+import { Accordion } from "@base-ui/react/accordion"
+import { ArrowUpRightIcon, PlusIcon } from "lucide-react"
+import { msg, t } from "@/lib/i18n"
+import { cn } from "@/lib/utils"
+import { Reveal } from "./parts"
+
+const QUESTIONS = [
+  { ask: msg("Do I have to pay today?"), answer: msg("No. The paid plans aren't on sale yet, and nobody is charged. You can use SkyHop for free until they are.") },
+  { ask: msg("What can I do for free?"), answer: msg("Plan a trip on the map and try Sky, the AI, once. To save your trip, you need Plus or Premium.") },
+  { ask: msg("What is Sky?"), answer: msg("Sky is the AI in SkyHop. Tell it what you're after, and it looks through TikTok, Instagram and YouTube for places people recommend. Then it pins them on your map, with a link to each post.") },
+  { ask: msg("What's the difference between Plus and Premium?"), answer: msg("Both save your trips. Plus has a limit on how much you can ask Sky, and Premium has no limits.") },
+  { ask: msg("What happens when I reach the limit on Plus?"), answer: msg("Sky takes a break until your limit resets. Your trip stays saved, and you can keep planning on the map.") },
+  { ask: msg("How does annual billing work?"), answer: msg("You pay once a year, for the price of ten months instead of twelve.") },
+  { ask: msg("Where can I use SkyHop?"), answer: msg("In your browser, on a computer or a phone. There's also an app for Mac.") },
+]
+
+/** What people ask before they start. Closed answers can still be found with the browser's own search. */
+export function Questions({ className }: { className?: string }) {
+  return (
+    <section data-part="questions" className={cn("outline-none", className)}>
+      <Reveal className="grid gap-8 md:grid-cols-[1fr_1.7fr] md:gap-12">
+        <div>
+          <h2 className="text-3xl font-bold tracking-tighter text-balance sm:text-4xl">{t("Frequently asked questions")}</h2>
+          <a href="mailto:me@maxxfuu.com" className="mt-5 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+            {t("Ask something else")} <ArrowUpRightIcon className="size-4" />
+          </a>
+        </div>
+        <Accordion.Root hiddenUntilFound className="border-t md:border-t-0">
+          {QUESTIONS.map(({ ask, answer }) => (
+            <Accordion.Item key={ask} value={ask} className="border-b">
+              <Accordion.Header>
+                <Accordion.Trigger className="group flex w-full items-center justify-between gap-4 rounded-sm py-5 text-left font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+                  {t(ask)}
+                  <PlusIcon className="size-4 shrink-0 text-muted-foreground transition-[rotate] duration-200 ease-out group-data-panel-open:rotate-45 motion-reduce:transition-none" />
+                </Accordion.Trigger>
+              </Accordion.Header>
+              <Accordion.Panel className="h-(--accordion-panel-height) overflow-hidden transition-[height] duration-250 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
+                <p className="max-w-prose pr-8 pb-5 text-sm/6 text-muted-foreground">{t(answer)}</p>
+              </Accordion.Panel>
+            </Accordion.Item>
+          ))}
+        </Accordion.Root>
+      </Reveal>
+    </section>
+  )
+}

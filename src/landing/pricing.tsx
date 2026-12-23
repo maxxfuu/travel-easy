@@ -1,0 +1,133 @@
+import { useState } from "react"
+import { ArrowRightIcon, CheckIcon, XIcon } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { msg, t } from "@/lib/i18n"
+import { cn } from "@/lib/utils"
+import { LOGIN } from "./frame"
+import { Reveal } from "./parts"
+
+type Billing = "monthly" | "annual"
+
+/** In US dollars a month. A year costs ten months. */
+const PLANS = [
+  {
+    name: msg("Free"),
+    text: msg("Try it out and plan a trip."),
+    price: 0,
+    action: msg("Start for free"),
+    included: [
+      { title: msg("Plan on the map"), text: msg("Sort places into days and get the best route.") },
+      { title: msg("One try with Sky, the AI"), text: msg("Ask once and see what locals recommend.") },
+      { title: msg("No saving"), text: msg("Your trip isn't kept when you leave."), missing: true },
+    ],
+  },
+  {
+    name: msg("Plus"),
+    text: msg("For your next trip, planned with AI."),
+    price: 39.99,
+    action: msg("Get Plus"),
+    recommended: true,
+    included: [
+      { title: msg("Everything in Free"), text: msg("The map, your days and the best routes.") },
+      { title: msg("Save your trip"), text: msg("Come back to it any time, on any device.") },
+      { title: msg("More of Sky, the AI"), text: msg("Keep asking, up to a usage limit.") },
+    ],
+  },
+  {
+    name: msg("Premium"),
+    text: msg("For people who are always planning."),
+    price: 59.99,
+    action: msg("Get Premium"),
+    included: [
+      { title: msg("Everything in Plus"), text: msg("Planning, saving and Sky, all in one.") },
+      { title: msg("Unlimited Sky, the AI"), text: msg("Ask as much as you like.") },
+      { title: msg("Unlimited saving"), text: msg("Keep every place, day and note.") },
+    ],
+  },
+]
+
+const dollars = (n: number) => `$${n % 1 ? n.toFixed(2) : n}`
+
+/** The three plans, by the month or by the year. */
+export function Pricing({ className }: { className?: string }) {
+  const [billing, setBilling] = useState<Billing>("monthly")
+  return (
+    <section data-part="pricing" className={cn("outline-none", className)}>
+      <Tabs value={billing} onValueChange={(v) => setBilling(v as Billing)} className="gap-8">
+        <Reveal className="flex flex-wrap items-center justify-between gap-4">
+          <h2 className="text-lg font-semibold tracking-tight">{t("Choose your plan")}</h2>
+          <TabsList aria-label={t("Billing")} className="rounded-full p-1 group-data-horizontal/tabs:h-10 *:data-[slot=tabs-indicator]:rounded-full">
+            <TabsTrigger value="monthly" className="rounded-full px-4">
+              {t("Monthly")}
+            </TabsTrigger>
+            <TabsTrigger value="annual" className="rounded-full pr-2 pl-4">
+              {t("Annual")} <Badge variant="secondary">{t("2 months free")}</Badge>
+            </TabsTrigger>
+          </TabsList>
+        </Reveal>
+        <TabsContent value={billing} className="grid gap-5 md:grid-cols-3">
+          {PLANS.map((plan, i) => (
+            <Reveal key={plan.name} delay={i * 0.08} className="h-full">
+              <Plan {...plan} billing={billing} />
+            </Reveal>
+          ))}
+        </TabsContent>
+      </Tabs>
+    </section>
+  )
+}
+
+function Plan({ name, text, price, action, recommended, included, billing }: (typeof PLANS)[number] & { billing: Billing }) {
+  const annual = billing === "annual"
+  const soft = recommended ? "text-white/85" : "text-muted-foreground"
+  return (
+    <article
+      className={cn(
+        "flex h-full flex-col rounded-3xl p-6 lg:p-7",
+        recommended ? "bg-linear-to-b from-[#0070e0] to-[#0059bd] text-white shadow-xl shadow-[#0070e0]/25" : "bg-card text-card-foreground ring-1 ring-foreground/10",
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-2xl font-semibold tracking-tight">{t(name)}</h3>
+        {recommended && <Badge className="h-6 bg-white px-2.5 text-[#0058b3]">{t("Recommended")}</Badge>}
+      </div>
+      <p className={cn("mt-2 md:min-h-10", soft)}>{t(text)}</p>
+      <p className="mt-6 flex flex-wrap items-baseline gap-x-1.5">
+        <span className="text-4xl font-semibold tracking-tighter tabular-nums lg:text-5xl">{dollars(annual ? Math.round((price * 1000) / 12) / 100 : price)}</span>
+        <span className={soft}>{t("/ month")}</span>
+      </p>
+      <p className={cn("mt-2 text-xs", soft)}>
+        {!price ? t("No card needed.") : annual ? t("{price} billed yearly", { price: dollars(price * 10) }) : t("{price} billed monthly", { price: dollars(price) })}
+      </p>
+      <Button
+        size="lg"
+        variant={recommended ? "default" : "secondary"}
+        className={cn("mt-6 w-full rounded-full", recommended && "bg-white text-[#0058b3] hover:bg-white/90 focus-visible:ring-white/60")}
+        nativeButton={false}
+        render={<a href={LOGIN} />}
+      >
+        {t(action)} <ArrowRightIcon />
+      </Button>
+      <div className={cn("mt-6 border-t pt-6", recommended ? "border-white/25" : "border-border")}>
+        <h4 className={cn("text-xs font-medium", soft)}>{t("What's included")}</h4>
+        <ul className="mt-4 grid gap-4">
+          {included.map((part) => {
+            const missing = "missing" in part
+            const Icon = missing ? XIcon : CheckIcon
+            return (
+              <li key={part.title} className="flex gap-3">
+                <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", recommended ? "text-white" : missing ? "text-muted-foreground" : "text-primary")} />
+                <div className="grid gap-0.5">
+                  <strong className="font-medium">{t(part.title)}</strong>
+                  <span className={cn("text-[13px]/5", soft)}>{t(part.text)}</span>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    </article>
+  )
+}
