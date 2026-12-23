@@ -158,7 +158,7 @@ await db.close()
 - [PostHog](https://posthog.com) counts what people do: `src/lib/metrics.ts` in the browser, `server/metrics.ts` on the server. Without `SKYHOP_POSTHOG_KEY` nothing is counted.
 - Never send what someone typed, a place, a name, an email address or their real ID. `privacy.html` promises that, and lists what is sent: keep the two the same.
 - In the planner, recordings hide all text, pictures, the map and the chat. A new part that shows something personal another way needs the class `ph-no-capture`.
-- Our own events are sent with `count` ("signed up", "asked Sky", "hit a limit", "opened checkout"), `countPlan` in `server/plans.ts` ("plan started", …) and `countChange` in the browser ("place added", …).
+- Our own events are sent with `count` ("signed up", "asked Sky", "hit a limit", "opened checkout"), `countPlan` in `server/plans.ts` ("plan started", …) and `countChange` in the browser ("place added", …). The landing page adds "saw pricing" and "picked a plan".
   The charts in PostHog go by these names, so renaming an event quietly empties them. Count anything about money or limits on the server, where ad blockers can't stop it.
 - People in Europe are asked first. The server follows the same choice, from the `skyhop-metrics` cookie.
 - Don't send PostHog's traffic through skyhop.now to get past ad blockers: Vercel would pass on the login cookies too.

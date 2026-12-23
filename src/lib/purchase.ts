@@ -1,6 +1,7 @@
 import type { Access, StartCheckout } from "@shared/api"
 import type { z } from "zod"
-import { ApiRequestError, checkPlan, getConfig, startCheckout } from "./api"
+import { ApiRequestError, checkPlan, getConfig, getMe, startCheckout } from "./api"
+import { thisIs } from "./metrics"
 
 // Someone who picks a plan on the landing page goes straight to Polar's payment page, or logs in first. They come back to the planner.
 
@@ -42,6 +43,8 @@ export async function goPay() {
   const wanted = keptPurchase()
   if (!wanted) return
   keepPurchase(null)
+  // They skip the planner, which would do this. Otherwise what they did before logging in isn't known to be theirs.
+  void getMe().then(thisIs, () => {})
   if ((await getConfig()).payments) await leaveTo((await startCheckout(wanted)).url)
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ArrowRightIcon, CheckIcon, LoaderCircleIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { errorText } from "@/lib/api"
 import { msg, t } from "@/lib/i18n"
+import { count } from "@/lib/metrics"
 import { cn } from "@/lib/utils"
 import { buy, purchaseLink, type Purchase } from "@/lib/purchase"
 import { LOGIN } from "./frame"
@@ -55,8 +56,34 @@ const PLANS = [
 
 const dollars = (n: number) => `$${n % 1 ? n.toFixed(2) : n}`
 
+/** Counts once that someone saw the plans: a good part of them, for a second, and not just scrolling past. */
+function useSeen() {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    let timer = 0
+    const watch = new IntersectionObserver(
+      ([{ intersectionRatio }]) => {
+        clearTimeout(timer)
+        if (intersectionRatio < 0.25) return
+        timer = window.setTimeout(() => {
+          watch.disconnect()
+          count("saw pricing")
+        }, 1000)
+      },
+      { threshold: 0.25 },
+    )
+    watch.observe(ref.current!)
+    return () => {
+      clearTimeout(timer)
+      watch.disconnect()
+    }
+  }, [])
+  return ref
+}
+
 /** The three plans, by the month or by the year. */
 export function Pricing({ className }: { className?: string }) {
+  const seen = useSeen()
   const [billing, setBilling] = useState<Billing>("monthly")
   const [opening, setOpening] = useState<Purchase["plan"] | null>(null)
   useEffect(() => {
@@ -74,7 +101,7 @@ export function Pricing({ className }: { className?: string }) {
     })
   }
   return (
-    <section data-part="pricing" className={cn("outline-none", className)}>
+    <section ref={seen} data-part="pricing" className={cn("outline-none", className)}>
       <Tabs value={billing} onValueChange={(v) => setBilling(v as Billing)} className="gap-8">
         <Reveal className="flex flex-wrap items-center justify-between gap-4">
           <h2 className="text-lg font-semibold tracking-tight">{t("Choose your plan")}</h2>
@@ -112,6 +139,8 @@ function Plan({ id, name, text, price, action, recommended, included, billing, o
   const wanted = id && ({ plan: id, every: annual ? "year" : "month" } as const)
   const busy = !!id && opening === id
   const pick = (e: React.MouseEvent) => {
+    if (opening) return e.preventDefault()
+    count("picked a plan", wanted ?? { plan: "free" })
     // A new tab or window opens the link itself.
     if (!wanted || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
     e.preventDefault()
