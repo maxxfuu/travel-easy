@@ -98,7 +98,7 @@ export function PlaceMenuItems({
       {isFoodCategory(store.categories.find((c) => c.id === place.categoryId)) && (
         <DropdownMenuItem
           render={
-            <a href={`https://tabelog.com/${getLang() === "zh" ? "cn" : "en"}/rstLst/?sw=${encodeURIComponent(place.name)}`} target="_blank" rel="noreferrer" />
+            <a href={`https://tabelog.com/${getLang() === "zh" ? "tw" : "en"}/rstLst/?sw=${encodeURIComponent(place.name)}`} target="_blank" rel="noreferrer" />
           }
         >
           <ExternalLinkIcon />

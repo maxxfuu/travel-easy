@@ -24,11 +24,11 @@
       let lang = navigator.language.slice(0, 2)
       try { lang = localStorage.getItem("skyhop:language") ?? lang } catch {}
       const words = {
-        zh: ["页面不存在", "地图上找不到这个页面", "地址可能输错了，或者页面已经移走。", "前往 SkyHop"],
+        zh: ["找不到頁面", "地圖上找不到這個頁面", "網址可能輸入錯誤，或頁面已經移走。", "前往 SkyHop"],
         es: ["Página no encontrada", "Esta página no está en el mapa", "Puede que la dirección tenga un error o que la página se haya movido.", "Ir a SkyHop"],
       }[lang]
       if (words) {
-        document.documentElement.lang = lang === "zh" ? "zh-CN" : lang
+        document.documentElement.lang = lang === "zh" ? "zh-TW" : lang
         document.title = `${words[0]} – SkyHop`
         ;["title", "text", "home"].forEach((id, i) => (document.getElementById(id).textContent = words[i + 1]))
       }

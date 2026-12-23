@@ -22,7 +22,7 @@ const BRAND = "mr-auto flex items-center gap-2 font-semibold tracking-tight whit
 export const GLOSS =
   "rounded-full border-0 bg-transparent hover:bg-transparent bg-(image:--gloss) text-foreground shadow-(--gloss-edge) transition-[filter,scale] hover:brightness-104 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:brightness-125"
 
-type Part = "features" | "controls"
+type Part = "features" | "destinations"
 /** Which part to open the landing page at, from another page. Kept here so that the address stays as it is. */
 const PART_KEY = "skyhop:landing-part"
 
@@ -40,7 +40,7 @@ function scrollToPart(name?: Part) {
 export function openAtPart() {
   const part = sessionStorage.getItem(PART_KEY)
   sessionStorage.removeItem(PART_KEY)
-  if (part === "features" || part === "controls") scrollToPart(part)
+  if (part === "features" || part === "destinations") scrollToPart(part)
 }
 
 /** `parts` is for the landing page, which the menu goes to parts of. */
@@ -76,8 +76,8 @@ export function Nav({ parts = false }: { parts?: boolean }) {
         <button type="button" onClick={() => goTo("features")} className={cn(LINK, "max-sm:hidden")}>
           {t("Features")}
         </button>
-        <button type="button" onClick={() => goTo("controls")} className={cn(LINK, "max-sm:hidden")}>
-          {t("Controls")}
+        <button type="button" onClick={() => goTo("destinations")} className={cn(LINK, "max-sm:hidden")}>
+          {t("Destinations")}
         </button>
         <a href={REPO} target="_blank" rel="noreferrer" className={cn(LINK, "max-sm:hidden")}>
           GitHub

@@ -3,6 +3,7 @@ import { ChevronLeftIcon, ChevronRightIcon, MapPinIcon } from "lucide-react"
 import { CHAT_BUTTON_HEIGHT } from "@/components/chat-button"
 import { Button } from "@/components/ui/button"
 import { PhotoCredit } from "@/components/candidate-photo"
+import { isHotkey } from "@/lib/hotkeys"
 import { skipMotion } from "@/lib/motion"
 import { mapPreviewTile } from "@/lib/place-info"
 import { cn } from "@/lib/utils"
@@ -31,7 +32,7 @@ export function MapCarousel({
   activeIndex: number
   previous: { label: string; onClick?: () => void }
   next: { label: string; text?: string; onClick?: () => void }
-  /** Left and right arrow keys. */
+  /** The keys for the previous and next stop. */
   onArrow: (delta: number) => void
   children: React.ReactNode
 }) {
@@ -47,8 +48,8 @@ export function MapCarousel({
     <div
       className="pointer-events-none absolute inset-x-0 bottom-0 z-[1000] flex flex-col gap-2 px-3 pb-10.5 transition-[opacity,translate] duration-250 ease-out starting:translate-y-4 starting:opacity-0 motion-reduce:transition-opacity motion-reduce:starting:translate-y-0"
       onKeyDown={(e) => {
-        if (e.key === "ArrowRight") onArrow(1)
-        if (e.key === "ArrowLeft") onArrow(-1)
+        if (isHotkey("next", e.nativeEvent)) onArrow(1)
+        if (isHotkey("previous", e.nativeEvent)) onArrow(-1)
       }}
     >
       <div className="pointer-events-auto flex items-center gap-2 self-center rounded-full border border-border bg-background/95 py-1 pr-1 pl-3 shadow-md backdrop-blur">

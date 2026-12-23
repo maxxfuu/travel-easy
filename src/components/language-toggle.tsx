@@ -9,7 +9,7 @@ const LABELS = [
   { id: "es", text: "ES" },
 ] as const
 
-/** Shows the app's language. A click moves on to the next: English, Mandarin Chinese, Spanish. One label melts into the other. */
+/** Shows the app's language. A click moves on to the next: English, Traditional Chinese, Spanish. One label melts into the other. */
 export function LanguageToggle({ className }: { className?: string }) {
   const lang = useLang()
   return (

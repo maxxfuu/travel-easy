@@ -1,10 +1,11 @@
-import { BedDoubleIcon, BikeIcon, ChevronRightIcon, FootprintsIcon, LinkIcon, MapPinIcon, SearchIcon, StarIcon, TrainFrontIcon } from "lucide-react"
+import { BedDoubleIcon, BikeIcon, CheckIcon, ChevronRightIcon, FootprintsIcon, LinkIcon, MapPinIcon, SearchIcon, StarIcon, TrainFrontIcon } from "lucide-react"
+import { PlatformLogo } from "@/components/logos"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { msg, t as say, tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { typed, useLoop } from "./loop"
-import { Caret, Cursor, Dot, Dragged, FADE, Fit, MapArt, PANEL, PICKED, Pin, PlayButton, RouteLine, Spinner, Status, Sub, Time } from "./parts"
+import { Caret, Cursor, Dot, FADE, Fit, MapArt, PANEL, PICKED, Pin, PlayButton, RouteLine, Spinner, Status, Sub, Time } from "./parts"
 
 const W = 508
 const H = 280
@@ -102,47 +103,68 @@ export function FindCard() {
   )
 }
 
-const CHIP = "block rounded-lg bg-background px-3 py-2 font-medium shadow-xs ring-1 ring-foreground/10"
-const BIN = "flex min-h-[196px] flex-col gap-2 rounded-xl p-3 outline-2 -outline-offset-2 outline-dotted outline-foreground/10 transition-colors"
+const SPOTS = [
+  { name: "Sen", platform: "tiktok", said: msg("“I come here every week”") },
+  { name: "Menya Kawa", platform: "instagram", said: msg("“Best meal of our trip”") },
+  { name: "Toriya", platform: "youtube", said: msg("“Go before noon, it fills up”") },
+] as const
+/** When the question is sent, Sky starts searching, it writes back, the places pop up, and the first one is added. */
+const SENT = 500
+const SEARCHING = 1300
+const REPLY = 2900
+const FOUND = 4500
+const ADDED = 6700
+/** Pops up from the corner it's anchored to, a little past its size and back, like a message that was just sent. */
+const POP =
+  "opacity-0 transition-[opacity,translate,scale] duration-150 ease-out data-show:translate-y-0 data-show:scale-100 data-show:opacity-100 data-show:duration-400 data-show:ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:translate-y-0 motion-reduce:scale-100"
 
-export function SortCard() {
+export function SkyCard() {
   return (
     <Feature
-      title={say("Sort by dragging")}
-      text={say("Sights, stays, restaurants, or your own categories.")}
-      label={say("A restaurant being dragged into Places to Eat")}
-      length={5200}
-      still={4000}
+      title={say("Ask Sky, the AI")}
+      text={say("Say what you're after. Sky finds what locals recommend and pins it.")}
+      label={say("Sky answering a question with three places, each from a post on TikTok, Instagram or YouTube")}
+      length={9400}
+      still={6000}
     >
       {(t) => {
-        const held = t > 900 && t < 2600
-        const over = t > 1100
-        const moved = t >= 2600 && t < 5000
+        const on = t > SENT && t < 9100
+        const added = t > ADDED
+        const aim = t > ADDED - 800 && t < ADDED + 700
         return (
           <>
-            <div className="absolute inset-x-[38px] top-[42px] grid grid-cols-2 gap-7">
-              <div className={BIN}>
-                <span className="flex h-6 items-center gap-2 text-xs font-medium text-muted-foreground">
-                  <Dot color="#3b82f6" /> {say("Destinations")}
-                </span>
-                <span className={CHIP}>Kiyomizu-dera</span>
-                <span className={cn(CHIP, "transition-opacity duration-150", (held || moved) && "opacity-40")}>Ramen Sen</span>
-                <span className={CHIP}>Fushimi Inari</span>
-              </div>
-              <div className={cn(BIN, held && "outline-foreground/25", held && t > 1700 && "bg-foreground/5 outline-foreground/80")}>
-                <span className="flex h-6 items-center gap-2 text-xs font-medium text-muted-foreground">
-                  <Dot color="#10b981" /> {say("Places to Eat")}
-                </span>
-                <span className={CHIP}>Nishiki Market</span>
-                <span data-show={moved || undefined} className={cn(CHIP, FADE)}>
-                  Ramen Sen
-                </span>
-              </div>
+            <div
+              data-show={on || undefined}
+              className={cn("absolute top-[20px] right-[49px] flex h-9 origin-bottom-right translate-y-9 scale-60 items-center rounded-2xl rounded-br-md bg-primary px-3.5 text-sm font-medium text-primary-foreground", POP)}
+            >
+              {say("Where do the locals eat?")}
             </div>
-            <Dragged x={over ? 280 : 50} y={127} show={held} className="w-[178px] px-3 py-2 font-medium">
-              Ramen Sen
-            </Dragged>
-            <Cursor x={t < 300 ? 230 : over ? 372 : 142} y={t < 300 ? 250 : 144} down={held} />
+            <div data-show={(t > SEARCHING && t < REPLY) || undefined} className={cn("absolute top-[68px] left-[53px] flex items-center gap-2 text-muted-foreground", FADE)}>
+              <Spinner /> {say("Searching what locals post…")}
+            </div>
+            <div data-show={(on && t > REPLY) || undefined} className={cn("absolute top-[67px] left-[53px] text-sm", FADE)}>
+              {typed(say("Three places locals keep going back to:"), t, REPLY + 100, 30)}
+            </div>
+            <div
+              data-show={(on && t > FOUND) || undefined}
+              className={cn("absolute top-[98px] left-[49px] w-[410px] origin-top-left translate-y-3 scale-90 rounded-2xl rounded-tl-md p-2", PANEL, POP)}
+            >
+              {SPOTS.map(({ name, platform, said }, i) => (
+                <div key={name} data-show={(on && t > FOUND + 150 + i * 200) || undefined} className={cn("flex h-12 items-center gap-3 rounded-lg px-2.5", FADE, i === 0 && added && PICKED)}>
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted">
+                    <PlatformLogo platform={platform} className="size-4" />
+                  </span>
+                  <span className="font-semibold">
+                    {name}
+                    <Sub>{say(said)}</Sub>
+                  </span>
+                  <Badge variant={i === 0 ? "default" : "secondary"} className={cn("ml-auto transition-[scale] duration-150 ease-out", i === 0 && t > ADDED - 170 && !added && "scale-[0.92]")}>
+                    {i === 0 && added ? <CheckIcon /> : say("Add")}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+            <Cursor x={aim ? 428 : 474} y={aim ? 130 : 254} />
           </>
         )
       }}
@@ -284,7 +306,7 @@ export function StayCard() {
 /** The planner's own words in each language. */
 const LANGUAGES = [
   { id: "en", button: "EN", trip: "My itinerary", tabs: ["Places", "Days", "Stays"], groups: ["Destinations", "Places to Stay", "Places to Eat"] },
-  { id: "zh-CN", button: "中文", trip: "我的行程", tabs: ["地点", "日程", "住宿"], groups: ["目的地", "住宿", "餐饮"] },
+  { id: "zh-TW", button: "中文", trip: "我的行程", tabs: ["地點", "日程", "住宿"], groups: ["目的地", "住宿", "餐飲"] },
   { id: "es", button: "ES", trip: "Mi itinerario", tabs: ["Lugares", "Días", "Dormir"], groups: ["Destinos", "Alojamiento", "Dónde comer"] },
 ]
 const COLORS = ["#3b82f6", "#f59e0b", "#10b981"]

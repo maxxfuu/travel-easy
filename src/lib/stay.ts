@@ -158,7 +158,7 @@ const fromGeoapify = (p: Nearby): Feature => {
       osm_type: raw?.osm_type?.toUpperCase() ?? "",
       osm_id: raw?.osm_id ?? 0,
       osm_value: raw?.tourism ?? raw?.railway ?? "",
-      name: p.name && ((getLang() === "zh" ? (raw?.["name:zh-Hans"] ?? raw?.["name:zh"]) : ((getLang() === "es" && raw?.["name:es"]) || raw?.["name:en"])) ?? p.address_line1 ?? p.name),
+      name: p.name && ((getLang() === "zh" ? (raw?.["name:zh-Hant"] ?? raw?.["name:zh"]) : ((getLang() === "es" && raw?.["name:es"]) || raw?.["name:en"])) ?? p.address_line1 ?? p.name),
       street: p.street,
       district: p.suburb,
       city: p.city,

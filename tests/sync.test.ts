@@ -599,13 +599,16 @@ describe("with an account", () => {
 
   test("the server's errors are explained in the language", async () => {
     const { ApiRequestError, errorText } = await load("api")
-    const { setLang } = await load("i18n")
+    const { categoryName, setLang } = await load("i18n")
     const error = new ApiRequestError(422, "limit_reached", "An itinerary can have up to 2000 places.")
     setLang("en")
     expect(errorText(error)).toBe("An itinerary can have up to 2000 places.")
     setLang("zh")
-    expect(errorText(error)).toBe("数量已达上限。")
-    expect(errorText(new Error("This itinerary was deleted."))).toBe("该行程已被删除。")
+    expect(errorText(error)).toBe("數量已達上限。")
+    expect(errorText(new Error("This itinerary was deleted."))).toBe("這個行程已被刪除。")
+    // Categories saved while the Chinese was Simplified are still the app's own.
+    expect(categoryName("酒店")).toBe("飯店")
+    expect(categoryName("餐饮")).toBe("餐飲")
     setLang("es")
     expect(errorText(error)).toBe("No caben más.")
   })

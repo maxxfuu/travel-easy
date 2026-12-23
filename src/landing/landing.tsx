@@ -1,35 +1,19 @@
 import { useEffect } from "react"
 import { GlobeIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { Separator } from "@/components/ui/separator"
-import { msg, t, tr, useLang } from "@/lib/i18n"
+import { t, useLang } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
-import { FindCard, LanguageCard, RouteCard, SortCard, StayCard, WaysCard } from "./cards"
+import { FindCard, LanguageCard, RouteCard, SkyCard, StayCard, WaysCard } from "./cards"
 import { Demo } from "./demo"
+import { Destinations } from "./destinations"
 import { DownloadButton } from "./download-button"
 import { Flight } from "./flight/flight"
 import { Footer, GLOSS, ICON, LOGIN, Nav, Notices, openAtPart } from "./frame"
 import { Reveal } from "./parts"
 import { Sky } from "./sky"
+import { Sources } from "./sources"
 import { COMPUTER } from "./system"
-
-/** For fingers, shown instead of CONTROLS on touch screens. */
-const TOUCH_CONTROLS: [string[], string][] = [
-  [[msg("Pinch")], msg("Zoom the map")],
-  [[msg("Swipe")], msg("Browse a day's stops")],
-  [[msg("Tap")], msg("Fold a day or category")],
-  [["•••"], msg("Move, plan or add notes")],
-]
-
-const CONTROLS: [string[], string][] = [
-  [["⌘", "B"], msg("Toggle sidebar")],
-  [["←", "→"], msg("Previous / next stop")],
-  [[msg("Scroll")], msg("Zoom the map")],
-  [[msg("Drag")], msg("Move to a category")],
-  [[msg("Click")], msg("Fold a day or category")],
-  [[msg("Drag edge")], msg("Resize sidebar")],
-]
 
 const SECTION = "mx-auto max-w-5xl px-4 py-16 sm:px-6 sm:py-20"
 
@@ -61,12 +45,15 @@ export function Landing() {
         </Reveal>
 
         <Separator className="mx-auto max-w-5xl" />
+        <Sources className={SECTION} />
+
+        <Separator className="mx-auto max-w-5xl" />
         <section data-part="features" className={cn(SECTION, "outline-none")}>
           <Reveal>
             <h2 className="text-lg font-semibold tracking-tight">{t("Plan it in minutes")}</h2>
           </Reveal>
           <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:gap-8">
-            {[RouteCard, SortCard, WaysCard, FindCard, StayCard, LanguageCard].map((Feature, i) => (
+            {[RouteCard, SkyCard, WaysCard, FindCard, StayCard, LanguageCard].map((Feature, i) => (
               <Reveal key={i} delay={(i % 2) * 0.08} className="h-full">
                 <Feature />
               </Reveal>
@@ -75,13 +62,10 @@ export function Landing() {
         </section>
 
         <Separator className="mx-auto max-w-5xl" />
-        <section data-part="controls" className={cn(SECTION, "outline-none grid gap-8 sm:grid-cols-[12rem_1fr]")}>
-          <Reveal>
-            <h2 className="text-lg font-semibold tracking-tight">{t("Controls")}</h2>
-          </Reveal>
-          <Controls items={CONTROLS} className="pointer-coarse:hidden" />
-          <Controls items={TOUCH_CONTROLS} className="hidden pointer-coarse:grid" />
-        </section>
+        <Destinations className={SECTION} />
+
+        <Separator className="mx-auto max-w-5xl" />
+        <Closing />
       </main>
 
       <Footer />
@@ -91,22 +75,18 @@ export function Landing() {
   )
 }
 
-function Controls({ items, className }: { items: [string[], string][]; className: string }) {
+/** Why it's worth using, and one more way in. */
+function Closing() {
   return (
-    <dl className={cn("grid gap-x-12 gap-y-5 text-sm md:grid-cols-2", className)}>
-      {items.map(([keys, what], i) => (
-        <Reveal key={what} delay={i * 0.05} className="grid grid-cols-[5.5rem_1fr] items-center">
-          <dt>
-            <KbdGroup>
-              {keys.map((k) => (
-                <Kbd key={k}>{tr(k)}</Kbd>
-              ))}
-            </KbdGroup>
-          </dt>
-          <dd className="text-muted-foreground">{tr(what)}</dd>
-        </Reveal>
-      ))}
-    </dl>
+    <section className="px-4 py-20 sm:px-6 sm:py-28">
+      <Reveal className="flex flex-col items-center text-center">
+        <h2 className="text-3xl font-bold tracking-tighter text-balance sm:text-4xl">{t("Spend less time planning the trip")}</h2>
+        <p className="mt-4 max-w-md text-balance text-muted-foreground">
+          {t("Good trips get lost in open tabs and saved videos. SkyHop puts every place on one map and works out the days for you.")}
+        </p>
+        <Actions />
+      </Reveal>
+    </section>
   )
 }
 

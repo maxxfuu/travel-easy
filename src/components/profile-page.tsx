@@ -4,6 +4,7 @@ import { toast } from "sonner"
 import { Choice } from "@/components/choice"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DeleteAccountDialog } from "@/components/delete-account-dialog"
+import { HotkeyRow } from "@/components/hotkey-row"
 import { ProfileSky } from "@/components/profile-sky"
 import { ThemeChoice } from "@/components/theme-choice"
 import { Button } from "@/components/ui/button"
@@ -109,6 +110,15 @@ export function ProfilePage() {
           />
           <Toggle title={t("Increase contrast")} hint={t("Stronger text and clearer outlines.")} checked={look.moreContrast} onChange={(moreContrast) => setLook({ moreContrast })} />
         </Section>
+
+        {/* Phones and tablets have no keys to press. */}
+        <div className="pointer-coarse:hidden">
+          <Section title={t("Keyboard shortcuts")}>
+            <HotkeyRow action="sidebar" />
+            <HotkeyRow action="previous" />
+            <HotkeyRow action="next" />
+          </Section>
+        </div>
 
         <Leaving user={user} />
       </div>

@@ -2,14 +2,31 @@ import { useSyncExternalStore } from "react"
 import { es } from "./es"
 import { zh } from "./zh"
 
-/** The app's text is written in English where it's used, and looked up in `zh` or `es` when the language is Chinese or Spanish. */
+/** The app's text is written in English where it's used, and looked up in `zh` or `es` when the language is Traditional Chinese or Spanish. */
 export type Lang = "en" | "zh" | "es"
 /** Text with a translation: using any other fails the build. */
 export type Message = keyof typeof zh
 
 const TRANSLATIONS: Record<Exclude<Lang, "en">, Record<Message, string>> = { zh, es }
+/** Names saved while the Chinese was Simplified. They're still the app's own, so they follow the language too. */
+const SIMPLIFIED: Partial<Record<Message, string>> = {
+  "Places to Eat": "餐饮",
+  Restaurants: "餐厅",
+  Cafes: "咖啡馆",
+  Hotels: "酒店",
+  Shopping: "购物",
+  Attractions: "景点",
+  Sights: "观光",
+  Sightseeing: "观光游览",
+  Museums: "博物馆",
+  Parks: "公园",
+  Temples: "寺庙",
+  Beaches: "海滩",
+  Activities: "活动",
+  "Things to Do": "游玩",
+}
 /** Whether it's how any of the languages writes this. */
-const isAny = (name: string, message: Message) => name === message || Object.values(TRANSLATIONS).some((t) => t[message] === name)
+const isAny = (name: string, message: Message) => name === message || name === SIMPLIFIED[message] || Object.values(TRANSLATIONS).some((t) => t[message] === name)
 /** The browser's own language, down to the country, when it's this one. */
 const browser = (l: Lang) => (navigator.language.toLowerCase().split("-")[0] === l ? navigator.language : undefined)
 
@@ -27,7 +44,7 @@ const listeners = new Set<() => void>()
 function apply(next: Lang) {
   lang = next
   // Also picks the Chinese shapes of characters that Japanese draws differently.
-  document.documentElement.lang = next === "zh" ? "zh-CN" : next
+  document.documentElement.lang = next === "zh" ? "zh-TW" : next
   listeners.forEach((changed) => changed())
 }
 apply(lang)
@@ -99,8 +116,8 @@ export function dayName(name: string) {
 }
 
 /** For prices and numbers. */
-export const locale = () => (lang === "zh" ? "zh-CN" : lang === "es" ? (browser("es") ?? "es-ES") : "en-US")
+export const locale = () => (lang === "zh" ? "zh-TW" : lang === "es" ? (browser("es") ?? "es-ES") : "en-US")
 /** For dates, which keep the browser's own order in English. */
 export const dateLocale = () => (lang === "en" ? (browser("en") ?? "en-US") : locale())
 /** What to ask map services for. English keeps to the browser's language, so place names stay as they were. */
-export const searchLanguage = () => (lang === "zh" ? "zh-CN" : lang === "es" ? "es" : browser("zh") || browser("es") ? "en" : navigator.language || "en")
+export const searchLanguage = () => (lang === "zh" ? "zh-TW" : lang === "es" ? "es" : browser("zh") || browser("es") ? "en" : navigator.language || "en")

@@ -4,7 +4,7 @@ import { useGoogle } from "./google"
 import { findGooglePhoto } from "./google-photos"
 import type { Candidate } from "./types"
 import { findYelpPhoto } from "./yelp-photos"
-import { getLang } from "./i18n"
+import { getLang, locale } from "./i18n"
 
 /** What a lookup needs, so search results can show a photo before they're saved. */
 type Place = Candidate
@@ -117,7 +117,7 @@ async function inLanguage(info: PlaceInfo, title: string, signal: AbortSignal): 
     const { query } = (await links.json()) as { query?: { pages?: { langlinks?: { title: string }[] }[] } }
     const found = query?.pages?.[0]?.langlinks?.[0]?.title
     if (!found) return info
-    const res = await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(found)}&redirects=1${lang === "zh" ? "&variant=zh-cn" : ""}&${PAGE_PROPS}`, { signal })
+    const res = await fetch(`https://${lang}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(found)}&redirects=1${lang === "zh" ? "&variant=zh-tw" : ""}&${PAGE_PROPS}`, { signal })
     const page = ((await res.json()) as { query?: { pages?: WikiPage[] } }).query?.pages?.[0]
     if (!page?.extract) return info
     return {
@@ -300,7 +300,7 @@ function readCache(): Record<string, PlaceInfo> {
 }
 
 /** Cache by name + rounded position, so renaming a place looks it up again. */
-const cacheKey = (p: Place) => `${p.name}@${p.lat.toFixed(4)},${p.lng.toFixed(4)}${p.wikidata ? `#${p.wikidata}` : ""}${p.website ? "#site" : ""}${getLang() === "en" ? "" : `#${getLang()}`}`
+const cacheKey = (p: Place) => `${p.name}@${p.lat.toFixed(4)},${p.lng.toFixed(4)}${p.wikidata ? `#${p.wikidata}` : ""}${p.website ? "#site" : ""}${getLang() === "en" ? "" : `#${locale()}`}`
 
 /** Looks up (and caches) a photo and description for a place. `undefined` while loading. */
 export function usePlaceInfo(place: Place, { restaurant = false, enabled = true, nearby = false } = {}): PlaceInfo | undefined {

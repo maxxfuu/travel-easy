@@ -66,7 +66,7 @@ const cached = new Map<string, Promise<StyleSpecification | string>>()
 export function withLabels(style: StyleSpecification | string): StyleSpecification | string {
   const lang = getLang()
   if (lang === "en" || typeof style === "string") return style
-  const names = lang === "zh" ? ["name:zh-Hans", "name:zh"] : ["name:es"]
+  const names = lang === "zh" ? ["name:zh-Hant", "name:zh"] : ["name:es"]
   return {
     ...style,
     layers: style.layers.map((layer) => {

@@ -36,7 +36,7 @@ delete that folder to start over. Google, Apple and password reset emails need k
 - **Import and export** — **Advanced**, at the bottom of the sidebar, saves the whole itinerary as a file. Importing it in another
   browser replaces what's there and shows the same trip: places, notes, days, routes, and the tab and sections you had open.
 - **Several itineraries** — **Advanced** also starts a new itinerary, switches between the ones you have, and renames or deletes the open one. Deleting your only itinerary leaves you with an empty planner. Double-click its name at the top to rename it too.
-- **Language** — switch between English, Mandarin Chinese and Spanish at the top right of the map; your account remembers it. Place names you've saved stay as they are.
+- **Language** — switch between English, Traditional Chinese and Spanish at the top right of the map; your account remembers it. Place names you've saved stay as they are.
 - **Accounts** — the picture at the top right of the sidebar opens your profile and logs you out.
 - Data is saved to your account in the database, so it's the same on every device. Each change is sent on its own through the [API](api.md),
   and waits in your browser until it can be sent.

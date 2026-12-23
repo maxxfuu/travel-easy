@@ -41,7 +41,7 @@ export function askSky(db: Db, question: Question, userId: string, left: AbortSi
   return ready ? answer(db, question, AbortSignal.any([left, AbortSignal.timeout(TIMEOUT_MS)])) : sampleAnswer()
 }
 
-const LANGUAGES = { en: "English", zh: "Simplified Chinese", es: "Spanish" }
+const LANGUAGES = { en: "English", zh: "Traditional Chinese, as written in Taiwan", es: "Spanish" }
 
 const Plan = z.object({
   named: z
