@@ -44,6 +44,7 @@ function set(next: Partial<Data>) {
 /** Null until `start` has loaded it. */
 export const useData = () => useSyncExternalStore(listen, () => data)
 export const getSettings = () => data?.settings
+export const getAccess = () => data?.access
 /** What their plan allows. The server decides; this is for showing it. */
 export const useAccess = () => useSyncExternalStore(listen, () => data?.access)
 export const getLibrary = () => data!.library
@@ -60,9 +61,14 @@ export function titleOf(library: Library, isEmpty: boolean) {
   return isEmpty && unnamed ? t("Hopping to…") : nameOf(library)
 }
 
+const FIRST_COLORS = FIRST_CATEGORIES.map((c) => c.color)
+/** What they were at first. Trips from then keep them. */
+const OLD_COLORS = ["#3b82f6", "#f59e0b", "#10b981"]
+
 const isFirst = (categories: Trip["categories"]) =>
   categories.length === FIRST_CATEGORIES.length &&
-  FIRST_CATEGORIES.every((f, i) => categories[i].id === f.id && categories[i].name === f.name && categories[i].color === f.color)
+  FIRST_CATEGORIES.every((f, i) => categories[i].id === f.id && categories[i].name === f.name) &&
+  [FIRST_COLORS, OLD_COLORS].some((colors) => colors.every((color, i) => categories[i].color === color))
 
 /** Nothing in it yet and never named, like the one left after deleting the last itinerary. */
 export const isBlank = ({ name, categories, places, days }: Omit<Trip, "display"> & { name: string | null }) =>
@@ -473,7 +479,7 @@ function withEat(raw: unknown, version: unknown) {
   const { categories } = trip
   const eat = FIRST_CATEGORIES[2]
   if (categories.some((c) => c?.id === eat.id || String(c?.name).trim().toLowerCase() === "places to eat")) return raw
-  const colors = [eat.color, "#ef4444", "#a855f7", "#ec4899", "#14b8a6", "#f97316"]
+  const colors = [eat.color, "#10b981", "#ef4444", "#a855f7", "#ec4899", "#14b8a6", "#f97316"]
   const color = colors.find((free) => !categories.some((c) => c?.color === free)) ?? eat.color
   return { ...trip, categories: [...categories, { ...eat, color }] }
 }

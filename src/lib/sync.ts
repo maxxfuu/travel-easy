@@ -1,3 +1,4 @@
+import { handOff, tabStore, takeBack } from "./tab-store"
 import { ApiRequestError, request } from "./api"
 
 /** One request that changes something, as listed in docs/api.md. */
@@ -42,6 +43,8 @@ function merge(a: unknown, b: unknown): unknown {
 const webLock: Lock = (name, run) => (globalThis.navigator?.locks ? navigator.locks.request(name, run) : run())
 
 const PREFIX = "skyhop:outbox:"
+/** Chats with Sky: see sky-chat.ts. */
+export const CHAT_PREFIX = "skyhop:sky:"
 const prefixOf = (userId: string) => `${PREFIX}${userId}:`
 
 /**
@@ -249,20 +252,25 @@ export function openOutbox(userId: string, options: Options) {
   return outbox
 }
 
-/** For a plan that doesn't save: changes last as long as this tab, also through a reload. Settings still go in the other one. */
+/** For a plan that doesn't save: changes last until the page is closed, also through a reload. Settings still go in the other one. */
 export function holdOutbox(userId: string) {
-  const held = new Outbox(userId, { held: true, storage: sessionStorage, onDrop: () => {}, onSignedOut: () => {} })
-  if (typeof document !== "undefined") addEventListener("pagehide", () => held.commit())
+  const held = new Outbox(userId, { held: true, storage: tabStore, onDrop: () => {}, onSignedOut: () => {} })
+  addEventListener("pagehide", () => {
+    held.commit()
+    handOff()
+  })
+  addEventListener("pageshow", takeBack)
   return held
 }
 
 /**
  * Moves someone's waiting changes to where their plan keeps them: to this tab when it doesn't save, and from there to
- * the browser, to be sent, once it does. One that doesn't fit stays where it is.
+ * the browser, to be sent, once it does. Chats with Sky come along then. One that doesn't fit stays where it is.
  */
 export function moveWaiting(userId: string, saves: boolean) {
-  const [from, to] = saves ? [sessionStorage, localStorage] : [localStorage, sessionStorage]
-  for (const key of keysIn(from, prefixOf(userId)).sort()) {
+  const [from, to] = saves ? [tabStore, localStorage] : [localStorage, tabStore]
+  const chats = saves ? keysIn(from, `${CHAT_PREFIX}${userId}:`) : []
+  for (const key of [...keysIn(from, prefixOf(userId)).sort(), ...chats]) {
     const value = from.getItem(key)!
     if (!saves && isAlwaysSaved(value)) continue
     try {
@@ -284,11 +292,11 @@ function isAlwaysSaved(entry: string) {
   }
 }
 
-const keysIn = (storage: Storage, prefix: string) => Array.from({ length: storage.length }, (_, i) => storage.key(i)!).filter((key) => key.startsWith(prefix))
+const keysIn = (storage: Store, prefix: string) => Array.from({ length: storage.length }, (_, i) => storage.key(i)!).filter((key) => key.startsWith(prefix))
 
-/** Forgets trips that were only in this tab. */
+/** Forgets trips and chats that were only in this tab. */
 export function forgetHeld() {
-  for (const key of keysIn(sessionStorage, PREFIX)) sessionStorage.removeItem(key)
+  for (const key of keysIn(tabStore, "")) tabStore.removeItem(key)
 }
 
 /**

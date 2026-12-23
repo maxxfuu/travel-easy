@@ -309,7 +309,7 @@ const LANGUAGES = [
   { id: "zh-TW", button: "中文", trip: "我的行程", tabs: ["地點", "日程", "住宿"], groups: ["目的地", "住宿", "餐飲"] },
   { id: "es", button: "ES", trip: "Mi itinerario", tabs: ["Lugares", "Días", "Dormir"], groups: ["Destinos", "Alojamiento", "Dónde comer"] },
 ]
-const COLORS = ["#3b82f6", "#f59e0b", "#10b981"]
+const COLORS = ["#ef4444", "#10b981", "#f59e0b"]
 const EACH = 2400
 
 export function LanguageCard() {

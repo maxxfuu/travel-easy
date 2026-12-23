@@ -6,8 +6,10 @@ export const PLAN_NAMES: Record<Plan, Message> = { free: msg("Free"), plus: msg(
 /** Which part to open the landing page at, from another page. Kept here so that the address stays as it is. */
 export const PART_KEY = "skyhop:landing-part"
 
-/** Shows the plans, on the landing page. A trip that isn't saved waits in this tab. */
+/** Shows the plans, on the landing page. In a new tab, as a trip that isn't saved would go with this one. */
 export function seePlans() {
+  // The new tab gets a copy of what's in sessionStorage.
   sessionStorage.setItem(PART_KEY, "pricing")
-  location.href = "/"
+  open("/", "_blank")
+  sessionStorage.removeItem(PART_KEY)
 }

@@ -244,9 +244,9 @@ export type ErrorCode = "bad_request" | "unauthorized" | "forbidden" | "not_foun
 export type ApiError = { error: { code: ErrorCode; message: string } }
 
 export const FIRST_CATEGORIES: Category[] = [
-  { id: "destinations", name: "Destinations", color: "#3b82f6" },
-  { id: "stays", name: "Places to Stay", color: "#f59e0b" },
-  { id: "eat", name: "Places to Eat", color: "#10b981" },
+  { id: "destinations", name: "Destinations", color: "#ef4444" },
+  { id: "stays", name: "Places to Stay", color: "#10b981" },
+  { id: "eat", name: "Places to Eat", color: "#f59e0b" },
 ]
 /** Sections start folded. */
 export const FIRST_DISPLAY: Display = {

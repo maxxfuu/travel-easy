@@ -17,10 +17,10 @@ const SCENES = [
 
 /** Positions are in the map area, which is 790 × 600. */
 const STOPS = [
-  { name: "Hotel in Kyoto", kind: msg("Places to Stay"), color: "#f59e0b", x: 236, y: 372, time: "8:30", blurb: msg("Start near the station.") },
-  { name: "Fushimi Inari", kind: msg("Destinations"), color: "#3b82f6", x: 452, y: 478, time: "8:45", blurb: msg("Go early for quiet gates.") },
-  { name: "Kiyomizu-dera", kind: msg("Destinations"), color: "#3b82f6", x: 548, y: 236, time: "10:30", blurb: msg("See the wooden stage.") },
-  { name: "Nishiki Market", kind: msg("Places to Eat"), color: "#10b981", x: 292, y: 132, time: "12:15", blurb: msg("Graze through lunch.") },
+  { name: "Hotel in Kyoto", kind: msg("Places to Stay"), color: "#10b981", x: 236, y: 372, time: "8:30", blurb: msg("Start near the station.") },
+  { name: "Fushimi Inari", kind: msg("Destinations"), color: "#ef4444", x: 452, y: 478, time: "8:45", blurb: msg("Go early for quiet gates.") },
+  { name: "Kiyomizu-dera", kind: msg("Destinations"), color: "#ef4444", x: 548, y: 236, time: "10:30", blurb: msg("See the wooden stage.") },
+  { name: "Nishiki Market", kind: msg("Places to Eat"), color: "#f59e0b", x: 292, y: 132, time: "12:15", blurb: msg("Graze through lunch.") },
 ]
 const LEGS = [
   { Icon: TrainFrontIcon, text: "JR Nara Line", min: 8 },
@@ -213,15 +213,15 @@ function Sidebar({ scene, s }: { scene: number; s: number }) {
         </div>
       ) : (
         <div className="-mx-1 flex flex-col gap-[5px]">
-          <Group color="#3b82f6" name={say("Destinations")}>
+          <Group color="#ef4444" name={say("Destinations")}>
             <Item name="Kiyomizu-dera" />
             {added && <Item name="Fushimi Inari" />}
             {!moved && <Item name="Nishiki Market" ghost={scene === 1 && s > 1300} />}
           </Group>
-          <Group color="#f59e0b" name={say("Places to Stay")}>
+          <Group color="#10b981" name={say("Places to Stay")}>
             <Item name={say("Hotel in Kyoto")} />
           </Group>
-          <Group color="#10b981" name={say("Places to Eat")} waiting={scene === 1 && s > 1300 && s < 3100} target={scene === 1 && s > 2200 && s < 3100}>
+          <Group color="#f59e0b" name={say("Places to Eat")} waiting={scene === 1 && s > 1300 && s < 3100} target={scene === 1 && s > 2200 && s < 3100}>
             {moved ? <Item name="Nishiki Market" /> : <Sub className="h-[42px] px-1 py-[5px]">{say("Nothing saved yet")}</Sub>}
           </Group>
         </div>

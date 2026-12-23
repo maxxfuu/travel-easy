@@ -537,18 +537,45 @@ describe("with an account", () => {
     expect(sent).toEqual([at("/me/settings", { routeBikes: false })])
     expect([...Array(localStorage.length)].map((_, i) => localStorage.key(i)).filter((k) => k?.startsWith("skyhop:outbox"))).toEqual([])
 
+    // Nothing of the trip is written down while the page is open.
+    expect(sessionStorage.length).toBe(0)
+
     // A reload keeps it.
-    vi.resetModules()
+    const reloaded = async () => {
+      ;(await load("tab-store")).handOff()
+      vi.resetModules()
+    }
+    await reloaded()
     const again = await open(saved, null, false, FREE)
     expect(again.library.getTrip()).toMatchObject({ id: currentId, name: "Japan", days: [{ id: "d" }] })
     expect(again.sent).toEqual([])
 
     // Then they get Plus.
-    vi.resetModules()
+    await reloaded()
     const plus = await open(saved, null, false, { ...FREE, plan: "plus", saves: true })
     await plus.done(2)
     expect(lines(plus.sent)).toEqual(["POST /itineraries", `POST /itineraries/${currentId}/days`])
     expect(sessionStorage.length).toBe(0)
+  })
+
+  test("on Free, nothing comes back after the page was closed, also when the browser reopens the tab", async () => {
+    const { library } = await open([blank("a", { name: "Saved before" })], null, false, FREE)
+    library.createItinerary("Japan")
+    const chats = await load("sky-chat")
+    const { currentId } = library.getLibrary()
+    chats.saveChat(currentId, { ...chats.newChat(), turns: [{ id: "q", question: "Where to eat?", files: [], saw: "", sample: false, answer: "Here", spots: [], missing: [], planned: 0, error: "" }] })
+    expect(chats.listChats(currentId)).toHaveLength(1)
+    const written = () => JSON.stringify([localStorage, sessionStorage].map((s) => Array.from({ length: s.length }, (_, i) => s.getItem(s.key(i)!))))
+    expect(written()).not.toMatch(/Japan|Where to eat/)
+
+    // Browsers bring sessionStorage back with a reopened tab.
+    ;(await load("tab-store")).handOff()
+    vi.resetModules()
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61_000 })
+    const again = await open([blank("a", { name: "Saved before" })], null, false, FREE)
+    vi.useRealTimers()
+    expect(again.library.getLibrary().items).toMatchObject([{ id: "a" }])
+    expect(written()).not.toMatch(/Japan|Where to eat/)
   })
 
   test("on Free, a trip that was saved before can still be deleted for good", async () => {
@@ -570,7 +597,7 @@ describe("with an account", () => {
     expect(dropped).not.toHaveBeenCalled()
     moveWaiting("u1", false)
     expect(box.pending()).toEqual([])
-    expect(sessionStorage.length).toBe(1)
+    expect((await load("tab-store")).tabStore.length).toBe(1)
     moveWaiting("u1", true)
     expect(paths(box.pending())).toEqual(["/itineraries/a"])
   })
@@ -617,6 +644,9 @@ describe("with an account", () => {
   test("but not one that was named, changed, or filled on another device", async () => {
     const { isBlank } = await load("library")
     expect(isBlank(blank("a"))).toBe(true)
+    // Also with the colors from before they changed.
+    const colors = ["#3b82f6", "#f59e0b", "#10b981"]
+    expect(isBlank(blank("a", { categories: FIRST_CATEGORIES.map((c, i) => ({ ...c, color: colors[i] })) }))).toBe(true)
     expect(isBlank(blank("a", { name: "Japan" }))).toBe(false)
     expect(isBlank(blank("a", { categories: [{ ...FIRST_CATEGORIES[0], name: "Sights" }, ...FIRST_CATEGORIES.slice(1)] }))).toBe(false)
 

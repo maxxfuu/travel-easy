@@ -1,4 +1,5 @@
-import { BikeIcon, BusIcon, ExternalLinkIcon, FootprintsIcon, PlaneIcon, ShipIcon, TrainFrontIcon, TramFrontIcon } from "lucide-react"
+import { BikeIcon, BusIcon, FootprintsIcon, PlaneIcon, ShipIcon, TrainFrontIcon, TramFrontIcon } from "lucide-react"
+import { GoogleMapsLogo } from "@/components/logos"
 import { FareCompare } from "@/components/fare-compare"
 import { canCompareFares } from "@/lib/fares"
 import { describeOthers, describeStep, directionsUrl, formatMinutes, legSummary } from "@/lib/route"
@@ -55,8 +56,8 @@ export function TravelLegNote({
           rel="noreferrer"
           className="inline-flex items-center gap-1 text-foreground underline underline-offset-2"
         >
+          <GoogleMapsLogo className="size-3.5 shrink-0" />
           {t("Directions in Google Maps")}
-          <ExternalLinkIcon className="size-3" />
         </a>
       </div>
     </details>

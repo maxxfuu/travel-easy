@@ -32,6 +32,7 @@ let chats: Chats
 beforeAll(async () => {
   // The app looks at these as soon as it's imported.
   vi.stubGlobal("localStorage", new Store())
+  vi.stubGlobal("sessionStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} })
   const node = { appendChild: () => {} }
   vi.stubGlobal("addEventListener", () => {})
   vi.stubGlobal("document", { documentElement: {}, head: node, createElement: () => node, createTextNode: () => node, addEventListener: () => {} })

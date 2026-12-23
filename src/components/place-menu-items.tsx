@@ -1,4 +1,5 @@
 import { CalendarPlusIcon, ExternalLinkIcon, FolderInputIcon, NotebookPenIcon, UtensilsIcon } from "lucide-react"
+import { GoogleMapsLogo } from "@/components/logos"
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
@@ -92,7 +93,7 @@ export function PlaceMenuItems({
           <a href={`https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`} target="_blank" rel="noreferrer" />
         }
       >
-        <ExternalLinkIcon />
+        <GoogleMapsLogo />
         {t("Open in Google Maps")}
       </DropdownMenuItem>
       {isFoodCategory(store.categories.find((c) => c.id === place.categoryId)) && (

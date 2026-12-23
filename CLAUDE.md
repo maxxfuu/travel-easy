@@ -110,7 +110,7 @@ Every real question costs money, so anything that calls Gemini or Monid must go 
 | | Free | Plus | Premium |
 | --- | --- | --- | --- |
 | Questions for Sky | 1, ever | 100 a month | No set number |
-| Saves trips | No, only in the open tab | Yes | Yes |
+| Saves trips | No, gone when the page closes | Yes | Yes |
 
 - What each plan allows is in `server/plans.ts`. Prices and promises are in `src/landing/pricing.tsx`. Keep the two the same.
 - **They're off until `SKYHOP_PLANS` is `on`.** Payments don't exist yet, so turning them on would leave everyone on Free and unable to save.
@@ -118,6 +118,7 @@ Every real question costs money, so anything that calls Gemini or Monid must go 
 - The `subscription` table says who has which plan. No row, or one that has ended, means Free. Only the server may write to it: never
   add a way for a request to set a plan, except a payment webhook whose signature is checked.
 - `requireSaving` refuses every change to a trip on Free, new routes under `/itineraries` included. Reading, and deleting a whole trip, always work.
+- On Free, trips and their chats are only in memory (`src/lib/tab-store.ts`), so a browser that reopens closed tabs can't bring them back. Don't write them to `localStorage` or `sessionStorage`.
 - `GET /me` tells the app what's allowed, in `access`. That's only for showing it. Hiding a button protects nothing: the server must refuse too.
 
 To try them, put `SKYHOP_PLANS=on` in `.env.local` and restart. You're then on Free. To give a local account a plan, stop the dev server and run
