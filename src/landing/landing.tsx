@@ -51,7 +51,7 @@ export function Landing() {
       <main>
         <header className="flex flex-col items-center px-4 pt-16 pb-14 text-center sm:pt-20 sm:pb-16 transition-[opacity,translate] duration-500 ease-out starting:translate-y-3 starting:opacity-0 motion-reduce:starting:translate-y-0">
           <img className="rounded-2xl shadow-lg shadow-primary/30" src={ICON} alt="" width={68} height={68} />
-          <h1 className="mt-7 text-4xl font-bold tracking-tighter sm:text-5xl">SkyHop.</h1>
+          <h1 className="mt-7 text-4xl font-bold tracking-tighter sm:text-5xl">SkyHop</h1>
           <p className="mt-2.5 text-xl font-semibold tracking-tight text-muted-foreground sm:text-2xl">{t("Your whole trip on one map.")}</p>
           <p className="mt-4 text-sm text-muted-foreground">{t("Save places, sort them into days, get the best route.")}</p>
           <Actions />
