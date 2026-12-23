@@ -552,6 +552,7 @@ export const zh = {
 
   // Loading and saving
   "Loading your itinerary…": "正在載入你的行程…",
+  "Opening the payment page…": "正在開啟付款頁面…",
   "Try again": "再試一次",
   "Saving your changes…": "正在儲存你的更改…",
   "Couldn't save a change": "有一項更改未能儲存",

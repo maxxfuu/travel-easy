@@ -556,6 +556,7 @@ export const es: Record<keyof typeof zh, string> = {
 
   // Loading and saving
   "Loading your itinerary…": "Cargando tu itinerario…",
+  "Opening the payment page…": "Abriendo la página de pago…",
   "Try again": "Reintentar",
   "Saving your changes…": "Guardando tus cambios…",
   "Couldn't save a change": "No se pudo guardar un cambio",

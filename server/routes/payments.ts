@@ -5,7 +5,7 @@ import { subscription } from "../db/schema.js"
 import { ApiFailure, body, type Env } from "../http.js"
 import { count } from "../metrics.js"
 import { accessOf, sellsPlans, syncPlan } from "../plans.js"
-import { checkoutPage, isFromPolar, portalPage } from "../polar.js"
+import { checkoutPage, introduce, isFromPolar, portalPage } from "../polar.js"
 import { requireUser, sameOrigin } from "../session.js"
 import { dailyLimit } from "../usage.js"
 
@@ -36,8 +36,8 @@ payments.post("/checkout", async (c) => {
   const { db, user } = c.var
   if (!sellsPlans()) throw new ApiFailure("unavailable", "The plans aren't on sale yet.")
   await limit(db, user.id)
-  // Someone who already pays changes that plan, instead of paying for two.
-  await syncPlan(db, user.id)
+  // Someone who already pays changes that plan, instead of paying for two. Both at once, as they're waiting for the page.
+  await Promise.all([syncPlan(db, user.id), introduce(user)])
   const [has] = await db.select({ polarId: subscription.polarId }).from(subscription).where(eq(subscription.userId, user.id))
   const ip = c.req.header("X-Vercel-Forwarded-For")?.split(",")[0].trim() ?? ""
   const url = has?.polarId ? await portalPage(user.id, site(c)) : await checkoutPage({ plan, every, who: user, site: site(c), ip })

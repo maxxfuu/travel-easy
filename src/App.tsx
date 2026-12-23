@@ -44,6 +44,7 @@ import {
 import type { FoundSpot } from "@/lib/sky"
 import { useDark } from "@/lib/look"
 import { useOnProfile } from "@/lib/page"
+import { keptPurchase } from "@/lib/purchase"
 import { forgetChats } from "@/lib/sky-chat"
 import { isWelcome } from "@/lib/starter"
 import { nightsOf, type Stay } from "@/lib/stay"
@@ -152,6 +153,8 @@ export default function App({ revealed = true }: { revealed?: boolean }) {
 
 /** Before the itinerary is here. Usually too short to need words, so they only fade in after a moment. */
 function Loading({ failure, onRetry }: { failure: Error | null; onRetry: () => void }) {
+  // Back from Google or Apple, on the way to pay.
+  const [paying] = useState(() => !!keptPurchase())
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center text-sm text-muted-foreground">
       <img src="/app-icon.svg" alt="" width={40} height={40} />
@@ -164,7 +167,7 @@ function Loading({ failure, onRetry }: { failure: Error | null; onRetry: () => v
         </>
       ) : (
         <p role="status" className="transition-opacity delay-500 duration-300 starting:opacity-0">
-          {t("Loading your itinerary…")}
+          {t(paying ? "Opening the payment page…" : "Loading your itinerary…")}
         </p>
       )}
     </main>

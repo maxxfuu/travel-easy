@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils"
 import type { Config } from "@shared/api"
 import { ForgotForm, ResetForm } from "./password-forms"
 import { keepStarter, readStarter } from "@/lib/starter"
-import { keepPurchase, readPurchase } from "@/lib/purchase"
+import { enterApp, keepPurchase, readPurchase } from "@/lib/purchase"
 import { DaySky, SunsetSky } from "./skies"
 import { msg, t, useLang } from "@/lib/i18n"
 
@@ -45,8 +45,6 @@ const readMode = (): Mode => {
   return resetToken ? "reset" : "login"
 }
 
-const enter = () => location.assign("/app")
-
 /**
  * Log in on the left beside a blue sky, sign up on the right beside a sunset. The skies stay put, each in its own
  * half: the form slides across in front, covering one and uncovering the other. On phones the sky is above the form.
@@ -75,7 +73,7 @@ export function Login() {
   useEffect(() => {
     getConfig().then(setConfig, () => {}) // Without it, the buttons ask again when they're used.
     // Already signed in. Someone with a reset link still gets to use it.
-    if (!resetToken) authClient.getSession().then(({ data }) => data && location.replace("/app"), () => {})
+    if (!resetToken) authClient.getSession().then(({ data }) => data && enterApp(), () => {})
     // Back from Google or the planner shows this page as it was left, still busy.
     const restored = (e: PageTransitionEvent) => e.persisted && location.reload()
     addEventListener("pageshow", restored)
@@ -91,10 +89,10 @@ export function Login() {
         onEmailChange={setEmail}
         notice={changed ? t("Your password is changed. Log in with the new one.") : undefined}
         problem={problem && t(problem)}
-        onContinue={enter}
+        onContinue={enterApp}
       />
     ),
-    signup: <LoginForm mode="signup" config={config} email={email} onEmailChange={setEmail} onContinue={enter} />,
+    signup: <LoginForm mode="signup" config={config} email={email} onEmailChange={setEmail} onContinue={enterApp} />,
     forgot: config?.passwordReset && <ForgotForm email={email} onEmailChange={setEmail} />,
     reset: resetToken && (
       <ResetForm

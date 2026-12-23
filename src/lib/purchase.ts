@@ -1,13 +1,13 @@
 import type { Access, StartCheckout } from "@shared/api"
 import type { z } from "zod"
-import { checkPlan, getConfig, startCheckout } from "./api"
+import { ApiRequestError, checkPlan, getConfig, startCheckout } from "./api"
 
-// Someone who picks a plan on the landing page goes to Polar's payment page once they're logged in, and comes back to the planner.
+// Someone who picks a plan on the landing page goes straight to Polar's payment page, or logs in first. They come back to the planner.
 
 export type Purchase = z.infer<typeof StartCheckout>
 
 const KEY = "skyhop:purchase"
-/** Where a plan's button goes. Someone who's logged in already passes straight through. */
+/** Where a plan's button goes for someone who isn't logged in, or who opens it in a new tab. */
 export const purchaseLink = ({ plan, every }: Purchase) => `/login?plan=${plan}-${every}#signup`
 
 export function readPurchase(text: string | null): Purchase | null {
@@ -16,6 +16,18 @@ export function readPurchase(text: string | null): Purchase | null {
 }
 /** Kept in this tab while they log in, which can lead past Google or Apple. */
 export const keepPurchase = (to: Purchase | null) => (to ? sessionStorage.setItem(KEY, `${to.plan}-${to.every}`) : sessionStorage.removeItem(KEY))
+
+export const keptPurchase = () => readPurchase(sessionStorage.getItem(KEY))
+
+/** From a plan's button: to the payment page at once, or to log in. Ends as soon as the browser starts to leave. */
+export async function buy(wanted: Purchase) {
+  try {
+    location.assign((await startCheckout(wanted)).url)
+  } catch (e) {
+    if (!(e instanceof ApiRequestError && e.status === 401)) throw e
+    location.assign(purchaseLink(wanted))
+  }
+}
 
 /** Goes to a page at Polar. Doesn't finish: the browser is leaving. */
 export function leaveTo(url: string): Promise<never> {
@@ -27,10 +39,20 @@ export function leaveTo(url: string): Promise<never> {
 
 /** Takes them to pay for the plan they picked, once. Does nothing until plans can be bought. */
 export async function goPay() {
-  const wanted = readPurchase(sessionStorage.getItem(KEY))
+  const wanted = keptPurchase()
   if (!wanted) return
   keepPurchase(null)
   if ((await getConfig()).payments) await leaveTo((await startCheckout(wanted)).url)
+}
+
+/** From the login page: to the payment page if they picked a plan, without showing the planner first. */
+export async function enterApp() {
+  const wanted = keptPurchase()
+  // Or going back from the payment page would lead to it again.
+  if (wanted) history.replaceState(history.state, "", location.pathname + location.hash)
+  // The planner tries once more, and says so if it can't.
+  await goPay().catch(() => keepPurchase(wanted))
+  location.replace("/app")
 }
 
 const TRIES = 8

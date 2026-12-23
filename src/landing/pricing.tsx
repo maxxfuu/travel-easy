@@ -1,11 +1,13 @@
-import { useState } from "react"
-import { ArrowRightIcon, CheckIcon, XIcon } from "lucide-react"
+import { useEffect, useState } from "react"
+import { ArrowRightIcon, CheckIcon, LoaderCircleIcon, XIcon } from "lucide-react"
+import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { errorText } from "@/lib/api"
 import { msg, t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
-import { purchaseLink } from "@/lib/purchase"
+import { buy, purchaseLink, type Purchase } from "@/lib/purchase"
 import { LOGIN } from "./frame"
 import { Reveal } from "./parts"
 
@@ -56,6 +58,21 @@ const dollars = (n: number) => `$${n % 1 ? n.toFixed(2) : n}`
 /** The three plans, by the month or by the year. */
 export function Pricing({ className }: { className?: string }) {
   const [billing, setBilling] = useState<Billing>("monthly")
+  const [opening, setOpening] = useState<Purchase["plan"] | null>(null)
+  useEffect(() => {
+    // Back from the payment page can show this one as it was left, still busy.
+    const back = (e: PageTransitionEvent) => e.persisted && setOpening(null)
+    addEventListener("pageshow", back)
+    return () => removeEventListener("pageshow", back)
+  }, [])
+  const choose = (wanted: Purchase) => {
+    if (opening) return
+    setOpening(wanted.plan)
+    buy(wanted).catch((e: unknown) => {
+      setOpening(null)
+      toast.error(t("Couldn't open the payment page"), { id: "payment", description: errorText(e) })
+    })
+  }
   return (
     <section data-part="pricing" className={cn("outline-none", className)}>
       <Tabs value={billing} onValueChange={(v) => setBilling(v as Billing)} className="gap-8">
@@ -73,7 +90,7 @@ export function Pricing({ className }: { className?: string }) {
         <TabsContent value={billing} className="grid gap-5 md:grid-cols-3">
           {PLANS.map((plan, i) => (
             <Reveal key={plan.name} delay={i * 0.08} className="h-full">
-              <Plan {...plan} billing={billing} />
+              <Plan {...plan} billing={billing} opening={opening} onChoose={choose} />
             </Reveal>
           ))}
         </TabsContent>
@@ -88,8 +105,18 @@ export function Pricing({ className }: { className?: string }) {
   )
 }
 
-function Plan({ id, name, text, price, action, recommended, included, billing }: (typeof PLANS)[number] & { billing: Billing }) {
+type PlanProps = (typeof PLANS)[number] & { billing: Billing; /** The plan whose payment page is on its way. */ opening: Purchase["plan"] | null; onChoose: (wanted: Purchase) => void }
+
+function Plan({ id, name, text, price, action, recommended, included, billing, opening, onChoose }: PlanProps) {
   const annual = billing === "annual"
+  const wanted = id && ({ plan: id, every: annual ? "year" : "month" } as const)
+  const busy = !!id && opening === id
+  const pick = (e: React.MouseEvent) => {
+    // A new tab or window opens the link itself.
+    if (!wanted || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    onChoose(wanted)
+  }
   const soft = recommended ? "text-white/85" : "text-muted-foreground"
   return (
     <article
@@ -115,9 +142,9 @@ function Plan({ id, name, text, price, action, recommended, included, billing }:
         variant={recommended ? "default" : "secondary"}
         className={cn("mt-6 w-full rounded-full", recommended && "bg-white text-[#0058b3] hover:bg-white/90 focus-visible:ring-white/60")}
         nativeButton={false}
-        render={<a href={id ? purchaseLink({ plan: id, every: annual ? "year" : "month" }) : LOGIN} />}
+        render={<a href={wanted ? purchaseLink(wanted) : LOGIN} onClick={pick} aria-busy={busy} />}
       >
-        {t(action)} <ArrowRightIcon />
+        {t(action)} {busy ? <LoaderCircleIcon role="status" aria-label={t("Opening the payment page…")} className="animate-spin" /> : <ArrowRightIcon />}
       </Button>
       <div className="mt-8">
         <h4 className={cn("text-xs font-medium", soft)}>{t("What's included")}</h4>
