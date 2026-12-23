@@ -1,5 +1,5 @@
 /**
- * Google and Apple sign-in for the Mac app (maxxfuu/skyhop-mac). Google refuses to sign anyone in inside an app's own
+ * Google and Apple sign-in for the Mac app (skyhop-now/skyhop-mac). Google refuses to sign anyone in inside an app's own
  * window, so it happens in their browser, which then hands the app a one-time code:
  *
  * 1. The app opens /api/auth/mac/start in the browser, and waits on a port of 127.0.0.1.

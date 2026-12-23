@@ -19,7 +19,7 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 | `GET /health` | | `{ ok }` | Database reachable, and its tables made |
 | `GET /config` | | `Config` | Which sign-ins are set up |
 | `* /auth/*` | | | [Better Auth](https://better-auth.com): sign up, sign in, sign out, Google, Apple, password reset, delete account |
-| `GET /auth/mac/start`, `GET /auth/mac/finish`, `POST /auth/mac/exchange` | | | Google and Apple for the [Mac app](https://github.com/maxxfuu/skyhop-mac), through the browser: see `server/mac.ts` |
+| `GET /auth/mac/start`, `GET /auth/mac/finish`, `POST /auth/mac/exchange` | | | Google and Apple for the [Mac app](https://github.com/skyhop-now/skyhop-mac), through the browser: see `server/mac.ts` |
 | `GET /me` | | `Me` | |
 | `PATCH /me` | `UpdateMe` | `Me` | |
 | `PATCH /me/settings` | `UpdateSettings` | `Settings` | Only what's sent changes. `language` is `en`, `zh` or `es`, null until chosen. 404 if `currentItineraryId` isn't theirs |

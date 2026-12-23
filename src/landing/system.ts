@@ -10,8 +10,8 @@ function detect(): Computer | null {
 
 export const COMPUTER = detect()
 
-/** The newest release's file, so a new version needs no change here: maxxfuu/skyhop-mac's README says how to publish one. */
-export const MAC_APP = "https://github.com/maxxfuu/skyhop-mac/releases/latest/download/SkyHop.dmg"
+/** The newest release's file, so a new version needs no change here: skyhop-now/skyhop-mac's README says how to publish one. */
+export const MAC_APP = "https://github.com/skyhop-now/skyhop-mac/releases/latest/download/SkyHop.dmg"
 
 const START_KEY = "skyhop:start-download"
 

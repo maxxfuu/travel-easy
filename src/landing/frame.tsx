@@ -13,7 +13,7 @@ import { SkyEdge } from "./sky"
 /** Leads on to the planner at /app. */
 export const LOGIN = "/login"
 export const ICON = "/app-icon.svg"
-const REPO = "https://github.com/maxxfuu/skyhop"
+const REPO = "https://github.com/skyhop-now/skyhop"
 const THEME_KEY = "skyhop:landing-theme"
 export const LINK = "transition-colors duration-150 hover:text-foreground"
 const BRAND = "mr-auto flex items-center gap-2 font-semibold tracking-tight whitespace-nowrap text-foreground"
