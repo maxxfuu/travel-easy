@@ -1,0 +1,198 @@
+# SkyHop
+
+Context for anyone, person or AI agent, who starts working on this repo. Read it once from top to bottom; it takes five minutes.
+Keep it true: when you change something it describes, change it here in the same commit. This repo is public, so never put keys,
+personal details or private plans in it.
+
+## What it is
+
+SkyHop is a trip planner, live at <https://skyhop.now>. People pin places on a map, sort them into days, and get the best route
+between them by foot, bike or public transport. **Sky** is the AI chat inside it: it looks up what people recommend on TikTok, YouTube and Instagram and
+pins those places on the map. The site is in English, Traditional Chinese (Taiwan) and Spanish.
+
+There's also a Mac app, in its own private repo, `skyhop-now/skyhop-mac`. **This website is the source of truth.** Features are made
+here first and ported there. Both use this repo's API, so an API change can break Mac apps that people have already installed.
+
+More detail, not repeated here:
+
+- [docs/guide.md](docs/guide.md): every feature, and how to get each optional key
+- [docs/api.md](docs/api.md): every endpoint, the errors, and why the database is set up the way it is
+- [docs/deploy.md](docs/deploy.md): Vercel, Supabase, sign-in, emails, and turning the plans on
+
+## Start here
+
+Needs Node 22.18 or newer. No keys, accounts or database to set up.
+
+```bash
+git clone https://github.com/skyhop-now/skyhop.git
+cd skyhop
+npm install
+npm run dev
+```
+
+Open <http://localhost:5173>, go to the web version, and sign up with any made-up email and password. `npm run dev` runs the pages, the
+API and a Postgres database (PGlite) in one process. Accounts and trips are kept in `.data/`; delete that folder to start over.
+
+Without keys everything runs, with stand-ins: OpenStreetMap instead of Google Maps, and Sky always gives the same sample answer about Osaka. For
+the real ones, `cp .env.example .env.local`, fill in what you need, and restart. The ones that matter most:
+
+| Name | Without it |
+| --- | --- |
+| `GEMINI_API_KEY` and `MONID_API_KEY` (both) | Sky answers with a sample |
+| `VITE_GOOGLE_MAPS_API_KEY` | OpenStreetMap's map and search, which miss many small places |
+| `NAVITIME_API_KEY`, `YELP_API_KEY` | No fares in Japan, no Yelp photos |
+
+Make your own keys for development. `.env.local` is git-ignored; never commit it. Anything that starts with `VITE_` ends up in the browser
+for everyone to see, so a secret must never have that prefix.
+
+**Never put the live database's address in `DATABASE_URL` on your computer.** Development would then write to real people's trips.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | The site, API and database, at port 5173 |
+| `npm test` | All tests, with a temporary database in memory |
+| `npx vitest run tests/plans.test.ts` | One test file |
+| `npx tsc -b` | Checks the types |
+| `npm run lint` | oxlint |
+| `npm run build` | Types, then the production build into `dist/` |
+| `npm run db:generate` | Writes a migration after `server/db/schema.ts` changed |
+
+Before every push, `npm test`, `npm run lint` and `npm run build` should pass. There's no CI that does it for you.
+
+Only one dev server can use `.data/` at a time. For a second one: `SKYHOP_DATA_DIR=/tmp/skyhop-two npm run dev -- --port 5174`.
+
+## Where things are
+
+```
+index.html, login.html, app.html, …   One HTML file per page (vite.config.ts lists them)
+privacy.html, terms.html              Plain HTML, in English only
+src/landing/    The landing page at / and /download: pricing, questions, destination cards
+src/login/      Signing up, logging in, resetting a password
+src/App.tsx     The planner at /app
+src/components/ The planner's parts; ui/ has the shadcn-style basics (made with Base UI, not Radix)
+src/hooks/      React state for Sky, stays, hotels and the person logged in
+src/lib/        Everything that isn't React: trips, syncing, routes, search, translations
+shared/api.ts   The contract: every request, answer and limit, as zod schemas. Browser and server both use it
+server/         The API: Hono, Better Auth and Drizzle on Postgres
+server/db/      Tables (schema.ts), migrations and connecting
+api/            What Vercel runs. index.ts is the whole API; stays.ts looks up hotel prices
+tests/          Vitest. helpers.ts makes a test app and signs people up
+```
+
+Stack: Vite, React 19, TypeScript, Tailwind v4, Base UI, Motion, Leaflet with MapLibre (or Google Maps with a key), Hono, Better Auth, Drizzle, zod.
+Imports use `@/` for `src/` and `@shared/` for `shared/`. Files under `server/`, `api/` and `shared/` import each other with a relative path that ends in `.js`, which Vercel needs.
+
+## How the main parts work
+
+### Saving a trip
+
+1. A component calls something in `src/lib/store.ts` or `src/lib/library.ts`. The screen changes at once.
+2. The change goes into the **outbox** (`src/lib/sync.ts`), kept in `localStorage`, and is sent to the API in order. Offline, it waits.
+3. The server checks it against `shared/api.ts`, checks whose trip it is, and saves it.
+4. If the server refuses, the app says so and loads the trip again.
+
+The browser makes the ids, so **every request must be safe to send twice**. Keep that true for new endpoints.
+
+To add a kind of change you need: a schema in `shared/api.ts`, a route in `server/routes/itineraries.ts` (inside `changing()`, which checks the
+owner and locks), the same change in `applyChange` in `src/lib/itinerary.ts`, and a test.
+
+### Sky
+
+`src/hooks/use-sky.ts` → `src/lib/sky.ts` → `POST /api/chat` → `server/sky.ts`. Gemini (`server/gemini.ts`) turns the question into short searches, Monid
+(`server/monid.ts`) runs them, Gemini picks the places, and the answer streams back one JSON object per line (`SkyEvent`). The
+browser then finds each place on the map; one that can't be found is left out rather than pinned in the wrong spot. Chats are only kept in the browser.
+Every real question costs money, so anything that calls Gemini or Monid must go through `spendQuestion` first.
+
+### Plans: Free, Plus and Premium
+
+| | Free | Plus | Premium |
+| --- | --- | --- | --- |
+| Questions for Sky | 1, ever | 100 a month | No set number |
+| Saves trips | No, only in the open tab | Yes | Yes |
+
+- What each plan allows is in `server/plans.ts`. Prices and promises are in `src/landing/pricing.tsx`. Keep the two the same.
+- **They're off until `SKYHOP_PLANS` is `on`.** Payments don't exist yet, so turning them on would leave everyone on Free and unable to save.
+  Until then everyone can save, and ask Sky 30 times a day.
+- The `subscription` table says who has which plan. No row, or one that has ended, means Free. Only the server may write to it: never
+  add a way for a request to set a plan, except a payment webhook whose signature is checked.
+- `requireSaving` refuses every change to a trip on Free, new routes under `/itineraries` included. Reading, and deleting a whole trip, always work.
+- `GET /me` tells the app what's allowed, in `access`. That's only for showing it. Hiding a button protects nothing: the server must refuse too.
+
+To try them, put `SKYHOP_PLANS=on` in `.env.local` and restart. You're then on Free. To give a local account a plan, stop the dev server and run
+this with the email you signed up with:
+
+```bash
+node -e '
+const { PGlite } = await import("@electric-sql/pglite")
+const db = new PGlite(".data/postgres")
+const [plan, email] = process.argv.slice(1)
+const { rows } = await db.query(`insert into subscription (user_id, plan) select id, $1 from "user" where email = $2
+  on conflict (user_id) do update set plan = excluded.plan, ends_at = null returning plan`, [plan, email])
+console.log(rows.length ? `Now on ${plan}` : "No account with that email")
+await db.close()
+' --input-type=module premium you@example.com
+```
+
+## Rules that aren't obvious from the code
+
+**Security**
+
+- Check everything on the server. Someone can send any request without using our pages.
+- Someone else's trip answers 404, exactly like one that doesn't exist, so nothing gives away that it's there.
+- Every new endpoint needs `requireUser` (and `sameOrigin` if it changes something), a zod schema for its body, and a line in `tests/contract.test.ts`.
+- Count limits in the database, with `countOne` in `server/usage.ts`. Vercel runs many copies of the server, so a count in memory doesn't hold.
+- Never log or send back keys, tokens, emails, or what another company's API answered.
+
+**Database**
+
+- After changing `server/db/schema.ts`, run `npm run db:generate` and commit what it writes. Never edit a migration that's already on `main`; add another.
+- Every table needs `.enableRLS()`, with no policies. Supabase publishes tables without it. A test checks this.
+- What belongs to a person must go when their account is deleted (`onDelete: "cascade"`). A test checks this for every table.
+- The live site goes through a connection pooler: no named prepared statements, and no `SET` that should last between queries.
+- Production builds run migrations before the new code is live, so the old code must still work with the new tables. Add first, remove in a later release.
+
+**Text**
+
+- Text people see goes through `t("…")`, or `msg("…")` where it's defined outside a component. The English sentence is the key.
+- Each one needs a translation in both `src/lib/zh.ts` (Traditional Chinese, as used in Taiwan) and `src/lib/es.ts`. TypeScript fails without it.
+- Write short and plain. In titles use "-", not a long dash.
+- If what we store, or who gets it, changes, update `privacy.html` and its date.
+
+**Code**
+
+- No semicolons, double quotes, two spaces. Follow the file you're in.
+- Comments are short, in plain English, and say why, not what.
+- Prefer a small function in `src/lib/` over a new dependency.
+- Everything should work with a keyboard, on a phone, in dark mode, with "Reduce motion" on, and in all three languages. Spanish is often the longest.
+- A fix for a bug comes with a test that fails without it.
+
+## Going live
+
+**Pushing to `main` puts it live** on skyhop.now within a few minutes, and updates the live database if there's a new migration. So work on a
+branch, open a pull request, and merge when the checks above pass. Vercel makes a preview for other branches; previews have no
+database unless someone sets one up, so test signing in and saving on your computer.
+
+A new setting has to be added in Vercel (**Settings**, **Environment Variables**) before the code that needs it goes live, and to `.env.example`.
+Server settings should start with `SKYHOP_`, or be added to the list in `readEnv` in `server/dev.ts`, or development won't see them.
+
+To work on the live site you need access to three things, which the project's owner can give: this GitHub organization, the Vercel project, and
+the Supabase project. None of them are needed to develop.
+
+## Where it stands
+
+Update this part when it changes.
+
+- **Payments aren't connected.** The pricing section is on the landing page, but its buttons only lead to signing up. Next is a checkout, and a webhook that writes to `subscription`.
+- **Before `SKYHOP_PLANS` is turned on:** the FAQ (`src/landing/questions.tsx`) and `terms.html` still say SkyHop is free, and the Mac app doesn't know about plans yet, so saving there would fail for people on Free.
+- **The Mac download** on the site doesn't work for visitors yet, because the installer is in a private repo.
+- Signing up doesn't confirm the email address.
+
+## For AI agents
+
+- Look at `git status` before you start and before you commit. Someone else may be working in the same folder: commit only your own files, by name, not with `git add -A`.
+- Commit and push only when asked. A push to `main` is a release.
+- Don't touch `.data/` or a dev server you didn't start. Use another `SKYHOP_DATA_DIR` and port.
+- Check a visible change in a browser, not only with tests.
+- Say plainly what you didn't test.
