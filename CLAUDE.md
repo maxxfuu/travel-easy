@@ -73,6 +73,7 @@ src/login/      Signing up, logging in, resetting a password
 src/App.tsx     The planner at /app
 src/components/ The planner's parts; ui/ has the shadcn-style basics (made with Base UI, not Radix)
 src/hooks/      React state for Sky, stays, hotels and the person logged in
+src/legal/      The style of the privacy page and the terms
 src/lib/        Everything that isn't React: trips, syncing, routes, search, translations
 shared/api.ts   The contract: every request, answer and limit, as zod schemas. Browser and server both use it
 server/         The API: Hono, Better Auth and Drizzle on Postgres
@@ -156,8 +157,11 @@ await db.close()
 - [PostHog](https://posthog.com) counts what people do: `src/lib/metrics.ts` in the browser, `server/metrics.ts` on the server. Without `SKYHOP_POSTHOG_KEY` nothing is counted.
 - Never send what someone typed, a place, a name, an email address or their real ID. `privacy.html` promises that, and lists what is sent: keep the two the same.
 - In the planner, recordings hide all text, pictures, the map and the chat. A new part that shows something personal another way needs the class `ph-no-capture`.
+- Our own events are sent with `count` ("signed up", "asked Sky", "hit a limit", "opened checkout"), `countPlan` in `server/plans.ts` ("plan started", …) and `countChange` in the browser ("place added", …).
+  The charts in PostHog go by these names, so renaming an event quietly empties them. Count anything about money or limits on the server, where ad blockers can't stop it.
 - People in Europe are asked first. The server follows the same choice, from the `skyhop-metrics` cookie.
 - Don't send PostHog's traffic through skyhop.now to get past ad blockers: Vercel would pass on the login cookies too.
+- The PostHog project is in the EU and needs **cookieless mode** on. Otherwise it throws away the visits of people who said no.
 
 **Database**
 
@@ -192,13 +196,14 @@ A new setting has to be added in Vercel (**Settings**, **Environment Variables**
 Server settings should start with `SKYHOP_`, or be added to the list in `readEnv` in `server/dev.ts`, or development won't see them.
 
 To work on the live site you need access to three things, which the project's owner can give: this GitHub organization, the Vercel project, and
-the Supabase project. None of them are needed to develop.
+the Supabase project. Payments are in Polar and the numbers in PostHog, if you need those too. None of them are needed to develop.
 
 ## Where it stands
 
 Update this part when it changes.
 
 - **Plans are on and on sale** since December 23, 2026. Buying, cancelling and deleting the account were tried in Polar's sandbox, not yet with a real card.
+- **PostHog is live** since December 23, 2026. Its dashboard "SkyHop - Growth" has the path to paying, who comes back, where people come from and what Gemini costs.
 - **The Mac app doesn't know about plans yet**, so saving there fails for people on Free.
 - **Every download button says "Coming Soon!"**, also the Mac's: its installer is in a private repo and Apple hasn't checked it yet. The old link and install steps are in the git history of `src/landing/download.tsx`.
 - Signing up doesn't confirm the email address.
