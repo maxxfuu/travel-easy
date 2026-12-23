@@ -2,11 +2,12 @@ import { createHmac } from "node:crypto"
 import { and, eq, gt, isNotNull, isNull, lt, or } from "drizzle-orm"
 import { createMiddleware } from "hono/factory"
 import type { Access, Plan } from "../shared/api.js"
+import { customerOf } from "./customers.js"
 import type { Db } from "./db/client.js"
 import { subscription, user } from "./db/schema.js"
 import { ApiFailure, type Env } from "./http.js"
-import { canPay, paidBy } from "./polar.js"
 import { lockUser } from "./session.js"
+import { canPay, paidBy } from "./stripe.js"
 import { countOf, countOne, today, uncountOne } from "./usage.js"
 
 /**
@@ -39,7 +40,7 @@ const plansOn = () => !["", "off", "false", "no", "0"].includes((process.env.SKY
 /** Whether people can buy a plan here. */
 export const sellsPlans = () => plansOn() && canPay()
 
-/** How long a plan goes on after it should have been paid again, if Polar's message about that doesn't come. */
+/** How long a plan goes on after it should have been paid again, if Stripe's message about that doesn't come. */
 const LATE_MS = 3 * 86_400_000
 
 type Has = { plan: Plan; endsAt: Date | null; renewsAt: Date | null; paid: boolean }
@@ -47,7 +48,7 @@ type Has = { plan: Plan; endsAt: Date | null; renewsAt: Date | null; paid: boole
 /** Without a row, or once it has ended, someone is on Free. */
 async function planOf(db: Db, userId: string): Promise<Has> {
   const [found] = await db
-    .select({ plan: subscription.plan, endsAt: subscription.endsAt, renewsAt: subscription.renewsAt, polarId: subscription.polarId })
+    .select({ plan: subscription.plan, endsAt: subscription.endsAt, renewsAt: subscription.renewsAt, stripeId: subscription.stripeId })
     .from(subscription)
     .where(
       and(
@@ -57,35 +58,33 @@ async function planOf(db: Db, userId: string): Promise<Has> {
       ),
     )
   if (!found) return { plan: "free", endsAt: null, renewsAt: null, paid: false }
-  const { polarId, ...rest } = found
-  return { ...rest, paid: polarId !== null }
+  const { stripeId, ...rest } = found
+  return { ...rest, paid: stripeId !== null }
 }
 
 /**
- * Makes someone's plan what Polar says they pay for. The only place that writes to `subscription`. A plan we gave them
+ * Makes someone's plan what Stripe says they pay for. The only place that writes to `subscription`. A plan we gave them
  * ourselves stays, unless they pay for one. Two at once wait for each other, so an older answer can't win.
  */
 export async function syncPlan(db: Db, userId: string) {
-  const isThere = await db.transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     const [found] = await tx.select({ id: user.id }).from(user).where(eq(user.id, userId))
-    if (!found) return false
+    if (!found) return
     await lockUser(tx, userId)
-    const paid = await paidBy(userId)
-    if (!paid) await tx.delete(subscription).where(and(eq(subscription.userId, userId), isNotNull(subscription.polarId)))
+    const customerId = await customerOf(tx, userId)
+    const paid = customerId ? await paidBy(customerId) : null
+    if (!paid) await tx.delete(subscription).where(and(eq(subscription.userId, userId), isNotNull(subscription.stripeId)))
     else {
-      const set = { plan: paid.plan, endsAt: paid.endsAt, renewsAt: paid.renewsAt, polarId: paid.id, updatedAt: new Date() }
+      const set = { plan: paid.plan, endsAt: paid.endsAt, renewsAt: paid.renewsAt, stripeId: paid.id, updatedAt: new Date() }
       await tx.insert(subscription).values({ userId, ...set }).onConflictDoUpdate({ target: subscription.userId, set })
     }
-    return true
   })
-  // They deleted their account with the payment page still open.
-  if (!isThere && (await paidBy(userId))) console.error("polar: someone pays for an account that's gone. Cancel and refund it in Polar.")
 }
 
-/** Asks Polar about a renewal it should have told us about by now. */
+/** Asks Stripe about a renewal it should have told us about by now. */
 async function catchUp(db: Db, userId: string) {
   if (!canPay()) return
-  const late = and(eq(subscription.userId, userId), isNotNull(subscription.polarId), lt(subscription.renewsAt, new Date()))
+  const late = and(eq(subscription.userId, userId), isNotNull(subscription.stripeId), lt(subscription.renewsAt, new Date()))
   const [found] = await db.select({ userId: subscription.userId }).from(subscription).where(late)
   if (found) await syncPlan(db, userId).catch(() => {}) // Next time, then.
 }

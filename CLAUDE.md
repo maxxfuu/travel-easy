@@ -116,9 +116,9 @@ Every real question costs money, so anything that calls Gemini or Monid must go 
 - **They're off until `SKYHOP_PLANS` is `on`.** Without payments set up too, that would leave everyone on Free and unable to save.
   Until then everyone can save, and ask Sky 30 times a day.
 - The `subscription` table says who has which plan. No row, or one that has ended, means Free. Only `syncPlan` writes to it, with
-  what Polar says someone pays for. Never add a way for a request to set a plan.
-- [Polar](https://polar.sh) takes the payments (`server/polar.ts`, `server/routes/payments.ts`, `src/lib/purchase.ts`). Its webhook only says who changed; the server then
-  asks Polar what they have. Deleting an account cancels the subscription first. Setting it up: [docs/deploy.md](docs/deploy.md).
+  what Stripe says someone pays for. Never add a way for a request to set a plan.
+- [Stripe](https://stripe.com) takes the payments, as the seller (`server/stripe.ts`, `server/customers.ts`, `server/routes/payments.ts`, `src/lib/purchase.ts`). Its webhook only says who changed; the server then
+  asks Stripe what they have. The `stripe_customer` table says who is which customer. Opening a payment page closes their earlier ones, so nobody pays twice. Deleting an account deletes the customer first, which cancels the subscription. Setting it up: [docs/deploy.md](docs/deploy.md).
 - `requireSaving` refuses every change to a trip on Free, new routes under `/itineraries` included. Reading, and deleting a whole trip, always work.
 - On Free, trips and their chats are only in memory (`src/lib/tab-store.ts`), so a browser that reopens closed tabs can't bring them back. Don't write them to `localStorage` or `sessionStorage`.
 - `GET /me` tells the app what's allowed, in `access`. That's only for showing it. Hiding a button protects nothing: the server must refuse too.
@@ -187,7 +187,7 @@ the Supabase project. None of them are needed to develop.
 
 Update this part when it changes.
 
-- **Payments are built, but not live.** Buying Plus, cancelling it and deleting the account work in Polar's sandbox. The live Polar account has the products and the webhook, but nothing is sold while `SKYHOP_PLANS` is off.
+- **Payments through Stripe are built, but never tried with a real Stripe account.** Only the tests have run, against a stand-in. Try buying, cancelling, changing plan and deleting the account in a sandbox before going live.
 - **Before `SKYHOP_PLANS` is turned on:** the Mac app doesn't know about plans yet, so saving there would fail for people on Free.
 - **Every download button says "Coming Soon!"**, also the Mac's: its installer is in a private repo and Apple hasn't checked it yet. The old link and install steps are in the git history of `src/landing/download.tsx`.
 - Signing up doesn't confirm the email address.

@@ -144,15 +144,24 @@ export const subscription = pgTable(
     plan: text("plan", { enum: ["plus", "premium"] }).notNull(),
     /** Paid until then. Null: no end. */
     endsAt: at("ends_at"),
-    /** When Polar charges them again. */
+    /** When Stripe charges them again. */
     renewsAt: at("renews_at"),
-    /** The subscription at Polar. Null for a plan we gave someone, which Polar has no say over. */
+    /** The subscription at Stripe. Null for a plan we gave someone, which Stripe has no say over. */
+    stripeId: text("stripe_id"),
+    /** Not used any more. Older code still reads it while a new version goes live, so it can only go in a later release. */
     polarId: text("polar_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [check("subscription_plan_check", sql`${t.plan} in ('plus', 'premium')`)],
 ).enableRLS()
+
+/** Who someone is at Stripe, from the first time they open a payment page. */
+export const stripeCustomer = pgTable("stripe_customer", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  customerId: text("customer_id").notNull().unique(),
+  createdAt: createdAt(),
+}).enableRLS()
 
 /** How often something was used in a period, for limits. In the database because each serverless instance has its own memory. */
 export const usage = pgTable(

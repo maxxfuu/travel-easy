@@ -178,27 +178,36 @@ Trips they saved before stay: they can open and delete them, but not change them
 2. Set up payments, below.
 3. In Vercel, set `SKYHOP_PLANS` to `on` for **Production**, and redeploy. To turn it off again, set it to `off` and redeploy.
 
-### Payments with Polar
+### Payments with Stripe
 
-[Polar](https://polar.sh) takes the payments. Its test version, the [sandbox](https://sandbox.polar.sh), is a separate account with separate keys and takes test cards.
+[Stripe](https://stripe.com) takes the payments with [Managed Payments](https://docs.stripe.com/payments/managed-payments): it's the seller, and handles tax, refunds and disputes.
+Do all of this in a [sandbox](https://docs.stripe.com/sandboxes) first, then again in the live account. Each has its own keys, prices and webhook.
 
-1. Make four subscription products in US dollars. Their **external ID** is how SkyHop finds them, so it must be exactly this. Polar's API or command line tool can set it:
+1. Turn on [Managed Payments](https://dashboard.stripe.com/settings/managed-payments). Your business has to be in a [country it supports](https://docs.stripe.com/payments/managed-payments/eligibility).
+2. Make the prices. This is safe to run again, and also how to change a price: edit the amounts in the file first. Whoever pays already keeps their old price.
 
-   | External ID | Every | Price |
+   ```bash
+   read -rs "STRIPE_SECRET_KEY?Key: " && export STRIPE_SECRET_KEY   # zsh; doesn't show or keep it
+   node server/stripe-prices.ts
+   ```
+
+   | Lookup key | Every | Price |
    | --- | --- | --- |
    | `plus-month` | month | 39.99 |
    | `plus-year` | year | 399.90 |
    | `premium-month` | month | 59.99 |
    | `premium-year` | year | 599.90 |
 
-2. Make an access token with exactly `checkouts:write`, `customer_sessions:write` and `customers:write`. That's `POLAR_ACCESS_TOKEN`.
-3. Add a webhook to `https://your-site/api/payments/webhook`, format **Raw**, with the events `customer.state_changed` and `subscription.updated`. Its secret is `POLAR_WEBHOOK_SECRET`.
-4. In Vercel, add both for **Production** and redeploy. Leave `POLAR_ENVIRONMENT` empty: with `sandbox`, the live site refuses to sell, as test cards would give everyone a plan.
+   They're in US dollars with tax included, so people pay what the home page says. SkyHop finds what to sell by the lookup key, and knows which plan someone has by `skyhop_plan` in the price's metadata. A price made by hand needs both.
+3. Set up the [customer portal](https://dashboard.stripe.com/settings/billing/portal). Let customers update their card, see invoices, cancel at the end of the period, and switch between the four prices. Without the last, nobody can go from Plus to Premium.
+4. Add a webhook to `https://your-site/api/payments/webhook`, with the events `customer.subscription.created`, `customer.subscription.updated` and `customer.subscription.deleted`. Its secret is `STRIPE_WEBHOOK_SECRET`.
+5. Make a [key](https://docs.stripe.com/keys) for the server that can only do what it needs: write customers, Checkout Sessions, subscriptions and customer portal sessions, and read prices. That's `STRIPE_SECRET_KEY`.
+6. In Vercel, add both for **Production** and redeploy. The live site refuses to sell with a test key, as test cards would give everyone a plan.
 
-To try it on your own computer, put a sandbox token and `POLAR_ENVIRONMENT=sandbox` in `.env.local`, with the secret from `polar webhook listen --print-secret`. While the dev server runs, keep this open too:
+To try it on your own computer, put a sandbox key in `.env.local`, with the secret from `stripe listen --print-secret` ([Stripe's command line tool](https://docs.stripe.com/stripe-cli)). While the dev server runs, keep this open too:
 
 ```bash
-polar webhook listen http://localhost:5173/api/payments/webhook
+stripe listen --forward-to localhost:5173/api/payments/webhook
 ```
 
-Pay with card `4242 4242 4242 4242`, any later date and any CVC. Polar refuses made-up addresses like `@example.com`, so type a real one on its page.
+Pay with card `4242 4242 4242 4242`, any later date and any CVC.

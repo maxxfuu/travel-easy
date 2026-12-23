@@ -80,10 +80,10 @@ export function failureOf(status: number, text: string): ApiRequestError {
 
 export const getConfig = () => request<Config>("GET", "/config")
 
-/** Polar's page to pay for a plan, or to change the one they pay for already. */
+/** Stripe's page to pay for a plan, or to change the one they pay for already. */
 export const startCheckout = (body: z.input<typeof StartCheckout>) => request<PageLink>("POST", "/payments/checkout", body)
 export const openPortal = () => request<PageLink>("POST", "/payments/portal")
-/** Asks Polar what they pay for now, without waiting for its message to the server. */
+/** Asks Stripe what they pay for now, without waiting for its message to the server. */
 export const checkPlan = () => request<Access>("POST", "/payments/check")
 
 export const getMe = () => request<Me>("GET", "/me")

@@ -2,7 +2,7 @@ import type { Access, StartCheckout } from "@shared/api"
 import type { z } from "zod"
 import { checkPlan, getConfig, startCheckout } from "./api"
 
-// Someone who picks a plan on the landing page goes to Polar's payment page once they're logged in, and comes back to the planner.
+// Someone who picks a plan on the landing page goes to Stripe's payment page once they're logged in, and comes back to the planner.
 
 export type Purchase = z.infer<typeof StartCheckout>
 
@@ -17,7 +17,7 @@ export function readPurchase(text: string | null): Purchase | null {
 /** Kept in this tab while they log in, which can lead past Google or Apple. */
 export const keepPurchase = (to: Purchase | null) => (to ? sessionStorage.setItem(KEY, `${to.plan}-${to.every}`) : sessionStorage.removeItem(KEY))
 
-/** Goes to a page at Polar. Doesn't finish: the browser is leaving. */
+/** Goes to a page at Stripe. Doesn't finish: the browser is leaving. */
 export function leaveTo(url: string): Promise<never> {
   // Back would show this page as it was left, still busy.
   addEventListener("pageshow", (e) => e.persisted && location.reload())
@@ -35,8 +35,8 @@ export async function goPay() {
 
 const TRIES = 8
 
-/** What their plan is now, for someone who comes back from Polar. Null if they don't, or if Polar needs longer. */
-export async function planAfterPolar(before: Access): Promise<{ access: Access; isNew: boolean } | "waiting" | null> {
+/** What their plan is now, for someone who comes back from Stripe. Null if they don't, or if Stripe needs longer. */
+export async function planAfterStripe(before: Access): Promise<{ access: Access; isNew: boolean } | "waiting" | null> {
   const params = new URLSearchParams(location.search)
   const paid = params.has("paid")
   if (!paid && !params.has("managed")) return null

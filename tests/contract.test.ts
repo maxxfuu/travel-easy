@@ -444,6 +444,7 @@ describe("the tables", () => {
     await ok(who.send("PUT", "/me/avatar", PNG, { "Content-Type": "image/png" }))
     await ok(who.patch("/me/settings", { sidebarWidth: 300 }))
     await app.db.insert(schema.subscription).values({ userId: who.id, plan: "plus" })
+    await app.db.insert(schema.stripeCustomer).values({ userId: who.id, customerId: `cus_${who.id}` })
     // Counts what they asked. The free try, which stays, is in plans.test.ts.
     const answer = await who.post("/chat", { question: "Where do locals eat?", language: "en", trip: { places: [], days: [] } })
     expect(answer.status).toBe(200)

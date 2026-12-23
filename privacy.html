@@ -43,7 +43,7 @@
           <li><strong>Your trips:</strong> the places, days, dates, routes, meals and notes you add.</li>
           <li><strong>Your settings:</strong> such as language, hotel filters and which trip was open.</li>
           <li><strong>Your plan and use of Sky:</strong> which plan you have, and how many questions you asked, to keep to its limits. For the free try, a scrambled code made from your email address, and one from your IP address, so that it can only be used once.</li>
-          <li><strong>If you pay for a plan:</strong> the ID of your subscription, and when it renews or ends. SkyHop never sees your card number.</li>
+          <li><strong>If you pay for a plan:</strong> your customer and subscription IDs at Stripe, and when the plan renews or ends. SkyHop never sees your card number.</li>
           <li><strong>Logins:</strong> the IP address and browser type of each login, to keep accounts secure and limit password guessing.</li>
         </ul>
         <h2>Why</h2>
@@ -57,7 +57,7 @@
           <li><strong>Supabase</strong> hosts the database with your account and trips.</li>
           <li><strong>Resend</strong> sends password reset emails.</li>
           <li><strong>Google</strong>, only if you choose to continue with Google.</li>
-          <li><strong>Polar</strong>, only if you choose a paid plan. It takes the payment as the seller, and gets your name, email address, IP address and SkyHop account ID, plus the card and billing details you type on its page. Its <a href="https://polar.sh/legal/privacy-policy">privacy policy</a> says how it handles them.</li>
+          <li><strong>Stripe</strong>, and its company Link, only if you choose a paid plan. It takes the payment as the seller, and gets your name, email address and SkyHop account ID, plus your IP address and the card and billing details you type on its page. Its <a href="https://stripe.com/privacy">privacy policy</a> says how it handles them.</li>
         </ul>
         <p>Your data may be stored and processed in the United States. It may also be shared if the law requires it.</p>
         <h2>Maps, search, routes and photos</h2>
@@ -71,7 +71,7 @@
         <p>Hotel searches go through SkyHop's server to <strong>trivago</strong>, with the area, dates, guests and filters, but not who you are. Comparing fares sends the two places and the date to <strong>NAVITIME</strong> the same way, and photos of a hotel or restaurant may be looked up on its own website or on <strong>Yelp</strong>. Links to other sites, such as Google Maps or a booking page, follow those sites' own privacy policies.</p>
         <p>If you ask <strong>Sky</strong>, the AI, SkyHop's server sends your question, any files you attach, the conversation so far, and your trip's places, days and dates to <strong>Google</strong> (Gemini), but not your name or email. Gemini turns them into a few short searches, and only those go to <strong>Monid</strong>, which looks up public posts on TikTok, YouTube and Instagram. Your chats are kept in your browser until you delete them or log out. SkyHop's server doesn't store your questions, your files or Sky's answers. It keeps the short searches and the public posts they found for about a day, without noting who asked. Your browser then looks up the places Sky found with the map's search. Sky can be wrong, so check before you go.</p>
         <h2>How long it's kept</h2>
-        <p>Your account and trips are kept until you delete them. Deleting a trip removes it from the database. Deleting your account, under Profile, removes your profile, trips, settings and logins from the database right away. If you paid for a plan, it also ends your subscription and asks Polar to remove your personal details. Polar may keep records of payments, as the law requires. A login ends after 30 days without use. The scrambled codes for the free try stay when you delete your account: the one from your email address for about a year, the one from your IP address for about two months. Copies in server logs or in backups kept by the companies above can last a little longer.</p>
+        <p>Your account and trips are kept until you delete them. Deleting a trip removes it from the database. Deleting your account, under Profile, removes your profile, trips, settings and logins from the database right away. If you paid for a plan, it also ends your subscription and removes you as a customer at Stripe. Stripe may keep records of payments, as the law requires. A login ends after 30 days without use. The scrambled codes for the free try stay when you delete your account: the one from your email address for about a year, the one from your IP address for about two months. Copies in server logs or in backups kept by the companies above can last a little longer.</p>
         <h2>Your choices</h2>
         <ul>
           <li>Change your name and picture under Profile.</li>

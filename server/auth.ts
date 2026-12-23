@@ -3,12 +3,13 @@ import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { and, eq, like } from "drizzle-orm"
 import type { Config } from "../shared/api.js"
+import { forgetCustomer } from "./customers.js"
 import type { Db } from "./db/client.js"
 import * as schema from "./db/schema.js"
 import { canSendEmail, sendPasswordReset } from "./email.js"
 import { forLog } from "./http.js"
 import { macSignIn } from "./mac.js"
-import { canPay, forgetCustomer } from "./polar.js"
+import { canPay } from "./stripe.js"
 
 const DAY = 60 * 60 * 24
 
@@ -150,9 +151,9 @@ export function createAuth(db: Db, { production = process.env.NODE_ENV === "prod
     user: {
       deleteUser: {
         enabled: true,
-        // First, or they'd go on paying for an account that's gone. If Polar doesn't answer, the account stays and they can try again.
+        // First, or they'd go on paying for an account that's gone. If Stripe doesn't answer, the account stays and they can try again.
         beforeDelete: async ({ id }) => {
-          if (canPay()) await forgetCustomer(id)
+          if (canPay()) await forgetCustomer(db, id)
         },
       },
     },

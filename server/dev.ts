@@ -20,7 +20,7 @@ const fromFiles: Set<string> = ((globalThis as Record<symbol, unknown>)[Symbol.f
 function readEnv(mode: string, dir: string) {
   for (const name of fromFiles) delete process.env[name]
   fromFiles.clear()
-  const env = loadEnv(mode, dir, ["DATABASE_URL", "BETTER_AUTH_", "GOOGLE_CLIENT_", "APPLE_", "RESEND_", "EMAIL_FROM", "NAVITIME_", "YELP_", "GEMINI_", "MONID_", "POLAR_", "SKYHOP_"])
+  const env = loadEnv(mode, dir, ["DATABASE_URL", "BETTER_AUTH_", "GOOGLE_CLIENT_", "APPLE_", "RESEND_", "EMAIL_FROM", "NAVITIME_", "YELP_", "GEMINI_", "MONID_", "STRIPE_", "SKYHOP_"])
   for (const [name, value] of Object.entries(env)) {
     if (process.env[name] !== undefined) continue
     process.env[name] = value

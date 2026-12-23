@@ -245,7 +245,7 @@ export type ItineraryList = { currentId: string | null; itineraries: ItinerarySu
 export type FullItinerary = Trip & { id: string; name: string | null; createdAt: string; updatedAt: string }
 /** Which ways of signing in are set up on this server. */
 export type Config = { google: boolean; apple: boolean; passwordReset: boolean; /** Google and Apple also work from the Mac app. */ macApp: boolean; /** Plans can be bought. */ payments: boolean }
-/** A page at Polar to go to. */
+/** A page at Stripe to go to. */
 export type PageLink = { url: string }
 
 export type ErrorCode = "bad_request" | "unauthorized" | "forbidden" | "not_found" | "conflict" | "too_large" | "limit_reached" | "plan_required" | "unavailable" | "internal"
