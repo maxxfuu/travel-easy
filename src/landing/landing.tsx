@@ -1,7 +1,6 @@
 import { useEffect } from "react"
 import { GlobeIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Separator } from "@/components/ui/separator"
 import { t, useLang } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { FindCard, LanguageCard, RouteCard, SkyCard, StayCard, WaysCard } from "./cards"
@@ -46,10 +45,8 @@ export function Landing() {
           <Demo />
         </Reveal>
 
-        <Separator className="mx-auto max-w-5xl" />
         <Sources className={SECTION} />
 
-        <Separator className="mx-auto max-w-5xl" />
         <section data-part="features" className={cn(SECTION, "outline-none")}>
           <Reveal>
             <h2 className="text-lg font-semibold tracking-tight">{t("Plan it in minutes")}</h2>
@@ -63,16 +60,12 @@ export function Landing() {
           </div>
         </section>
 
-        <Separator className="mx-auto max-w-5xl" />
         <Destinations className={SECTION} />
 
-        <Separator className="mx-auto max-w-5xl" />
         <Pricing className={SECTION} />
 
-        <Separator className="mx-auto max-w-5xl" />
         <Questions className={SECTION} />
 
-        <Separator className="mx-auto max-w-5xl" />
         <Closing />
       </main>
 

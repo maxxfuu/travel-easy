@@ -43,42 +43,19 @@ export function layout(w: number, h: number) {
 
 export type Layout = ReturnType<typeof layout>
 
-/** Draws the globe and the plane's trail. `angle` is the plane's, from straight up; `night` runs 0 to 1. */
-export function drawGlobe(ctx: CanvasRenderingContext2D, { r, cx, cy, orbit, end }: Layout, flight: number, night: number, angle: number) {
-  const { width, height } = ctx.canvas
-  ctx.save()
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.clearRect(0, 0, width, height)
-  ctx.restore()
+type Turn = (x: number, y: number, z: number) => number[]
 
-  // Air, glowing around the edge.
-  const air = ctx.createRadialGradient(cx, cy, r * 0.97, cx, cy, r * 1.17)
-  air.addColorStop(0, mix([255, 226, 178], [138, 160, 255], night, 0.75 - night * 0.2))
-  air.addColorStop(0.3, mix([255, 176, 130], [104, 110, 230], night, 0.28))
-  air.addColorStop(1, mix([255, 150, 120], [90, 80, 200], night, 0))
-  ctx.fillStyle = air
-  ctx.beginPath()
-  ctx.arc(cx, cy, r * 1.17, 0, 7)
-  ctx.fill()
-
-  ctx.save()
-  ctx.beginPath()
-  ctx.arc(cx, cy, r, 0, 7)
-  ctx.clip()
-  const sea = ctx.createLinearGradient(0, cy - r, 0, cy)
-  sea.addColorStop(0, mix([112, 150, 196], [40, 50, 118], night))
-  sea.addColorStop(1, mix([52, 84, 146], [13, 17, 52], night))
-  ctx.fillStyle = sea
-  ctx.fillRect(cx - r, cy - r, r * 2, r * 2)
-
-  // From Europe to Japan: the ground turns under the plane.
-  const lon = (8 + 122 * flight) * RAD
-  const lat = -2 * RAD
+/** Turns the ball so this place, in radians, faces the viewer: x is then right, y up and z towards them. */
+export function facing(lon: number, lat: number): Turn {
   const [sl, cl, sa, ca] = [Math.sin(lon), Math.cos(lon), Math.sin(lat), Math.cos(lat)]
-  const turn = (x: number, y: number, z: number) => {
+  return (x: number, y: number, z: number) => {
     const back = x * sl + z * cl
     return [x * cl - z * sl, y * ca - back * sa, y * sa + back * ca]
   }
+}
+
+/** Makes all the land in view the current path, closed along the globe's edge. */
+export function traceLand(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, turn: Turn) {
   ctx.beginPath()
   for (const ring of LAND) {
     const points: number[][] = []
@@ -125,6 +102,41 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, { r, cx, cy, orbit, end
     if (left !== null && first !== null) along(left, first)
     ctx.closePath()
   }
+}
+
+/** Draws the globe and the plane's trail. `angle` is the plane's, from straight up; `night` runs 0 to 1. */
+export function drawGlobe(ctx: CanvasRenderingContext2D, { r, cx, cy, orbit, end }: Layout, flight: number, night: number, angle: number) {
+  const { width, height } = ctx.canvas
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, width, height)
+  ctx.restore()
+
+  // Air, glowing around the edge.
+  const air = ctx.createRadialGradient(cx, cy, r * 0.97, cx, cy, r * 1.17)
+  air.addColorStop(0, mix([255, 226, 178], [138, 160, 255], night, 0.75 - night * 0.2))
+  air.addColorStop(0.3, mix([255, 176, 130], [104, 110, 230], night, 0.28))
+  air.addColorStop(1, mix([255, 150, 120], [90, 80, 200], night, 0))
+  ctx.fillStyle = air
+  ctx.beginPath()
+  ctx.arc(cx, cy, r * 1.17, 0, 7)
+  ctx.fill()
+
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(cx, cy, r, 0, 7)
+  ctx.clip()
+  const sea = ctx.createLinearGradient(0, cy - r, 0, cy)
+  sea.addColorStop(0, mix([112, 150, 196], [40, 50, 118], night))
+  sea.addColorStop(1, mix([52, 84, 146], [13, 17, 52], night))
+  ctx.fillStyle = sea
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2)
+
+  // From Europe to Japan: the ground turns under the plane.
+  const lon = (8 + 122 * flight) * RAD
+  const lat = -2 * RAD
+  const turn = facing(lon, lat)
+  traceLand(ctx, cx, cy, r, turn)
   const ground = ctx.createLinearGradient(0, cy - r, 0, cy)
   ground.addColorStop(0, mix([255, 214, 160], [84, 92, 172], night))
   ground.addColorStop(1, mix([214, 142, 112], [34, 38, 92], night))

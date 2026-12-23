@@ -1,8 +1,19 @@
 import { Accordion } from "@base-ui/react/accordion"
 import { ArrowUpRightIcon, PlusIcon } from "lucide-react"
+import { motion } from "motion/react"
+import { lazy, Suspense, useSyncExternalStore } from "react"
 import { msg, t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
-import { Reveal } from "./parts"
+import { Cascade, useStep } from "./parts"
+
+const Globe = lazy(() => import("./globe"))
+
+/** Tailwind's `md`, from where the questions sit beside the title. */
+const wide = window.matchMedia("(min-width: 48rem)")
+const watchWide = (changed: () => void) => {
+  wide.addEventListener("change", changed)
+  return () => wide.removeEventListener("change", changed)
+}
 
 const QUESTIONS = [
   { ask: msg("Do I have to pay today?"), answer: msg("No. You can start for free, without a card. Plus and Premium are paid plans.") },
@@ -17,18 +28,28 @@ const QUESTIONS = [
 
 /** What people ask before they start. Closed answers can still be found with the browser's own search. */
 export function Questions({ className }: { className?: string }) {
+  const step = useStep()
+  // Phones have no room to fill, so they don't download it either.
+  const roomy = useSyncExternalStore(watchWide, () => wide.matches)
   return (
     <section data-part="questions" className={cn("outline-none", className)}>
-      <Reveal className="grid gap-8 md:grid-cols-[1fr_1.7fr] md:gap-12">
+      <Cascade className="grid gap-8 md:grid-cols-[1fr_1.7fr] md:gap-12">
         <div>
-          <h2 className="text-3xl font-bold tracking-tighter text-balance sm:text-4xl">{t("Frequently asked questions")}</h2>
-          <a href="mailto:founders@skyhop.now" className="mt-5 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+          <motion.h2 variants={step} className="text-3xl font-bold tracking-tighter text-balance sm:text-4xl">{t("Frequently asked questions")}</motion.h2>
+          <motion.a variants={step} href="mailto:founders@skyhop.now" className="mt-5 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
             {t("Ask something else")} <ArrowUpRightIcon className="size-4" />
-          </a>
+          </motion.a>
+          {roomy && (
+            <motion.div variants={step} className="mt-8 aspect-square">
+              <Suspense>
+                <Globe />
+              </Suspense>
+            </motion.div>
+          )}
         </div>
-        <Accordion.Root hiddenUntilFound className="border-t md:border-t-0">
+        <Accordion.Root hiddenUntilFound>
           {QUESTIONS.map(({ ask, answer }) => (
-            <Accordion.Item key={ask} value={ask} className="border-b">
+            <Accordion.Item key={ask} value={ask} render={<motion.div variants={step} />}>
               <Accordion.Header>
                 <Accordion.Trigger className="group flex w-full items-center justify-between gap-4 rounded-sm py-5 text-left font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
                   {t(ask)}
@@ -41,7 +62,7 @@ export function Questions({ className }: { className?: string }) {
             </Accordion.Item>
           ))}
         </Accordion.Root>
-      </Reveal>
+      </Cascade>
     </section>
   )
 }

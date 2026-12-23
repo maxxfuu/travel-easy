@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { PauseIcon, PlayIcon } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
+import { motion, stagger, useReducedMotion, type Variants } from "motion/react"
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -52,6 +52,30 @@ export function Reveal({ delay = 0, className, children }: { delay?: number; cla
       {children}
     </motion.div>
   )
+}
+
+/** Starts its steps one after the other, top down, the first time it scrolls into view. */
+export function Cascade({ className, children }: { className?: string; children: React.ReactNode }) {
+  return (
+    <motion.div
+      className={className}
+      initial="hidden"
+      whileInView="shown"
+      viewport={{ once: true, amount: 0.15 }}
+      variants={{ hidden: {}, shown: { transition: { delayChildren: stagger(0.1) } } }}
+    >
+      {children}
+    </motion.div>
+  )
+}
+
+/** How one step of a `Cascade` eases in. With reduced motion it only fades. */
+export function useStep(): Variants {
+  const still = useReducedMotion()
+  return {
+    hidden: { opacity: 0, transform: still ? "none" : "translateY(24px)" },
+    shown: { opacity: 1, transform: still ? "none" : "translateY(0px)", transition: { duration: 0.7, ease: [0.23, 1, 0.32, 1] } },
+  }
 }
 
 export function PlayButton({ playing, onClick, what, className }: { playing: boolean; onClick: () => void; what: string; className?: string }) {

@@ -119,7 +119,7 @@ function Plan({ id, name, text, price, action, recommended, included, billing }:
       >
         {t(action)} <ArrowRightIcon />
       </Button>
-      <div className={cn("mt-6 border-t pt-6", recommended ? "border-white/25" : "border-border")}>
+      <div className="mt-8">
         <h4 className={cn("text-xs font-medium", soft)}>{t("What's included")}</h4>
         <ul className="mt-4 grid gap-4">
           {included.map((part) => {
