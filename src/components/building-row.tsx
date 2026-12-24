@@ -6,7 +6,10 @@ import { t } from "@/lib/i18n"
 export function BuildingRow({ count }: { count: number }) {
   const row = useRef<HTMLLIElement>(null)
   // A new section starts at the end of the list, which may be out of sight.
-  useEffect(() => row.current?.scrollIntoView({ block: "nearest" }), [count])
+  useEffect(() => {
+    // In braces, as newer browsers give back a promise, which React would take for a clean-up and crash.
+    row.current?.scrollIntoView({ block: "nearest" })
+  }, [count])
   return (
     <li ref={row} role="status" data-building className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
       <Loader2Icon className="size-3.5 animate-spin text-sky-500" />
