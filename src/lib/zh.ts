@@ -719,8 +719,6 @@ export const zh = {
   "Privacy": "隱私",
   "Terms": "條款",
   "Legal and contact": "法律資訊與聯絡方式",
-  "Made with {love} by {name}": "{name} 用 {love} 製作",
-  "love": "愛",
   "Language": "語言",
   "Pause “{name}”": "暫停「{name}」",
   "Play “{name}”": "播放「{name}」",

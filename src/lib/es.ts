@@ -723,8 +723,6 @@ export const es: Record<keyof typeof zh, string> = {
   "Privacy": "Privacidad",
   "Terms": "Términos",
   "Legal and contact": "Información legal y contacto",
-  "Made with {love} by {name}": "Hecho con {love} por {name}",
-  "love": "amor",
   "Language": "Idioma",
   "Pause “{name}”": "Pausar “{name}”",
   "Play “{name}”": "Reproducir “{name}”",
