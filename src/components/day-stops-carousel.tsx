@@ -3,6 +3,7 @@ import { YelpLink } from "@/components/yelp-link"
 import { useSignatureDish } from "@/lib/dishes"
 import { distanceKm, formatDayDate, formatDistance } from "@/lib/geo"
 import { isFoodCategory } from "@/lib/meals"
+import { PlaceRating } from "@/components/place-rating"
 import { usePlaceInfo } from "@/lib/place-info"
 import type { Category, Day, Place } from "@/lib/types"
 import { count, t, tr } from "@/lib/i18n"
@@ -91,6 +92,8 @@ function StopCard({
       badge={index + 1}
       corner={leg && `+${leg}`}
       title={place.name}
+      // One that isn't known yet is looked up once the card is picked, not for the whole day.
+      rating={<PlaceRating googlePlaceId={place.googlePlaceId} wanted={active} />}
       meta={info?.tagline ?? category?.name}
       metaColor={category?.color}
       highlight={

@@ -1,6 +1,7 @@
 import { distanceKm, isCalled, plain, type Named } from "./geo"
 import { keepPhotos, placesLibrary } from "./google-photos"
 import { msg, searchLanguage } from "./i18n"
+import { keepRating, RATING_FIELDS } from "./ratings"
 import type { Candidate } from "./types"
 
 /** Looks alike in Latin letters: "Jouroku" and "Joroku" are the same name written down differently. */
@@ -111,7 +112,7 @@ export async function findOnGoogle(
   for (const [rank, { id }] of places.entries()) {
     signal.throwIfAborted()
     const place = new Place({ id, requestedLanguage: language })
-    await place.fetchFields({ fields: ["displayName", "formattedAddress", "location", "photos"] })
+    await place.fetchFields({ fields: ["displayName", "formattedAddress", "location", "photos", ...RATING_FIELDS] })
     signal.throwIfAborted()
     const at = place.location && { lat: place.location.lat(), lng: place.location.lng() }
     if (!at || distanceKm(at, area) > radiusKm) continue
@@ -120,6 +121,7 @@ export async function findOnGoogle(
     if (!fits) continue
     signal.throwIfAborted()
     keepPhotos(place)
+    keepRating(place)
     const candidate = { name: spot.name, address: place.formattedAddress ?? (wider ? "" : area.name), ...at, googlePlaceId: id }
     return {
       ...candidate,
@@ -132,8 +134,9 @@ export async function findOnGoogle(
 /** A place someone clicked on Google's map, in the language they read. */
 export async function placeOnGoogle(id: string): Promise<Candidate> {
   const { Place } = await placesLibrary(AbortSignal.timeout(10_000))
-  const { place } = await new Place({ id, requestedLanguage: searchLanguage() }).fetchFields({ fields: ["displayName", "formattedAddress", "location", "photos"] })
+  const { place } = await new Place({ id, requestedLanguage: searchLanguage() }).fetchFields({ fields: ["displayName", "formattedAddress", "location", "photos", ...RATING_FIELDS] })
   keepPhotos(place)
+  keepRating(place)
   if (!place.location || !place.displayName) throw new Error(msg("Google didn't return a location for this place"))
   return { name: place.displayName, address: place.formattedAddress ?? "", lat: place.location.lat(), lng: place.location.lng(), googlePlaceId: id }
 }

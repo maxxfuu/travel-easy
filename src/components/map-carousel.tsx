@@ -97,6 +97,7 @@ export function PhotoCard({
   badgeColor = "#ea4335",
   corner,
   title,
+  rating,
   meta,
   metaColor,
   highlight,
@@ -115,6 +116,7 @@ export function PhotoCard({
   badgeColor?: string
   corner?: string | null
   title: string
+  rating?: React.ReactNode
   meta?: string
   metaColor?: string
   highlight?: React.ReactNode
@@ -167,6 +169,7 @@ export function PhotoCard({
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-1 p-3">
         <span className="truncate text-sm font-semibold">{title}</span>
+        {rating}
         <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
           {metaColor && <span className="size-2 shrink-0 rounded-full" style={{ background: metaColor }} />}
           <span className="truncate">{meta}</span>

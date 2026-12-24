@@ -605,6 +605,7 @@ export const zh = {
   "Mark as reserved": "標記為已預約",
   "No reservation": "不需要預約",
   "Needs a reservation": "需要預約",
+  "{stars} out of 5 on Google Maps, from {count} ratings": "Google 地圖 {count} 則評分，平均 {stars} 分（滿分 5 分）",
   "Finding places…": "正在尋找地點…",
   "Finding the places on the map…": "正在地圖上尋找這些地點…",
   "Sample": "範例",

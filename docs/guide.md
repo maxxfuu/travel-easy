@@ -17,7 +17,7 @@ delete that folder to start over. Google, Apple and password reset emails need k
 `.env.example` lists the names.
 
 - **Search / paste** — the box at the top of the map takes place names, addresses, `lat, lng` pairs, or Google Maps links (pasting searches immediately).
-- **Click the map** — with a Google key, click any place on the map to see its card and save it. Clicking a pin again closes its card, and hovering over one of Sky's pins shows it.
+- **Click the map** — with a Google key, click any place on the map to see its card, with its rating on Google Maps, and save it. Clicking a pin again closes its card, and hovering over one of Sky's pins shows it.
 - **Categories** — create, rename, recolour and delete; filter the map and list by category with the chips.
 - **Drag and drop** — drag a place in the sidebar to put it in another spot or another category. On a phone or with the keyboard, its ⋯ menu moves it up, down or to a category.
 - **Photos** — from Wikipedia and Wikimedia Commons, plus Google Maps photos (restaurants, shops) with a Google key.
@@ -102,7 +102,7 @@ Places that usually need a reservation are flagged; the ⋯ menu marks them as r
    When it runs out, Sky uses Monid's free searches: slower, without Instagram, and at most 50 searches an hour and 200 a day for the whole site, which is about 8 questions an hour.
 3. Add them as `GEMINI_API_KEY=...` and `MONID_API_KEY=...` to `.env.local` and restart `npm run dev`. Without them, Sky always answers with a sample.
 4. Recommended: add a Google Maps key, as above. The free map data misses many small restaurants and bars, and Sky only pins what it can find.
-   Google's [Place Details Pro](https://developers.google.com/maps/billing-and-pricing/pricing) covers this: one for each spot, with 5,000 a month free.
+   Google's [Place Details Enterprise](https://developers.google.com/maps/billing-and-pricing/pricing) covers this, as it comes with the rating: one for each spot, with 1,000 a month free.
 
 Gemini gets the question, the files, what was asked before, and the trip's places and days. Monid only gets the short searches Gemini writes. What those
 found is kept in the database for a day, so the same search is quick for the next person. Each person can ask 30 questions a day, until the plans start (`server/plans.ts`). For the live

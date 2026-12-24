@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react"
 import { BookingTag } from "@/components/booking-tag"
 import { CandidatePhoto } from "@/components/candidate-photo"
 import { PlatformLogo } from "@/components/logos"
+import { PlaceRating } from "@/components/place-rating"
 import { SaveOptions } from "@/components/save-options"
 import { t } from "@/lib/i18n"
 import { chatInset } from "@/lib/map-view"
@@ -58,6 +59,7 @@ export function SpotPopup({
               aria-label={t("Place name")}
               className="w-full rounded bg-transparent pr-5 text-sm font-medium text-foreground outline-none focus:ring-1 focus:ring-ring"
             />
+            <PlaceRating googlePlaceId={place.googlePlaceId} />
             <div className="line-clamp-2 text-xs text-muted-foreground">{place.address}</div>
             <BookingTag booking={booking} />
             {said && <div className="text-xs text-foreground">{said}</div>}

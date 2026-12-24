@@ -1,5 +1,6 @@
 import { BookingTag } from "@/components/booking-tag"
 import { GoogleMapsLogo } from "@/components/logos"
+import { PlaceRating } from "@/components/place-rating"
 import { PopupPhoto } from "@/components/popup-photo"
 import { isFoodCategory, mealLabel } from "@/lib/meals"
 import type { Category, Day, Place } from "@/lib/types"
@@ -19,6 +20,7 @@ export function PlacePopupContent({ place, category, days, photo }: { place: Pla
         {[category?.name, mealLabel(place, category)].filter(Boolean).join(" · ")}
       </div>
       <div className="text-sm font-semibold text-foreground">{place.name}</div>
+      <PlaceRating googlePlaceId={place.googlePlaceId} />
       <div className="text-xs text-muted-foreground">{place.address}</div>
       <BookingTag booking={place.booking} />
       {place.notes && <div className={`${photo ? "max-h-20" : "max-h-32"} overflow-y-auto text-xs whitespace-pre-wrap text-foreground`}>{place.notes}</div>}

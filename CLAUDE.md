@@ -129,6 +129,8 @@ Every real question costs money, so anything that calls Gemini or Monid must go 
 - Everyone who doesn't pay shares 200 questions a day (`UNPAID_PER_DAY`), so made-up accounts can't run up a large bill.
 - `requireSaving` refuses every change to a trip on Free, new routes under `/itineraries` included. Reading, and deleting a whole trip, always work.
 - On Free, trips and their chats are only in memory (`src/lib/tab-store.ts`), so a browser that reopens closed tabs can't bring them back. Don't write them to `localStorage` or `sessionStorage`.
+- **To consider later, to cut costs: Google ratings only for people who pay.** For now everyone sees them. They make each lookup of a place cost $20 per 1,000 after 1,000 free ones a month, instead of $17 after 5,000,
+  and opening a saved pin can add a lookup. To limit them, leave `RATING_FIELDS` out of the lookups in `src/lib/google-find.ts` and don't call `loadRating` (`src/lib/ratings.ts`) on Free. Only hiding the stars saves nothing.
 - `GET /me` tells the app what's allowed, in `access`. That's only for showing it. Hiding a button protects nothing: the server must refuse too.
 
 To try them, put `SKYHOP_PLANS=on` in `.env.local` and restart. You're then on Free. To give a local account a plan, stop the dev server and run

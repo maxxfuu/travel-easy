@@ -609,6 +609,7 @@ export const es: Record<keyof typeof zh, string> = {
   "Mark as reserved": "Marcar como reservado",
   "No reservation": "Sin reserva",
   "Needs a reservation": "Necesita reserva",
+  "{stars} out of 5 on Google Maps, from {count} ratings": "{stars} de 5 en Google Maps, con {count} valoraciones",
   "Finding places…": "Buscando lugares…",
   "Finding the places on the map…": "Buscando los sitios en el mapa…",
   "Sample": "Ejemplo",
