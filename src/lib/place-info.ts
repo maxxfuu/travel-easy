@@ -25,7 +25,8 @@ export type PlaceInfo = {
 }
 
 const EMPTY: PlaceInfo = { image: null, description: null, tagline: null, url: null }
-const CACHE_KEY = "skyhop:place-info:v2"
+/** Raise this when what was kept may be wrong. */
+const CACHE_KEY = "skyhop:place-info:v3"
 const API = "https://en.wikipedia.org/w/api.php"
 
 type WikiPage = {
@@ -72,12 +73,26 @@ async function query(params: string, signal: AbortSignal): Promise<WikiPage[]> {
   return data.query?.pages ?? []
 }
 
+const SOMEWHERE_TO_GO =
+  /\b(restaurants?|caf[eé]s?|coffeehouses?|bakery|bakeries|patisserie|bars?|pubs?|night ?clubs?|brewery|hotels?|hostels?|resorts?|museums?|galler(y|ies)|theat(re|er)s?|cinemas?|shops?|stores?|retailers?|malls?|markets?|supermarkets?|parks?|gardens?|beach(es)?|temples?|shrines?|church(es)?|monuments?|landmarks?)\b/i
+
+/**
+ * For an article that doesn't say where it is on the map. Chains don't, but nor do things that only share the name: a
+ * nightclub called Boomerang isn't a boomerang. So it must be somewhere to go, or mention where this place is.
+ */
+function isPlace(place: Place, { description = "", extract = "" }: WikiPage) {
+  const about = ` ${normalize(`${description} ${extract}`)} `
+  const parts = place.address.split(",").map(normalize)
+  return SOMEWHERE_TO_GO.test(description) || parts.some((part) => part.length >= 4 && !/\d/.test(part) && about.includes(` ${part} `))
+}
+
 function best(place: Place, pages: WikiPage[], maxKm: number) {
   let found: WikiPage | null = null
   let score = 0
   for (const p of pages) {
     const c = p.coordinates?.[0]
     if (c && distanceKm(place, { lat: c.lat, lng: c.lon }) > maxKm) continue
+    if (!c && !isPlace(place, p)) continue
     const s = nameMatch(place.name, p.title)
     if (s > score) {
       score = s
@@ -245,9 +260,14 @@ async function fetchPlaceInfo(place: Place, signal: AbortSignal, nearby = false)
   // Asked for right away, in case Wikipedia has none. With Google there's nearly always a photo of the place itself.
   const onCommons = fetchCommonsPhoto(place, signal, nearby && !useGoogle)
   onCommons.catch(() => {}) // Handled below, if it's needed.
-  const info = await fetchWikipedia(place, signal)
-  if (info.image) return { info, cacheable: true }
   let cacheable = true
+  const info = await fetchWikipedia(place, signal).catch(() => {
+    signal.throwIfAborted()
+    // The others may still have a photo.
+    cacheable = false
+    return EMPTY
+  })
+  if (info.image) return { info, cacheable: true }
   const commons = () => onCommons
   const sources = useGoogle ? [commons, findGooglePhoto] : [commons]
   for (const source of sources) {

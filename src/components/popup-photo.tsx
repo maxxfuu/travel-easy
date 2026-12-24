@@ -3,6 +3,7 @@ import { MapPinIcon } from "lucide-react"
 import { PhotoCredit } from "@/components/candidate-photo"
 import { YelpLink } from "@/components/yelp-link"
 import { useSignatureDish } from "@/lib/dishes"
+import { referrerFor } from "@/lib/google-photos"
 import { mapPreviewTile, usePlaceInfo } from "@/lib/place-info"
 import type { Place } from "@/lib/types"
 import { t, tr } from "@/lib/i18n"
@@ -31,7 +32,7 @@ export function PopupPhoto({ place, isFood }: { place: Place; isFood: boolean })
             key={photo.image}
             src={photo.image}
             alt={photo.alt}
-            referrerPolicy="no-referrer"
+            referrerPolicy={referrerFor(photo.image)}
             onError={() => setBroken((b) => [...b, photo.image])}
             className="size-full object-cover transition-opacity duration-200 ease-out starting:opacity-0"
           />

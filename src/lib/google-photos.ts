@@ -42,6 +42,12 @@ export async function findGoogleReviews(place: Candidate, signal: AbortSignal): 
   return (found?.reviews ?? []).flatMap((r) => (r.text ? [r.text] : []))
 }
 
+/**
+ * What to tell a photo's site about ours. Google only gives its photos to the sites our key is for, so it has to know.
+ * Others don't, and some refuse photos that are shown on another site.
+ */
+export const referrerFor = (image: string) => (image.startsWith("https://places.googleapis.com/") ? "strict-origin-when-cross-origin" : "no-referrer")
+
 /** The top Google Maps photo of a place, which covers restaurants and shops that Wikipedia doesn't. */
 export async function findGooglePhoto(place: Candidate, signal: AbortSignal): Promise<{ image: string; credit: string } | null> {
   const kept = place.googlePlaceId ? photosOf.get(place.googlePlaceId) : undefined

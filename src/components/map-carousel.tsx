@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { PhotoCredit } from "@/components/candidate-photo"
 import { isHotkey } from "@/lib/hotkeys"
 import { skipMotion } from "@/lib/motion"
+import { referrerFor } from "@/lib/google-photos"
 import { mapPreviewTile } from "@/lib/place-info"
 import { cn } from "@/lib/utils"
 
@@ -140,7 +141,7 @@ export function PhotoCard({
               src={shown.image}
               alt={shown.alt ?? ""}
               loading="lazy"
-              referrerPolicy="no-referrer"
+              referrerPolicy={referrerFor(shown.image)}
               onError={() => setBrokenImage(shown.image)}
               className="size-full object-cover"
             />
