@@ -132,8 +132,8 @@ export function Footer() {
               {t("Privacy choices")}
             </button>
           )}
-          <a href="mailto:founders@skyhop.now" className={LINK}>
-            founders@skyhop.now
+          <a href="mailto:support@skyhop.now" className={LINK}>
+            support@skyhop.now
           </a>
         </nav>
         <LanguageSwitch />

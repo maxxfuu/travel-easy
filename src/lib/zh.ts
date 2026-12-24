@@ -692,7 +692,7 @@ export const zh = {
   "Shares how you use it, but never your places or chats.": "分享你的使用方式，但絕不包含你的地點或聊天內容。",
   "That's too much for Sky to read. Send fewer pages.": "內容太多，Sky 讀不完。請減少頁數再傳送。",
   "Sky has answered a lot of free questions today. Try again tomorrow.": "Sky 今天已經回答了很多免費問題，請明天再試。",
-  "Payments don't work with this account's email address. Write to founders@skyhop.now, and we'll help.": "這個帳號的電子郵件無法用來付款。請寫信到 founders@skyhop.now，我們會協助你。",
+  "Payments don't work with this account's email address. Write to support@skyhop.now, and we'll help.": "這個帳號的電子郵件無法用來付款。請寫信到 support@skyhop.now，我們會協助你。",
   "That was your free try with Sky.": "這是你的 Sky 免費體驗。",
   "That was this month's last question for Sky.": "這是本月最後一次向 Sky 提問。",
   "See plans": "查看方案",

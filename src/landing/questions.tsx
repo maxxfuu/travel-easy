@@ -36,7 +36,7 @@ export function Questions({ className }: { className?: string }) {
       <Cascade className="grid gap-8 md:grid-cols-[1fr_1.7fr] md:gap-12">
         <div>
           <motion.h2 variants={step} className="text-3xl font-bold tracking-tighter text-balance sm:text-4xl">{t("Frequently asked questions")}</motion.h2>
-          <motion.a variants={step} href="mailto:founders@skyhop.now" className="mt-5 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+          <motion.a variants={step} href="mailto:support@skyhop.now" className="mt-5 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
             {t("Ask something else")} <ArrowUpRightIcon className="size-4" />
           </motion.a>
           {roomy && (

@@ -696,7 +696,7 @@ export const es: Record<keyof typeof zh, string> = {
   "Shares how you use it, but never your places or chats.": "Comparte cómo lo usas, pero nunca tus sitios ni tus chats.",
   "That's too much for Sky to read. Send fewer pages.": "Es demasiado para que Sky lo lea. Envía menos páginas.",
   "Sky has answered a lot of free questions today. Try again tomorrow.": "Sky ha respondido muchas preguntas gratis hoy. Inténtalo de nuevo mañana.",
-  "Payments don't work with this account's email address. Write to founders@skyhop.now, and we'll help.": "Los pagos no funcionan con el correo de esta cuenta. Escribe a founders@skyhop.now y te ayudamos.",
+  "Payments don't work with this account's email address. Write to support@skyhop.now, and we'll help.": "Los pagos no funcionan con el correo de esta cuenta. Escribe a support@skyhop.now y te ayudamos.",
   "That was your free try with Sky.": "Esa fue tu prueba gratis de Sky.",
   "That was this month's last question for Sky.": "Esa fue la última pregunta del mes para Sky.",
   "See plans": "Ver planes",

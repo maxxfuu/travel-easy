@@ -72,7 +72,7 @@ export async function introduce({ id, name, email }: Checkout["who"]) {
   const known = () => ask<{ id: string }>("GET", customer(id))
   const found = (await known()) ?? (await ask<{ id: string }>("POST", "/customers/", { external_id: id, email, name })) ?? (await known())
   // Polar refuses an address that another customer has, or that it thinks gets no mail.
-  if (!found) throw new ApiFailure("conflict", "Payments don't work with this account's email address. Write to founders@skyhop.now, and we'll help.")
+  if (!found) throw new ApiFailure("conflict", "Payments don't work with this account's email address. Write to support@skyhop.now, and we'll help.")
 }
 
 /** The address of a page where they can pay. Its price comes from Polar, never from the browser. */
