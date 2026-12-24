@@ -43,7 +43,8 @@ export function RouteDialog({
     const onProgress = (m: string) => !ctrl.signal.aborted && setProgress(m)
     const run = async () => {
       const category = (p: Place) => input.categories.find((c) => c.id === p.categoryId)
-      const food = input.stops.filter((p) => isFoodCategory(category(p)))
+      // Sky puts a whole trip in one category, and says which places are for a meal.
+      const food = input.stops.filter((p) => isFoodCategory(category(p)) || (p.meal && p.categoryId !== "destinations" && p.categoryId !== "stays"))
       onProgress(msg("Working out which meal each food place suits…"))
       const planned = await planMeals(food.map((p) => (chosenMeals[p.id] ? { ...p, meal: chosenMeals[p.id] } : p)), ctrl.signal)
       const kinds = input.stops.map((p): StopKind => planned.get(p.id)?.meal ?? (p.categoryId === "stays" ? "stay" : "sight"))

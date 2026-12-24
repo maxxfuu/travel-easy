@@ -305,9 +305,9 @@ export function StayCard() {
 
 /** The planner's own words in each language. */
 const LANGUAGES = [
-  { id: "en", button: "EN", trip: "My itinerary", tabs: ["Places", "Days", "Stays"], groups: ["Destinations", "Places to Stay", "Places to Eat"] },
-  { id: "zh-TW", button: "中文", trip: "我的行程", tabs: ["地點", "日程", "住宿"], groups: ["目的地", "住宿", "餐飲"] },
-  { id: "es", button: "ES", trip: "Mi itinerario", tabs: ["Lugares", "Días", "Dormir"], groups: ["Destinos", "Alojamiento", "Dónde comer"] },
+  { id: "en", button: "EN", trip: "My itinerary", tabs: ["Places", "Days", "Stays"], groups: ["Destinations", "Accommodations", "Restaurants"] },
+  { id: "zh-TW", button: "中文", trip: "我的行程", tabs: ["地點", "日程", "住宿"], groups: ["目的地", "住宿", "餐廳"] },
+  { id: "es", button: "ES", trip: "Mi itinerario", tabs: ["Lugares", "Días", "Dormir"], groups: ["Destinos", "Alojamiento", "Restaurantes"] },
 ]
 const COLORS = ["#ef4444", "#10b981", "#f59e0b"]
 const EACH = 2400

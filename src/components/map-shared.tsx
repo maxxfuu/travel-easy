@@ -1,3 +1,4 @@
+import { BookingTag } from "@/components/booking-tag"
 import { GoogleMapsLogo } from "@/components/logos"
 import { PopupPhoto } from "@/components/popup-photo"
 import { isFoodCategory, mealLabel } from "@/lib/meals"
@@ -19,6 +20,7 @@ export function PlacePopupContent({ place, category, days, photo }: { place: Pla
       </div>
       <div className="text-sm font-semibold text-foreground">{place.name}</div>
       <div className="text-xs text-muted-foreground">{place.address}</div>
+      <BookingTag booking={place.booking} />
       {place.notes && <div className={`${photo ? "max-h-20" : "max-h-32"} overflow-y-auto text-xs whitespace-pre-wrap text-foreground`}>{place.notes}</div>}
       {onDays.length > 0 && (
         <div className="flex flex-wrap gap-1 pt-0.5">

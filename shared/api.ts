@@ -35,6 +35,9 @@ export const Category = z.object({ id: Id, name: Name, color: z.string().regex(/
 
 export const Meal = z.enum(["breakfast", "lunch", "dinner", "unsure"])
 
+/** Whether it has to be booked ahead, and whether that's done. */
+export const Booking = z.enum(["needed", "done"])
+
 export const Place = z.object({
   id: Id,
   name: text(500),
@@ -46,6 +49,7 @@ export const Place = z.object({
   website: text(2000).optional(),
   categoryId: Id,
   meal: Meal.optional(),
+  booking: Booking.optional(),
   notes: text(20_000).optional(),
   /** Milliseconds since 1970, up to the year 9999. */
   createdAt: z.number().int().min(0).max(253_402_300_799_999),
@@ -131,8 +135,12 @@ export const UpdatePlace = Place.omit({ id: true, createdAt: true })
     googlePlaceId: Place.shape.googlePlaceId.nullable(),
     website: Place.shape.website.nullable(),
     meal: Meal.nullish(),
+    booking: Booking.nullish(),
     notes: Place.shape.notes.nullable(),
   })
+
+/** A category's places in their new order. Any that aren't listed stay, at the end, and any that aren't in it any more are skipped. */
+export const ReorderPlaces = z.object({ placeIds: z.array(Id).max(LIMITS.places) })
 
 export const CreateDay = Day.pick({ id: true, name: true, date: true })
 export const UpdateDay = Day.pick({ name: true, date: true }).partial()
@@ -160,7 +168,9 @@ export const AskSky = z.object({
     .refine((files) => files.reduce((sum, f) => sum + f.data.length, 0) <= LIMITS.filesLength, "The files are too big.")
     .default([]),
   trip: z.object({
-    places: z.array(Place.pick({ name: true, address: true, lat: true, lng: true })).max(LIMITS.places),
+    /** What they called it, which often says where they're going. Empty until it's named. */
+    name: text(60).default(""),
+    places: z.array(Place.pick({ name: true, address: true, lat: true, lng: true, meal: true })).max(LIMITS.places),
     days: z.array(z.object({ name: Name, date: Day.shape.date, stops: z.array(text(500)).max(LIMITS.stops) })).max(LIMITS.days),
   }),
 })
@@ -175,8 +185,37 @@ export const Spot = z.object({
   address: text(300),
   /** What someone said about it, retold. Empty for one the traveller asked for by name. */
   said: text(500),
+  /** Going there usually takes a reservation or a ticket bought ahead. */
+  mustBook: z.boolean().default(false),
   /** The post it comes from. Null for one the traveller asked for by name. */
   source: z.object({ platform: z.enum(["tiktok", "instagram", "youtube"]), url: z.url({ protocol: /^https$/ }), author: text(100) }).nullable(),
+})
+
+/** Where Sky's places are, roughly. */
+const SkyArea = z.object({
+  name: text(200),
+  lat: Place.shape.lat,
+  lng: Place.shape.lng,
+  /** Nothing farther from its middle belongs to it. */
+  radiusKm: z.number().positive().max(100),
+  /** Of its local names, like "ja". */
+  language: z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/),
+})
+
+/** The most days Sky plans at once. */
+export const TRIP_DAYS = 7
+const DayNumber = z.number().int().min(1).max(60)
+/** A new stop, in the order of the day. */
+export const TripStop = z.object({
+  spot: Spot,
+  /** From 1. Null for no day. */
+  day: DayNumber.nullable(),
+  /** Null for a sight. */
+  meal: Meal.exclude(["unsure"]).nullable(),
+  /** Only for when another of that day, for the same meal or also a sight, isn't on the map. */
+  spare: z.boolean(),
+  /** The name of what it comes after on a day that has stops already. Empty for the end. */
+  after: text(200),
 })
 
 /** What Sky answers with, one after another. "done" comes last: without it, the answer broke off. */
@@ -184,7 +223,28 @@ export const SkyEvent = z.discriminatedUnion("type", [
   /** `sample`: made up, while Sky can't answer yet. */
   z.object({ type: z.literal("start"), sample: z.boolean() }),
   z.object({ type: z.literal("step"), step: z.enum(["planning", "searching", "reading"]) }),
-  z.object({ type: z.literal("spots"), /** Where they all are, roughly. */ area: z.object({ name: text(200), lat: Place.shape.lat, lng: Place.shape.lng, /** Nothing farther from its middle belongs to it. */ radiusKm: z.number().positive().max(100), /** Of its local names, like "ja". */ language: z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/) }), spots: z.array(Spot).max(20) }),
+  z.object({ type: z.literal("spots"), area: SkyArea, spots: z.array(Spot).max(20) }),
+  /** They asked to have places put in their trip. The browser does it, as only it knows where they are. */
+  z.object({
+    type: z.literal("add"),
+    /** Suggested earlier, asked for by name just now, or in the trip already. `day` is from 1, or null for none. */
+    places: z.array(z.object({ name: text(200), day: DayNumber.nullable() })).max(20),
+    /** Empty for the usual one. A new name makes a new category. */
+    category: text(100),
+  }),
+  /** They asked for something new in the trip they have, like "a nice restaurant". Its stops follow, and the browser saves each one it finds. */
+  z.object({
+    type: z.literal("more"),
+    area: SkyArea,
+    count: z.number().int().min(1).max(10),
+    kind: Spot.shape.kind,
+    day: DayNumber.nullable(),
+    /** Empty for the one the rest of that day is in. */
+    category: text(100),
+  }),
+  /** They asked for a whole trip. Its stops follow, and the browser saves each one it finds. */
+  z.object({ type: z.literal("trip"), area: SkyArea, /** Also of its category. */ name: text(100).trim().min(1), days: z.number().int().min(1).max(TRIP_DAYS), /** Of the first day. */ start: Day.shape.date }),
+  z.object({ type: z.literal("stop"), stop: TripStop }),
   /** What the files show, to send along with later questions. */
   z.object({ type: z.literal("files"), text: z.string() }),
   z.object({ type: z.literal("answer"), text: z.string() }),
@@ -207,6 +267,7 @@ export const UpdateSettings = z
 export type Category = z.infer<typeof Category>
 export type Place = z.infer<typeof Place>
 export type Spot = z.output<typeof Spot>
+export type TripStop = z.output<typeof TripStop>
 export type SkyEvent = z.output<typeof SkyEvent>
 export type TravelLeg = z.infer<typeof TravelLeg>
 export type Day = z.infer<typeof Day>
@@ -253,8 +314,8 @@ export type ApiError = { error: { code: ErrorCode; message: string } }
 
 export const FIRST_CATEGORIES: Category[] = [
   { id: "destinations", name: "Destinations", color: "#ef4444" },
-  { id: "stays", name: "Places to Stay", color: "#10b981" },
-  { id: "eat", name: "Places to Eat", color: "#f59e0b" },
+  { id: "stays", name: "Accommodations", color: "#10b981" },
+  { id: "eat", name: "Restaurants", color: "#f59e0b" },
 ]
 /** Sections start folded. */
 export const FIRST_DISPLAY: Display = {

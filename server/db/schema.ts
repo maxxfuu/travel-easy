@@ -218,6 +218,8 @@ export const place = pgTable(
     googlePlaceId: text("google_place_id"),
     website: text("website"),
     meal: text("meal", { enum: ["breakfast", "lunch", "dinner", "unsure"] }),
+    /** Has to be booked ahead, or is. Null for neither. */
+    booking: text("booking", { enum: ["needed", "done"] }),
     notes: text("notes"),
     position: integer("position").notNull(),
     createdAt: createdAt(),
@@ -230,6 +232,7 @@ export const place = pgTable(
     check("place_lat_check", sql`${t.lat} between -90 and 90`),
     check("place_lng_check", sql`${t.lng} between -180 and 180`),
     check("place_meal_check", sql`${t.meal} in ('breakfast', 'lunch', 'dinner', 'unsure')`),
+    check("place_booking_check", sql`${t.booking} in ('needed', 'done')`),
   ],
 ).enableRLS()
 

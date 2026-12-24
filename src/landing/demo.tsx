@@ -17,10 +17,10 @@ const SCENES = [
 
 /** Positions are in the map area, which is 790 × 600. */
 const STOPS = [
-  { name: "Hotel in Kyoto", kind: msg("Places to Stay"), color: "#10b981", x: 236, y: 372, time: "8:30", blurb: msg("Start near the station.") },
+  { name: "Hotel in Kyoto", kind: msg("Accommodations"), color: "#10b981", x: 236, y: 372, time: "8:30", blurb: msg("Start near the station.") },
   { name: "Fushimi Inari", kind: msg("Destinations"), color: "#ef4444", x: 452, y: 478, time: "8:45", blurb: msg("Go early for quiet gates.") },
   { name: "Kiyomizu-dera", kind: msg("Destinations"), color: "#ef4444", x: 548, y: 236, time: "10:30", blurb: msg("See the wooden stage.") },
-  { name: "Nishiki Market", kind: msg("Places to Eat"), color: "#f59e0b", x: 292, y: 132, time: "12:15", blurb: msg("Graze through lunch.") },
+  { name: "Nishiki Market", kind: msg("Restaurants"), color: "#f59e0b", x: 292, y: 132, time: "12:15", blurb: msg("Graze through lunch.") },
 ]
 const LEGS = [
   { Icon: TrainFrontIcon, text: "JR Nara Line", min: 8 },
@@ -208,10 +208,10 @@ function Sidebar({ scene, s }: { scene: number; s: number }) {
             {added(1) ? <Item name="Fushimi Inari" /> : <Empty />}
             {added(2) && <Item name="Kiyomizu-dera" />}
           </Group>
-          <Group color="#10b981" name={say("Places to Stay")}>
+          <Group color="#10b981" name={say("Accommodations")}>
             <Item name={say("Hotel in Kyoto")} />
           </Group>
-          <Group color="#f59e0b" name={say("Places to Eat")}>
+          <Group color="#f59e0b" name={say("Restaurants")}>
             {added(3) ? <Item name="Nishiki Market" /> : <Empty />}
           </Group>
         </div>

@@ -10,6 +10,7 @@ import {
   FIRST_DISPLAY,
   Id,
   LIMITS,
+  ReorderPlaces,
   ReorderStops,
   Trip,
   UpdateCategory,
@@ -279,6 +280,27 @@ itineraries.delete("/:id/categories/:categoryId", async (c) => {
     if (gone.length) await touch(tx, id)
   })
   return c.body(null, 204)
+})
+
+itineraries.put("/:id/categories/:categoryId/places", async (c) => {
+  const { placeIds: listed } = await body(c, ReorderPlaces)
+  const categoryId = param(c, "categoryId")
+  const placeIds = await changing(c, async (tx, { id }) => {
+    const [found] = await tx.select({ id: category.id }).from(category).where(and(eq(category.itineraryId, id), eq(category.id, categoryId)))
+    if (!found) throw notFound("category")
+    const now = await tx.select({ id: place.id, position: place.position }).from(place).where(and(eq(place.itineraryId, id), eq(place.categoryId, categoryId))).orderBy(asc(place.position), asc(place.id))
+    const here = new Set(now.map((p) => p.id))
+    const order = [...new Set([...listed.filter((x) => here.has(x)), ...here])]
+    // They swap the positions they have, so nothing moves in the other categories.
+    const moved = order.flatMap((placeId, i) => (now[i].id === placeId ? [] : [{ placeId, position: now[i].position }]))
+    if (moved.length) {
+      const to = sql.join(moved.map((m) => sql`(${m.placeId}::text, ${m.position}::int)`), sql`, `)
+      await tx.execute(sql`update "place" set "position" = "to"."position" from (values ${to}) as "to" ("id", "position") where "place"."itinerary_id" = ${id} and "place"."id" = "to"."id"`)
+      await touch(tx, id)
+    }
+    return order
+  })
+  return c.json({ placeIds })
 })
 
 // ---- Places ----

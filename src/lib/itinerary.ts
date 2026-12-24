@@ -49,6 +49,7 @@ export function cleanPlace(p: Record<string, unknown>) {
     googlePlaceId: whole(p.googlePlaceId, 500),
     website: whole(p.website, 2000),
     meal: meal.success ? meal.data : undefined,
+    booking: Contract.Booking.safeParse(p.booking).data,
     notes: cleanNotes(p.notes),
     createdAt: createdAt >= 0 && createdAt <= 253_402_300_799_999 ? createdAt : Date.now(),
   })
@@ -186,6 +187,14 @@ export function applyChange(trip: FullItinerary, { method, path, body }: Change)
       return { ...trip, categories: categories.filter(without(id)), places: left, days: prune(days, left) }
     }
 
+    case "PUT categories/places": {
+      // The same as on the server: they swap places among themselves, and nothing else moves.
+      const here = new Map(places.filter((p) => p.categoryId === id).map((p) => [p.id, p]))
+      const order = unique([...(body as { placeIds: string[] }).placeIds.filter((x) => here.has(x)), ...here.keys()])
+      let i = 0
+      return { ...trip, places: places.map((p) => (here.has(p.id) ? here.get(order[i++])! : p)) }
+    }
+
     case "POST places": {
       const { place, dayIds } = body as { place: Place; dayIds: string[] }
       // Already there, or its category was deleted meanwhile.
@@ -254,6 +263,7 @@ const PLACE: Shape<Place> = {
   website: optional(text),
   categoryId: id,
   meal: optional(oneOf("breakfast", "lunch", "dinner", "unsure")),
+  booking: optional(oneOf("needed", "done")),
   notes: optional(text),
   createdAt: number,
 }

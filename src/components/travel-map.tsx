@@ -8,10 +8,12 @@ import { MapCredits } from "@/components/map-credits"
 import { PlacePopupContent } from "@/components/map-shared"
 import type { FoundSpot } from "@/lib/sky"
 import { PIN_RED, ROUTE_BLUE, pinMarkup, pinSize, type PinOptions } from "@/lib/pins"
+import { usePinCards } from "@/hooks/use-pin-cards"
 import { useDark } from "@/lib/look"
+import { useCardReady } from "@/lib/spot-ready"
 import { loadMapStyle, withLabels } from "@/lib/map-style"
 import { skipMotion } from "@/lib/motion"
-import { chatInset, setMapView } from "@/lib/map-view"
+import { cardInset, chatInset, setMapView } from "@/lib/map-view"
 import { enableSmoothWheelZoom } from "@/lib/smooth-wheel-zoom"
 import { sidebarRoom } from "@/lib/sidebar-width"
 import { boundsOf, type Region } from "@/lib/stay"
@@ -256,7 +258,7 @@ function SpotCamera({ focus }: { focus: { lat: number; lng: number }[] }) {
   const map = useMap()
   useEffect(() => {
     map.flyToBounds(L.latLngBounds(focus.map((p) => [p.lat, p.lng])), {
-      paddingTopLeft: [60, 112],
+      paddingTopLeft: [60, cardInset(map.getSize().y)],
       paddingBottomRight: [60, chatInset(map.getSize().y)],
       maxZoom: focus.length > 1 ? 15 : 12,
       duration: 0.8,
@@ -266,36 +268,57 @@ function SpotCamera({ focus }: { focus: { lat: number; lng: number }[] }) {
   return null
 }
 
-function SpotMarker({ spot, open, onSelect, children }: { spot: FoundSpot; open: boolean; onSelect: () => void; children: React.ReactNode }) {
-  const ref = useRef<L.Marker>(null)
+/** Its card isn't tied to the marker, as Leaflet would then open and close it on its own with every click. */
+const SPOT_CARD_OFFSET: L.PointTuple = [0, 13 - pinSize({ selected: true })]
+
+type SpotMarkerProps = {
+  spot: FoundSpot
+  open: boolean
+  /** Whether its card shows, which it also does while the mouse is on it. */
+  shown: boolean
+  onClick: () => void
+  onEnter: () => void
+  onLeave: () => void
+  /** Someone started using the card. */
+  onUse: () => void
+  children: React.ReactNode
+}
+
+function SpotMarker({ spot, open, shown, onClick, onEnter, onLeave, onUse, children }: SpotMarkerProps) {
+  const ready = useCardReady(spot, shown)
   const map = useMap()
   useEffect(() => {
-    if (!open) {
-      ref.current?.closePopup()
-      return
-    }
-    ref.current?.openPopup()
+    if (!open) return
     // The pin goes right above Sky's answer, which leaves the most room for its card.
     const { y } = map.getSize()
     const zoom = Math.max(map.getZoom(), 14)
     map.flyTo(map.unproject(map.project([spot.lat, spot.lng], zoom).add([0, chatInset(y) - y / 2]), zoom), zoom, { duration: 0.8, animate: !skipMotion() })
   }, [map, open, spot.lat, spot.lng])
   return (
-    <Marker ref={ref} position={[spot.lat, spot.lng]} icon={open ? OPEN_SPOT : SPOT} title={spot.name} zIndexOffset={open ? 1000 : 500} eventHandlers={{ click: onSelect }}>
-      <Popup autoPan={false} maxWidth={840}>
-        {children}
-      </Popup>
-    </Marker>
+    <>
+      <Marker
+        position={[spot.lat, spot.lng]}
+        icon={open ? OPEN_SPOT : SPOT}
+        title={spot.name}
+        zIndexOffset={shown ? 1000 : 500}
+        eventHandlers={{ click: onClick, mouseover: onEnter, mouseout: onLeave }}
+      />
+      {shown && ready && (
+        <Popup position={[spot.lat, spot.lng]} offset={SPOT_CARD_OFFSET} autoPan={false} autoClose={false} closeOnClick={false} closeOnEscapeKey={false} closeButton={false} maxWidth={840}>
+          <div onPointerDown={onUse}>{children}</div>
+        </Popup>
+      )}
+    </>
   )
 }
 
-function SelectedMarker({ place, label, children }: { place: Place; label?: number; children: React.ReactNode }) {
+function SelectedMarker({ place, label, onClose, children }: { place: Place; label?: number; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<L.Marker>(null)
   useEffect(() => {
     ref.current?.openPopup()
   }, [place.id])
   return (
-    <Marker ref={ref} position={[place.lat, place.lng]} icon={pinIcon({ selected: true, label })} zIndexOffset={1000}>
+    <Marker ref={ref} position={[place.lat, place.lng]} icon={pinIcon({ selected: true, label })} zIndexOffset={1000} eventHandlers={{ click: onClose }}>
       {children}
     </Marker>
   )
@@ -359,8 +382,10 @@ export function TravelMap({
   const stay = region?.stays.find((s) => s.id === stayId) ?? null
   const routeLine = useMemo<L.LatLngTuple[]>(() => (route ?? []).map((p) => [p.lat, p.lng]), [route])
 
+  const cards = usePinCards({ ids: spots.map((s) => s.id), openId: spot?.id ?? null, onOpen: onSelectSpot, onClose: () => onSelect(null) })
+
   const popup = (p: Place) => (
-    <Popup>
+    <Popup autoClose={false}>
       <PlacePopupContent place={p} category={categoryOf(p)} days={days} photo={bottomInset === 0} />
     </Popup>
   )
@@ -384,7 +409,12 @@ export function TravelMap({
       <MapCredits />
       <ResizeWatcher />
       <SmoothWheelZoom />
-      <MapClickHandler onClick={() => onSelect(null)} />
+      <MapClickHandler
+        onClick={() => {
+          cards.reset()
+          onSelect(null)
+        }}
+      />
       <CameraController places={places} selected={selected ?? stay} candidate={candidate} fitKey={fitKey} sidebarComing={sidebarComing} bottomInset={bottomInset} />
 
       {region && (
@@ -431,14 +461,23 @@ export function TravelMap({
         ))}
 
       {selected && (
-        <SelectedMarker key={selected.id} place={selected} label={stopNumbers?.get(selected.id)}>
+        <SelectedMarker key={selected.id} place={selected} label={stopNumbers?.get(selected.id)} onClose={() => onSelect(null)}>
           {popup(selected)}
         </SelectedMarker>
       )}
 
       {spotFocus && <SpotCamera focus={spotFocus} />}
       {spots.map((s) => (
-        <SpotMarker key={s.id} spot={s} open={s === spot} onSelect={() => onSelectSpot(s.id)}>
+        <SpotMarker
+          key={s.id}
+          spot={s}
+          open={s === spot}
+          shown={s.id === cards.shownId}
+          onClick={() => cards.click(s.id)}
+          onEnter={() => cards.enter(s.id)}
+          onLeave={cards.leave}
+          onUse={() => cards.use(s.id)}
+        >
           {spotCard(s)}
         </SpotMarker>
       ))}

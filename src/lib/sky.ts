@@ -37,7 +37,7 @@ function earlierOf(turns: Turn[]): z.input<typeof AskSky>["earlier"] {
 type Area = Extract<z.output<typeof SkyEvent>, { type: "spots" }>["area"]
 
 /** The question goes with what's planned and was asked before, so the answer can fit around it. */
-export async function* askSky(question: string, files: SentFile[], turns: Turn[], places: Place[], days: Day[], signal: AbortSignal): AsyncGenerator<z.output<typeof SkyEvent>> {
+export async function* askSky(question: string, files: SentFile[], turns: Turn[], tripName: string, places: Place[], days: Day[], signal: AbortSignal): AsyncGenerator<z.output<typeof SkyEvent>> {
   const names = new Map(places.map((p) => [p.id, p.name]))
   const body: z.input<typeof AskSky> = {
     question,
@@ -45,7 +45,8 @@ export async function* askSky(question: string, files: SentFile[], turns: Turn[]
     earlier: earlierOf(turns),
     language: getLang(),
     trip: {
-      places: places.map(({ name, address, lat, lng }) => ({ name, address, lat, lng })),
+      name: tripName,
+      places: places.map(({ name, address, lat, lng, meal }) => ({ name, address, lat, lng, meal })),
       days: days.map((d) => ({ name: d.name, date: d.date, stops: d.placeIds.flatMap((id) => names.get(id) ?? []) })),
     },
   }
@@ -90,11 +91,13 @@ const SAME_KM = 0.3
 const isPlanned = (spot: Named, places: Place[]) =>
   places.some((p) => distanceKm(p, spot) < SAME_KM && (plain(p.name).includes(plain(spot.name)) || plain(spot.name).includes(plain(p.name))))
 
-/** Finds a spot. "missing" when nothing matches well enough: no pin is better than one in the wrong place. */
-export async function locate(spot: Spot, area: Area, places: Place[], signal: AbortSignal): Promise<FoundSpot | "planned" | "missing"> {
+/** Finds a spot. With `wider`, also in the region around it if it isn't in the area. "missing" when nothing matches well enough: no pin is better than one in the wrong place. */
+export async function locate(spot: Spot, area: Area, places: Place[], signal: AbortSignal, wider = false): Promise<FoundSpot | "planned" | "missing"> {
   const onOsm = () => findNamed([spot.name, spot.localName].filter(Boolean), area, signal)
   const found = await (useGoogle
-    ? findOnGoogle(spot, area, signal).catch((e: unknown) => {
+    ? findOnGoogle(spot, area, signal)
+        .then((at) => at ?? (wider ? findOnGoogle(spot, area, signal, true) : null))
+        .catch((e: unknown) => {
         signal.throwIfAborted()
         // Its limit may be reached, or the key not allow it.
         console.warn("Google couldn't look up a spot:", e)

@@ -21,6 +21,8 @@ export type Place = {
   categoryId: string
   /** Which meal it's for; only shown while the place is in a food category. */
   meal?: Meal
+  /** Has to be booked ahead, or is. */
+  booking?: "needed" | "done"
   notes?: string
   createdAt: number
 }
@@ -35,6 +37,7 @@ export type Candidate = {
   googlePlaceId?: string
   /** Its own website, used to find a photo. */
   website?: string
+  booking?: Place["booking"]
 }
 
 export const CATEGORY_COLORS = [

@@ -31,6 +31,7 @@ const inside = (id: string): Call[] => [
   ["POST", `/itineraries/${id}/categories`, aCategory()],
   ["PATCH", `/itineraries/${id}/categories/stays`, { name: "Taken" }],
   ["DELETE", `/itineraries/${id}/categories/stays`],
+  ["PUT", `/itineraries/${id}/categories/stays/places`, { placeIds: [] }],
   ["POST", `/itineraries/${id}/places`, { place: aPlace() }],
   ["PATCH", `/itineraries/${id}/places/z-temple`, { name: "Taken" }],
   ["DELETE", `/itineraries/${id}/places/z-temple`],

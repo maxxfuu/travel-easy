@@ -16,3 +16,6 @@ export function chatInset(mapHeight: number) {
   const content = document.querySelector(".map-chat[data-open] .chat-content")?.getBoundingClientRect()
   return Math.min(content ? window.innerHeight - content.top + 50 : mapHeight * 0.2, mapHeight * 0.6)
 }
+
+/** Room above the highest pin for its card, below the search box. Less when the map is short. */
+export const cardInset = (mapHeight: number) => Math.max(112, Math.min(300, mapHeight - chatInset(mapHeight) - 160))

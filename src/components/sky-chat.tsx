@@ -88,7 +88,7 @@ function TurnView({ turn, step, sky }: { turn: Turn; step: Message | null; sky: 
           ))}
         </ul>
       )}
-      {!step && missing.length > 0 && spots.length < 3 && <p className="text-xs text-muted-foreground">{t("Couldn't find on the map: {names}", { names: missing.join(", ") })}</p>}
+      {!step && missing.length > 0 && (spots.length < 3 || spots.every((s) => s.added)) && <p className="text-xs text-muted-foreground">{t("Couldn't find on the map: {names}", { names: missing.join(", ") })}</p>}
       {!step && !error && planned > 0 && spots.length === 0 && missing.length === 0 && <p className="text-xs text-muted-foreground">{t("Everything Sky found is already in your trip.")}</p>}
       <div role="status" className="empty:hidden">
         {step ? (

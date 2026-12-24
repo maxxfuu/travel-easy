@@ -127,6 +127,7 @@ test("someone else's itinerary doesn't exist", async () => {
       ["PUT", "/trip", trip()],
       ["POST", "/categories", { id: "x", name: "X", color: "#000000" }],
       ["PATCH", "/categories/eat", { name: "X" }],
+      ["PUT", "/categories/eat/places", { placeIds: [] }],
       ["DELETE", "/categories/eat"],
       ["POST", "/places", { place: place("x") }],
       ["PATCH", "/places/a", { name: "X" }],
@@ -213,6 +214,18 @@ test("stops and routes", async () => {
   await refused(404, "PUT", "/one/days/nope/stops/a")
   await refused(404, "PUT", "/one/days/nope/stops", { placeIds: [] })
   expect(await ok("PUT", "/one/days/d2/route", { placeIds: [], legs: [] })).toEqual({ id: "d2", name: "Second", date: "", placeIds: ["c", "a", "b"] })
+})
+
+test("putting a category's places in another order moves nothing else", async () => {
+  await ok("POST", "", { id: "one", name: null }, 201)
+  for (const [id, categoryId] of [["a", "eat"], ["x", "stays"], ["b", "eat"], ["c", "eat"]]) await ok("POST", "/one/places", { place: { ...place(id), categoryId } }, 201)
+  const order = async () => (await ok<FullItinerary>("GET", "/one")).places.map((p) => p.id).join("")
+  for (let i = 0; i < 2; i++) expect(await ok("PUT", "/one/categories/eat/places", { placeIds: ["c", "a", "b"] })).toEqual({ placeIds: ["c", "a", "b"] })
+  expect(await order()).toBe("cxab")
+  // Another device added b, moved x here and deleted "gone" meanwhile.
+  await ok("PUT", "/one/categories/eat/places", { placeIds: ["a", "x", "gone", "c"] })
+  expect(await order()).toBe("axcb")
+  await refused(404, "PUT", "/one/categories/nope/places", { placeIds: [] })
 })
 
 test("every change moves updatedAt; requests that change nothing don't", async () => {

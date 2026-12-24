@@ -48,7 +48,7 @@ export function CategoryDialog({
         >
           <DialogHeader>
             <DialogTitle>{t(initial ? "Edit category" : "New category")}</DialogTitle>
-            <DialogDescription>{t("Group your pins, e.g. “Destinations”, “Places to Stay” or “Restaurants”.")}</DialogDescription>
+            <DialogDescription>{t("Group your pins, e.g. “Destinations”, “Accommodations” or “Restaurants”.")}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
             <Label htmlFor="category-name">{t("Name")}</Label>

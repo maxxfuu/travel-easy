@@ -34,36 +34,28 @@ export function FilterChip({
 }
 
 /**
- * How many sixths of a row each chip takes, so every row is full: `most` to a row, and when they don't divide
- * evenly, the rows with one fewer come first (4 is 2 + 2, 5 is 2 + 3).
+ * How many sixths of a row each chip takes, so every row is full: three to a row, and when they don't divide
+ * evenly, the rows with two come first (4 is 2 + 2, 5 is 2 + 3).
  */
-function widths(count: number, most: 2 | 3) {
+function widths(count: number) {
   if (count === 1) return [6]
-  const rows = Math.ceil(count / most)
-  const loose = (rows * most - count) * (most - 1)
-  return Array.from({ length: count }, (_, i) => (i < loose ? 6 / (most - 1) : 6 / most))
+  const loose = (Math.ceil(count / 3) * 3 - count) * 2
+  return Array.from({ length: count }, (_, i) => (i < loose ? 3 : 2))
 }
 
-/** Chips in full-width rows of up to three. */
+/** Chips in full-width rows. */
 export function ChipRows({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
   const chips = Children.toArray(children) as React.ReactElement<{ children: React.ReactNode }>[]
-  const wide = widths(chips.length, 3)
-  // Three long names don't fit across a narrow sidebar.
+  const wide = widths(chips.length)
+  // Long names would be cut off in equal columns, so there each chip is as wide as its name, and a bit more to fill the row.
   const long = chips.some((c) => typeof c.props.children === "string" && c.props.children.length > 9)
-  const narrow = long ? widths(chips.length, 2) : wide
   return (
-    <div className="@container" role="group" aria-label={label}>
-      <div className={cn("grid grid-cols-6 gap-1.5", className)}>
-        {chips.map((chip, i) => (
-          <div
-            key={chip.key}
-            style={{ "--narrow": narrow[i], "--wide": wide[i] } as React.CSSProperties}
-            className="grid [grid-column:span_var(--narrow)] @[22rem]:[grid-column:span_var(--wide)]"
-          >
-            {chip}
-          </div>
-        ))}
-      </div>
+    <div role="group" aria-label={label} className={cn("gap-1.5", long ? "flex flex-wrap" : "grid grid-cols-6", className)}>
+      {chips.map((chip, i) => (
+        <div key={chip.key} className={cn("grid", long && "max-w-full min-w-0 flex-auto")} style={long ? undefined : { gridColumn: `span ${wide[i]}` }}>
+          {chip}
+        </div>
+      ))}
     </div>
   )
 }

@@ -122,6 +122,7 @@ describe("the browser", () => {
     expect(nameOfChange("PATCH", "/itineraries/a/days/b")).toBe("day changed")
     expect(nameOfChange("PUT", "/itineraries/a/days/b/stops/c")).toBe("stop added")
     expect(nameOfChange("PUT", "/itineraries/a/days/b/route")).toBe("route added")
+    expect(nameOfChange("PUT", "/itineraries/a/categories/b/places")).toBe("places sorted")
     expect(nameOfChange("PATCH", "/me/settings")).toBeNull()
   })
 })

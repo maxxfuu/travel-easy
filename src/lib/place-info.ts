@@ -142,16 +142,11 @@ async function fetchWikipedia(place: Place, signal: AbortSignal): Promise<PlaceI
     }
   }
   // 1. Articles geotagged near the pin, matched by name.
-  const nearby = await query(
-    `generator=geosearch&ggscoord=${place.lat}%7C${place.lng}&ggsradius=1000&ggslimit=20`,
-    signal,
-  )
-  let page = best(place, nearby, 1.5)
-  // 2. Search by name, but only accept results close to the pin.
-  if (!page) {
-    const searched = await query(`generator=search&gsrsearch=${encodeURIComponent(place.name)}&gsrlimit=5`, signal)
-    page = best(place, searched, 5)
-  }
+  const nearby = query(`generator=geosearch&ggscoord=${place.lat}%7C${place.lng}&ggsradius=1000&ggslimit=20`, signal)
+  // 2. By name, but only accepting results close to the pin. Asked at the same time, as someone is waiting.
+  const searched = query(`generator=search&gsrsearch=${encodeURIComponent(place.name)}&gsrlimit=5`, signal)
+  searched.catch(() => {}) // Only matters if it's needed.
+  const page = best(place, await nearby, 1.5) ?? best(place, await searched, 5)
   return page ? inLanguage(toInfo(page), page.title, signal) : EMPTY
 }
 
@@ -247,11 +242,13 @@ async function fetchPlaceInfo(place: Place, signal: AbortSignal, nearby = false)
     // The site may only have been slow, so what's found instead isn't kept for good.
     return { ...(await fetchPlaceInfo({ ...place, website: undefined }, signal, nearby)), cacheable: false }
   }
+  // Asked for right away, in case Wikipedia has none. With Google there's nearly always a photo of the place itself.
+  const onCommons = fetchCommonsPhoto(place, signal, nearby && !useGoogle)
+  onCommons.catch(() => {}) // Handled below, if it's needed.
   const info = await fetchWikipedia(place, signal)
   if (info.image) return { info, cacheable: true }
   let cacheable = true
-  // With Google there's nearly always a photo of the place itself.
-  const commons = (p: Place, s: AbortSignal) => fetchCommonsPhoto(p, s, nearby && !useGoogle)
+  const commons = () => onCommons
   const sources = useGoogle ? [commons, findGooglePhoto] : [commons]
   for (const source of sources) {
     try {
@@ -271,7 +268,8 @@ async function fetchRestaurantInfo(place: Place, signal: AbortSignal): Promise<{
     signal.throwIfAborted()
     return null
   })
-  if (!yelp) return { ...(await fetchPlaceInfo(place, signal)), cacheable: false }
+  // The same photo as before it was saved as a restaurant, which may still be here.
+  if (!yelp) return { info: await loadPlaceInfo(place, {}, signal), cacheable: false }
   const info = await fetchWikipedia(place, signal).catch(() => {
     signal.throwIfAborted()
     return EMPTY
@@ -302,9 +300,26 @@ function readCache(): Record<string, PlaceInfo> {
 /** Cache by name + rounded position, so renaming a place looks it up again. */
 const cacheKey = (p: Place) => `${p.name}@${p.lat.toFixed(4)},${p.lng.toFixed(4)}${p.wikidata ? `#${p.wikidata}` : ""}${p.website ? "#site" : ""}${getLang() === "en" ? "" : `#${locale()}`}`
 
+type Options = { restaurant?: boolean; nearby?: boolean }
+const keyFor = (place: Place, { restaurant, nearby }: Options) => cacheKey(place) + (restaurant ? "#restaurant" : "") + (nearby ? "#nearby" : "")
+
+/** Looks up a photo and description for a place, and keeps them for `usePlaceInfo`. */
+export async function loadPlaceInfo(place: Place, options: Options, signal: AbortSignal): Promise<PlaceInfo> {
+  const key = keyFor(place, options)
+  const kept = readSession(key) ?? readCache()[key]
+  if (kept) return kept
+  const { info, cacheable } = await (options.restaurant ? fetchRestaurantInfo(place, signal) : fetchPlaceInfo(place, signal, options.nearby))
+  if (cacheable) {
+    const cache = readCache()
+    cache[key] = info
+    localStorage.setItem(CACHE_KEY, JSON.stringify(cache))
+  } else session.set(key, { info, at: Date.now() })
+  return info
+}
+
 /** Looks up (and caches) a photo and description for a place. `undefined` while loading. */
 export function usePlaceInfo(place: Place, { restaurant = false, enabled = true, nearby = false } = {}): PlaceInfo | undefined {
-  const key = cacheKey(place) + (restaurant ? "#restaurant" : "") + (nearby ? "#nearby" : "")
+  const key = keyFor(place, { restaurant, nearby })
   const [state, setState] = useState<{ key: string; info: PlaceInfo | undefined }>(() => ({
     key,
     info: readSession(key) ?? readCache()[key],
@@ -314,18 +329,8 @@ export function usePlaceInfo(place: Place, { restaurant = false, enabled = true,
   useEffect(() => {
     if (!enabled || readSession(key) || readCache()[key]) return
     const ctrl = new AbortController()
-    const lookUp = restaurant ? fetchRestaurantInfo(place, ctrl.signal) : fetchPlaceInfo(place, ctrl.signal, nearby)
-    lookUp
-      .then(({ info: result, cacheable }) => {
-        if (cacheable) {
-          const cache = readCache()
-          cache[key] = result
-          localStorage.setItem(CACHE_KEY, JSON.stringify(cache))
-        } else {
-          session.set(key, { info: result, at: Date.now() })
-        }
-        setState({ key, info: result })
-      })
+    loadPlaceInfo(place, { restaurant, nearby }, ctrl.signal)
+      .then((result) => setState({ key, info: result }))
       .catch(() => {
         if (!ctrl.signal.aborted) setState({ key, info: EMPTY })
       })

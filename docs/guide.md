@@ -3,7 +3,7 @@
 Everything the planner does, and the optional keys that add to it. For a quick look, see the [README](../README.md).
 
 Plan a trip on a map: search or paste a location, drop a pin, and file it under a category
-(e.g. **Destinations**, **Places to Stay**, **Places to Eat**) so you can see where you're staying relative to where you're going.
+(e.g. **Destinations**, **Accommodations**, **Restaurants**) so you can see where you're staying relative to where you're going.
 
 ```bash
 npm install
@@ -17,8 +17,9 @@ delete that folder to start over. Google, Apple and password reset emails need k
 `.env.example` lists the names.
 
 - **Search / paste** — the box at the top of the map takes place names, addresses, `lat, lng` pairs, or Google Maps links (pasting searches immediately).
+- **Click the map** — with a Google key, click any place on the map to see its card and save it. Clicking a pin again closes its card, and hovering over one of Sky's pins shows it.
 - **Categories** — create, rename, recolour and delete; filter the map and list by category with the chips.
-- **Drag and drop** — drag a place onto another category in the sidebar to move it.
+- **Drag and drop** — drag a place in the sidebar to put it in another spot or another category. On a phone or with the keyboard, its ⋯ menu moves it up, down or to a category.
 - **Photos** — from Wikipedia and Wikimedia Commons, plus Google Maps photos (restaurants, shops) with a Google key.
 - **Notes** — write anything about a place from its ⋯ menu.
 - **Stays** — suggests the best areas to stay for your saved places and days, says why, and outlines each on the map (everywhere within a 12 minute walk of its station) with its
@@ -43,7 +44,7 @@ delete that folder to start over. Google, Apple and password reset emails need k
 
 ## Hotel prices
 
-Press + on a hotel to add it to Places to Stay and to the end of each day you'd sleep there.
+Press + on a hotel to add it to Accommodations and to the end of each day you'd sleep there.
 
 Stays shows hotels with live prices for your dates, from trivago's public search service (no key). Filter by price, guest
 rating, stars, free cancellation, breakfast and more; prices follow your days' dates unless you pick others. `api/stays.ts` asks trivago:
@@ -91,7 +92,9 @@ the server (`server/fares.ts`). For the live site, add it in Vercel too: [Going 
 
 Sky finds places that people recommend on TikTok, YouTube and Instagram, and pins them on the map. Each itinerary has its
 own chats, kept in the browser until they're deleted or you log out. Ask for a place by name ("take me to Morrison Academy in Taichung") and it goes straight to the map, without searching
-what people post. **Past chats** opens an earlier one. Sky remembers the last 30 questions of a chat, and reads images, PDFs and text files.
+what people post. Tell it to add places ("add the second one to day 2") and they're saved. Ask it to plan ("plan 3 days in Osaka", up to 7 days) and it makes a category for the trip,
+fills your days with sights, lunch and dinner, and works out the routes, while the sidebar shows them come in one by one. Ask for something more ("now add a nice restaurant") and it picks one that fits the plan, on the right day.
+Places that usually need a reservation are flagged; the ⋯ menu marks them as reserved. **Past chats** opens an earlier one. Sky remembers the last 30 questions of a chat, and reads images, PDFs and text files.
 
 1. Create a key in [Google AI Studio](https://aistudio.google.com), with billing on: Google may use what's sent with a free key to improve its products.
    Set a spending limit there too.

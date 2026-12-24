@@ -273,14 +273,15 @@ test("waiting changes can be put on top of a trip that already has them", async 
     { method: "PATCH", path: "/itineraries/i/places/p1", body: { notes: null, meal: "dinner" } },
     { method: "PUT", path: "/itineraries/i/days/d1/stops", body: { placeIds: ["p2", "p1"] } },
     { method: "PUT", path: "/itineraries/i/days/d1/stops/p3" },
+    { method: "PUT", path: `/itineraries/i/categories/${place.categoryId}/places`, body: { placeIds: ["p3", "gone", "p1"] } },
     { method: "DELETE", path: "/itineraries/i/places/p2" },
     { method: "DELETE", path: "/itineraries/other/places/p1" },
   ]
   const start = newItinerary({ id: "i", name: null, trip: toTrip(OLD_TRIP) })
   const once = changes.reduce<FullItinerary>(applyChange, start)
   expect(once.name).toBe("Japan")
-  expect(once.places.map((p: { id: string }) => p.id)).toEqual(["p1", "p3"])
-  expect(once.places[0]).not.toHaveProperty("notes")
+  expect(once.places.map((p: { id: string }) => p.id)).toEqual(["p3", "p1"])
+  expect(once.places[1]).not.toHaveProperty("notes")
   expect(once.days).toMatchObject([{ placeIds: ["p1", "p3"], legs: [] }, { placeIds: ["p3"] }])
   expect(changes.reduce<FullItinerary>(applyChange, once)).toEqual(once)
 })
@@ -648,6 +649,9 @@ describe("with an account", () => {
     // Also with the colors from before they changed.
     const colors = ["#3b82f6", "#f59e0b", "#10b981"]
     expect(isBlank(blank("a", { categories: FIRST_CATEGORIES.map((c, i) => ({ ...c, color: colors[i] })) }))).toBe(true)
+    // And with the names from before.
+    const names = ["Destinations", "Places to Stay", "Places to Eat"]
+    expect(isBlank(blank("a", { categories: FIRST_CATEGORIES.map((c, i) => ({ ...c, name: names[i] })) }))).toBe(true)
     expect(isBlank(blank("a", { name: "Japan" }))).toBe(false)
     expect(isBlank(blank("a", { categories: [{ ...FIRST_CATEGORIES[0], name: "Sights" }, ...FIRST_CATEGORIES.slice(1)] }))).toBe(false)
 
