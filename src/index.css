@@ -341,15 +341,27 @@
 .gm-style .gm-style-iw-tc::after {
   background: var(--popover);
 }
+/* Google only has a margin at the top and left, as its scrollbars fill the other sides. */
+.gm-style .gm-style-iw-c {
+  padding: 12px !important;
+}
 .gm-style .gm-style-iw-d {
   color: var(--popover-foreground);
+  /* Google always leaves room for two scrollbars, and paints them white. Only when there's more to see, and in our colors. */
+  overflow: hidden auto !important;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 50%, transparent) transparent;
+}
+/* For browsers that don't know scrollbar-color. */
+.gm-style .gm-style-iw-d::-webkit-scrollbar-track,
+.gm-style .gm-style-iw-d::-webkit-scrollbar-track-piece {
+  background: transparent !important;
 }
 
 /* Google leaves its cards narrower than the map, and cuts off what doesn't fit. This one sizes itself. */
 .gm-style .gm-style-iw-c:has([data-spot-card]) {
   max-width: none !important;
   max-height: none !important;
-  padding: 12px !important;
 }
 
 .gm-style .gm-style-iw-d:has([data-spot-card]) {
