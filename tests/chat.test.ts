@@ -79,7 +79,7 @@ describe("with keys", () => {
     area: { name: "Osaka", lat: 34.69, lng: 135.5, radiusKm: 15, language: "ja" },
     add: { places: [] as object[], category: "" },
     more: { count: 0, kind: "food", day: 0, category: "" },
-    wholeTrip: { days: 0, name: "", start: "" },
+    wholeTrip: { days: 0, name: "", start: "", outline: [] as object[] },
     searches: [
       { platform: "tiktok", query: "難波 ラーメン" },
       { platform: "youtube", query: "Osaka ramen" },
@@ -350,18 +350,44 @@ describe("with keys", () => {
     expect(asked.monid).toEqual([])
   })
 
-  test("plans a whole trip, with links only from the posts, and seven days at most", async () => {
-    const stop = (post: number, day: number, meal = "") => ({ ...pick(post), day, meal, spare: false })
-    const asked = services([
-      gemini({ ...fresh(), wholeTrip: { days: 30, name: "A month in Osaka", start: "soon" } }),
-      gemini({ answer: "Slow days.", stops: [stop(-1, 1), stop(0, 1, "lunch"), stop(1, 7, "dinner"), stop(0, 8)] }),
-    ])
-    const events = await eventsOf(await who.post("/chat", QUESTION))
-    expect(events).toContainEqual(expect.objectContaining({ type: "trip", name: "A month in Osaka", days: 7, start: "" }))
-    expect(events.flatMap((e) => (e.type === "stop" ? [[e.stop.day, e.stop.meal, e.stop.spot.source?.platform]] : []))).toEqual([[1, null, undefined], [1, "lunch", "tiktok"], [7, "dinner", "youtube"]])
-    expect(words(events)).toBe("Slow days.")
-    expect(events.at(-1)).toEqual({ type: "done" })
-    expect(asked.gemini).toHaveLength(2)
+  describe("a whole trip", () => {
+    const stop = (name: string, more = {}) => ({ ...pick(-1), name, meal: "", spare: false, instead: "", ...more })
+    const outline = Array.from({ length: 7 }, (_, i) => ({ where: `Part ${i + 1}`, about: "Food" }))
+    const stops = (events: SkyEvent[]) => events.flatMap((e) => (e.type === "stop" ? [e.stop] : []))
+    const names = (events: SkyEvent[]) => stops(events).map((s) => `${s.day} ${s.spot.name}${s.spare ? " (spare)" : ""}`)
+
+    test("plans each day by itself, seven at most, with links only from the posts", async () => {
+      const day = (n: number) => gemini({ answer: `Day ${n}.`, stops: [stop(`Sight ${n}`), stop(`Lunch ${n}`, { post: 0, meal: "lunch" })] })
+      const asked = services([gemini({ ...fresh(), wholeTrip: { days: 30, name: "A month in Osaka", start: "soon", outline } }), ...Array.from({ length: 7 }, (_, i) => day(i + 1))])
+      const events = await eventsOf(await who.post("/chat", QUESTION))
+      expect(events).toContainEqual(expect.objectContaining({ type: "trip", name: "A month in Osaka", days: 7, start: "" }))
+      expect(names(events)).toEqual(Array.from({ length: 7 }, (_, i) => [`${i + 1} Sight ${i + 1}`, `${i + 1} Lunch ${i + 1}`]).flat())
+      expect(stops(events).slice(0, 2).map((s) => [s.meal, s.spot.source?.platform])).toEqual([[null, undefined], ["lunch", "tiktok"]])
+      expect(words(events)).toBe("Day 1. Day 2. Day 3. Day 4. Day 5. Day 6. Day 7.")
+      expect(events.at(-1)).toEqual({ type: "done" })
+      expect(asked.gemini).toHaveLength(8)
+      const sent = asked.gemini.slice(1).map((body) => JSON.parse(JSON.parse(body).contents[0].parts[0].text))
+      expect(sent.map((s) => s.dayToPlan)).toEqual([1, 2, 3, 4, 5, 6, 7])
+      expect(sent[0].outline).toHaveLength(7)
+      // The first is done by the time the last starts.
+      expect(sent[6].alreadyPicked).toContain("Sight 1")
+    })
+
+    test("a place another day has already makes way for its spare, at the same point", async () => {
+      services([
+        gemini({ ...fresh(), wholeTrip: { days: 2, name: "Osaka", start: "", outline: outline.slice(0, 2) } }),
+        gemini({ answer: "One.", stops: [stop("Osaka Castle"), stop("Ramen A")] }),
+        gemini({ answer: "Two.", stops: [stop("Park"), stop("OSAKA  castle"), stop("Dinner"), stop("Shrine", { spare: true, instead: "OSAKA  castle" }), stop("Ramen A", { spare: true, instead: "Dinner" })] }),
+      ])
+      expect(names(await eventsOf(await who.post("/chat", QUESTION)))).toEqual(["1 Osaka Castle", "1 Ramen A", "2 Park", "2 Shrine", "2 Dinner"])
+    })
+
+    test("when a day fails, the others still come before it says so", async () => {
+      services([gemini({ ...fresh(), wholeTrip: { days: 3, name: "Osaka", start: "", outline } }), gemini({ answer: "", stops: [stop("A")] }), new Response("", { status: 400 }), gemini({ answer: "", stops: [stop("C")] })])
+      const events = await eventsOf(await who.post("/chat", QUESTION))
+      expect(names(events)).toEqual(["1 A", "3 C"])
+      expect(events.at(-1)!.type).toBe("error")
+    })
   })
 
   test("something new in a plan is picked for them, with spares, and never a list", async () => {
