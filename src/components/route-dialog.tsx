@@ -6,9 +6,9 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { TravelLegNote } from "@/components/travel-leg"
 import { getSettings, saveSettings } from "@/lib/library"
-import { isFoodCategory } from "@/lib/meals"
-import { isNight, planMeals, type PlannedMeal } from "@/lib/meal-guess"
-import { formatClock, formatMinutes, planRoute, type RoutePlan, type StopKind } from "@/lib/route"
+import { bestRoute } from "@/lib/best-route"
+import type { PlannedMeal } from "@/lib/meal-guess"
+import { formatClock, formatMinutes, type RoutePlan } from "@/lib/route"
 import type { Category, Day, Place, TravelLeg } from "@/lib/types"
 import { msg, t, tr } from "@/lib/i18n"
 
@@ -42,16 +42,10 @@ export function RouteDialog({
     const ctrl = new AbortController()
     const onProgress = (m: string) => !ctrl.signal.aborted && setProgress(m)
     const run = async () => {
-      const category = (p: Place) => input.categories.find((c) => c.id === p.categoryId)
-      // Sky puts a whole trip in one category, and says which places are for a meal.
-      const food = input.stops.filter((p) => isFoodCategory(category(p)) || chosenMeals[p.id] || (isNight(p) && p.categoryId !== "stays") || (p.meal && p.categoryId !== "destinations" && p.categoryId !== "stays"))
-      onProgress(msg("Working out which meal each food place suits…"))
-      const planned = await planMeals(food.map((p) => (chosenMeals[p.id] ? { ...p, meal: chosenMeals[p.id] } : p)), ctrl.signal)
-      const kinds = input.stops.map((p): StopKind => planned.get(p.id)?.meal ?? (p.categoryId === "stays" ? "stay" : "sight"))
-      const result = await planRoute(input.stops, { date: input.date, kinds, bikes, signal: ctrl.signal, onProgress })
+      const { plan, meals } = await bestRoute(input.stops, { date: input.date, categories: input.categories, bikes, chosenMeals, signal: ctrl.signal, onProgress })
       if (ctrl.signal.aborted) return
-      setMeals(planned)
-      setPlan(result)
+      setMeals(meals)
+      setPlan(plan)
     }
     run()
       .catch((e: Error) => {

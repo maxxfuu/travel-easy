@@ -1,66 +1,122 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { useHotels } from "@/hooks/use-hotels"
-import { countFilters, loadFilters, saveFilters, type StayFilters } from "@/lib/hotels"
+import { countFilters, findHotels, hotelQuery, loadFilters, rankHotels, saveFilters, type StayFilters } from "@/lib/hotels"
+import { getTrip } from "@/lib/library"
+import type { StayTools } from "@/lib/sky-tools"
 import { suggestRegions, type Region } from "@/lib/stay"
-import type { TravelStore } from "@/lib/store"
+import type { Category, Day, Place } from "@/lib/types"
 import { msg, t } from "@/lib/i18n"
 
+type Dates = Record<string, { checkIn: string; checkOut: string }>
+
 /** Suggested areas to stay, kept while the app is open so switching tabs doesn't look them up again. */
-export function useStay({ places, days, categories }: TravelStore) {
+export function useStay() {
   const [regions, setRegions] = useState<Region[] | null>(null)
   const [regionId, setRegionId] = useState<string | null>(null)
+  /** All areas together on the map, until one is chosen. */
+  const [isWide, setWide] = useState(false)
   const [stayId, setStayId] = useState<string | null>(null)
   const [progress, setProgress] = useState<string | null>(null)
   const [filters, setFilters] = useState(loadFilters)
   /** Dates picked by hand for a city, instead of the ones its days have. */
-  const [dates, setDates] = useState<Record<string, { checkIn: string; checkOut: string }>>({})
+  const [dates, setDates] = useState<Dates>({})
   const running = useRef<AbortController | null>(null)
   useEffect(() => () => running.current?.abort(), [])
 
-  const suggest = async () => {
+  /** What's set by now, for Sky: its answer goes on for longer than one render. */
+  const now = useRef({ regions: [] as Region[], open: null as Region | null, filters, dates })
+
+  const changeFilters = (f: StayFilters) => {
+    now.current.filters = f
+    setFilters(f)
+    saveFilters(f)
+  }
+  const changeDates = (base: string, checkIn: string, checkOut: string) => {
+    now.current.dates = { ...now.current.dates, [base]: { checkIn, checkOut } }
+    setDates(now.current.dates)
+  }
+  const open = (id: string) => {
+    setWide(false)
+    setRegionId(id)
+    setStayId(null)
+  }
+
+  /** Fails when the map data can't be reached, or once something else is looked for. */
+  const look = async (stop?: AbortSignal): Promise<Region[]> => {
     running.current?.abort()
     const ctrl = new AbortController()
     running.current = ctrl
+    const signal = stop ? AbortSignal.any([ctrl.signal, stop]) : ctrl.signal
     setStayId(null)
     setProgress(msg("Looking at your places…"))
     try {
-      await suggestRegions(places, days, categories, ctrl.signal, setProgress, (found) => {
+      const { places, days, categories } = getTrip()
+      let all: Region[] = []
+      await suggestRegions(places as Place[], days as Day[], categories as Category[], signal, setProgress, (found) => {
+        all = found
+        now.current.regions = found
         setRegions(found)
+        setWide(new Set(found.map((r) => r.base)).size > 1)
         // Show the first area straight away, and keep whichever one is being looked at after that.
         setRegionId((id) => (found.some((r) => r.id === id) ? id : (found[0]?.id ?? null)))
       })
-    } catch {
-      if (ctrl.signal.aborted) return
-      toast.error(t("Couldn't reach the map data. Try again in a minute."))
+      return all
+    } finally {
+      // Not when another search took over.
+      if (running.current === ctrl) setProgress(null)
     }
-    setProgress(null)
+  }
+  const suggest = async () => {
+    const mine = look()
+    const ctrl = running.current
+    await mine.catch(() => {
+      if (!ctrl?.signal.aborted) toast.error(t("Couldn't reach the map data. Try again in a minute."))
+    })
   }
 
   const dated = useMemo(() => regions?.map((r) => ({ ...r, ...dates[r.base] })) ?? null, [regions, dates])
   const { region, status } = useHotels(dated?.find((r) => r.id === regionId) ?? null, filters, countFilters(filters) > 0)
+  useEffect(() => {
+    now.current.open = region
+  }, [region])
+
+  const [tools] = useState(
+    (): StayTools => ({
+      now: () => ({ ...now.current, regions: now.current.regions.map((r) => ({ ...r, ...now.current.dates[r.base] })) }),
+      suggest: look,
+      setFilters: changeFilters,
+      setDates: (region, checkIn, checkOut) => {
+        changeDates(region.base, checkIn, checkOut)
+        return { ...region, checkIn, checkOut }
+      },
+      hotels: async (region, signal) => {
+        const { filters } = now.current
+        const query = hotelQuery(region, filters)
+        return query ? rankHotels(await findHotels(query, signal), region, filters.sort) : null
+      },
+      open: (id) => (id ? open(id) : setWide(true)),
+    }),
+  )
 
   return {
     regions: dated,
     /** The chosen area, with hotels and prices once they're found. */
     region,
+    isWide,
     /** How the search for its hotels is going. */
     hotels: status,
     filters,
-    setFilters: (f: StayFilters) => {
-      setFilters(f)
-      saveFilters(f)
-    },
+    setFilters: changeFilters,
     /** For the whole city the chosen area is in. */
-    setDates: (checkIn: string, checkOut: string) => region && setDates((d) => ({ ...d, [region.base]: { checkIn, checkOut } })),
+    setDates: (checkIn: string, checkOut: string) => region && changeDates(region.base, checkIn, checkOut),
     stayId,
     progress,
     suggest,
-    selectRegion: (id: string) => {
-      setRegionId(id)
-      setStayId(null)
-    },
+    selectRegion: open,
     selectStay: setStayId,
+    /** For Sky. */
+    tools,
   }
 }
 

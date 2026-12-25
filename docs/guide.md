@@ -24,6 +24,8 @@ delete that folder to start over. Google, Apple and password reset emails need k
 - **Notes** — write anything about a place from its ⋯ menu.
 - **Stays** — suggests the best areas to stay for your saved places and days, says why, and outlines each on the map (everywhere within a 12 minute walk of its station) with its
   hotels, hostels and guest houses (OpenStreetMap). Airbnb opens on the same area and dates, and Google Hotels compares prices.
+  A trip across a whole region, like a week in Orange County, gets a few bases, each with its own nights in a row. Where most places have no trains nearby, it goes by car: areas are
+  around your places instead of stations, and reach as far as a 6 minute drive.
 - **What to order** — food places on the day cards show a dish to try with an example photo of it. The dish comes from your notes,
   then the one most mentioned in Google reviews (with a Google key), then the restaurant's name or OpenStreetMap cuisine.
 - **Meals** — places in a food category can be marked breakfast, lunch, dinner, a night out or not sure. Any other place can be marked as a night out too.
@@ -98,7 +100,10 @@ fills your days with sights, lunch and dinner, and works out the routes, while t
 Sky also changes what's there, when you ask: remove, move or swap places, reorder or swap days, rename things, or clear it all ("drop the museum and make day 2 lighter"). A place is only replaced once
 the new one is found on the map; otherwise the old one stays and the chat says so. **Undo**, in the chat, takes back everything the last answer changed, and leaves what you changed yourself.
 
-Ask for a hotel and Sky looks up live prices on trivago for your dates, up to twice a question. It shows a list, or puts the best one in if you say so. Prices may change, and booking is up to you.
+Sky can use the tabs like you do. "Make day 6 less of a zigzag" is the **Best route** button. "Where should I stay?" is **Suggest where to stay**, for the whole trip, and then "with a pool, under $350" sets the filters
+and "put the best one of each area in" saves them on their nights. "Open day 5" opens it, and "this day" or "the second hotel" is what's on your screen. It can do several after each other, and looks at what came of each.
+
+Ask for a hotel somewhere that isn't in your trip and Sky looks up live prices on trivago for your dates, in up to four parts of a region. It shows a list, or puts the best one in if you say so. Prices may change, and booking is up to you.
 Tell it what you want to spend ("keep it under $800 for the two of us") and it keeps that with the trip, estimates what places cost, and adds it all up. Only what's in the budget's currency is counted.
 
 Places that usually need a reservation are flagged; the ⋯ menu marks them as reserved. **Past chats** opens an earlier one. Sky remembers the last 30 questions of a chat, and reads images, PDFs and text files.

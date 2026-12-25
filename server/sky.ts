@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { Spot, TRIP_DAYS, TripStop, type AskSky, type Cost, type Money, type SkyEdit, type SkyEvent, type SkyHotel } from "../shared/api.js"
+import { Spot, TRIP_DAYS, TripStop, type AskSky, type Cost, type Money, type SkyEdit, type SkyEvent, type SkyHotel, type SkyTool } from "../shared/api.js"
 import type { Db } from "./db/client.js"
 import { askGemini, streamGemini, tokensIn, type Used } from "./gemini.js"
 import { spendingOf } from "../shared/spending.js"
@@ -8,6 +8,8 @@ import { ApiFailure, forLog } from "./http.js"
 import { inTurn } from "./in-turn.js"
 import { handleOnYouTube, PLATFORMS, searchPosts, UsedUp, type Post } from "./monid.js"
 import { asksForChange, isNamed, takesAway, talksOfHotels, talksOfMoney, whyKept } from "./sky-intent.js"
+import type { Leg } from "./sky-legs.js"
+import { screenFor, TOOL_RULES, toolFor, Use } from "./sky-tools.js"
 import { askedFor, canChange, categoryNamed, Change, dayNumbered, find, fitting, hotelFacts, makeChanges, makeEdit, MOST_EDITS, numberOf, putHotel, putIn, refIn, SAID, Sum, totalOf, tripOf, withNames, withRefs, type TripDay, type TripPlace } from "./sky-trip.js"
 
 /**
@@ -25,7 +27,11 @@ import { askedFor, canChange, categoryNamed, Change, dayNumbered, find, fitting,
  * it, like anything else someone does, so their plan and its limits count the same.
  *
  * The first step can take a few rounds: after a change that couldn't be done, or once hotel prices are in, Gemini gets
- * what came of it and goes on from there. Most questions take one. Adding up what it all costs is done by sky-trip.ts.
+ * what came of it and goes on from there. Most questions take one.
+ *
+ * What only the app can do, like working out a route or where to stay, it's asked to do with a "use". The browser then
+ * sends the same question again with the results, and Sky goes on with that: a leg, which doesn't count as a question.
+ * Adding up what it all costs is done by sky-trip.ts.
  */
 type Question = z.output<typeof AskSky>
 
@@ -50,7 +56,7 @@ const POSTS_EACH = 12
  * How many bytes go along with a question. Gemini is paid by how much it reads, and without our page someone could send
  * megabytes. What doesn't fit is left out, so a big trip still gets an answer.
  */
-const ROOM = { earlier: 30_000, places: 30_000, days: 20_000, textFiles: 60_000, notes: 8_000, categories: 6_000, done: 6_000 }
+const ROOM = { earlier: 30_000, results: 24_000, places: 30_000, days: 20_000, textFiles: 60_000, notes: 8_000, categories: 6_000, done: 6_000 }
 /** A PDF can be small and still have a thousand pages. This is about a hundred. */
 const FILE_TOKENS = 60_000
 
@@ -67,12 +73,15 @@ async function readable(files: Question["files"], signal: AbortSignal): Promise<
   return cut.filter((file) => file.data !== "")
 }
 
+/** Where a question is, and what gives the browser a pass to go on with it. Without this the app's tools aren't used. */
+export type Legs = { at: Leg; passFor: (leg: Leg) => string }
+
 /** Checks before the answer starts, while an error can still be a proper one. */
-export function askSky(db: Db, question: Question, left: AbortSignal, onUsed?: (used: Used) => void): AsyncGenerator<SkyEvent> {
+export function askSky(db: Db, question: Question, left: AbortSignal, onUsed?: (used: Used) => void, legs?: Legs): AsyncGenerator<SkyEvent> {
   const ready = !!process.env.GEMINI_API_KEY && !!process.env.MONID_API_KEY
   // Nobody using the real site should take the sample for an answer.
   if (!ready && process.env.VERCEL) throw new ApiFailure("unavailable", "Sky can't answer yet.")
-  return ready ? answer(db, question, AbortSignal.any([left, AbortSignal.timeout(TIMEOUT_MS)]), onUsed) : sampleAnswer(question)
+  return ready ? answer(db, question, AbortSignal.any([left, AbortSignal.timeout(TIMEOUT_MS)]), onUsed, legs) : sampleAnswer(question)
 }
 
 const IsoDate = z.iso.date()
@@ -163,10 +172,16 @@ A question can be both 1 and 3 ("take me to Morrison Academy and find lunch near
 
 /** How often Gemini may plan for one question. */
 const ROUNDS = 4
+/** Over all legs together, and how often it can have the app do something. */
+const ROUNDS_WITH_TOOLS = 7
+const MOST_LEGS = 4
+const MOST_TOOLS = 8
 /** A round that starts later than this is the last, so there's time left for a search and its answer. */
 const LAST_ROUND_MS = 18_000
 /** Prices are looked up this often at most for one question. */
 const HOTEL_SEARCHES = 2
+/** For a region, one for each part of it. */
+const HOTEL_SEARCHES_WIDE = 4
 
 const MOST_GUESTS = 16
 const NO_PRICES = "Hotels: prices can't be looked up right now. Say so, and don't give any."
@@ -215,6 +230,9 @@ const AgentPlan = Plan.extend({
   hotels: z.array(HotelSearch).optional().describe("Stays to look up live prices for."),
   again: z.boolean().optional().describe("True only if you need to see what came of this before you can finish."),
 })
+
+/** For pages that can also have the app do things. */
+const ToolPlan = AgentPlan.extend({ use: z.array(Use).optional().describe("What the app should do.") })
 
 const AGENT_RULES = `${PLAN_RULES}
 
@@ -360,10 +378,18 @@ function todayFor(theirs?: string) {
   return theirs && theirs >= yesterday && theirs <= tomorrow ? theirs : today
 }
 
-async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (used: Used) => void): AsyncGenerator<SkyEvent> {
+async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (used: Used) => void, legs?: Legs): AsyncGenerator<SkyEvent> {
   const from = Date.now()
   const agent = canChange(asked)
   const trip = tripOf(asked, ROOM)
+  /** Only a page that says what it shows can carry these out. */
+  const screen = agent && legs ? asked.screen : undefined
+  const { went } = asked
+  const results = fitting(went?.results ?? [], ROOM.results)
+  /** Names of hotels came in, which could say anything. */
+  const hasRead = went !== undefined && (results.some((r) => r.tool === "suggestStays" || r.tool === "findStays") || !!screen?.hotels.length)
+  /** Only the newest results come along whole, so that Sky knows later what it did already. */
+  const lately = results.map((r) => `Used ${r.tool}: ${r.result.slice(0, 400)}`)
   const about = {
     question: asked.question,
     // The latest matter most.
@@ -372,7 +398,7 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
     today: todayFor(asked.today),
   }
   /** What came of it so far, for Gemini. */
-  const done: string[] = []
+  const done: string[] = [...(went?.done ?? []), ...lately]
   const hotelsFound: object[] = []
   let people = asked.stay?.adults ?? 1
   const currencyOf = () => trip.budget?.currency ?? asked.stay?.currency ?? "USD"
@@ -384,6 +410,9 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
       people,
       ...(done.length > 0 && { done: fitting(done.toReversed(), ROOM.done).reverse() }),
       ...(hotelsFound.length > 0 && { hotelsFound }),
+      ...(screen && { screen: screenFor(trip, screen) }),
+      ...(results.length > 0 && { results }),
+      ...(went?.said && { said: went.said }),
       ...(held && { notYet: "The searches and hotel lookups of your last answer haven't started." }),
     }
 
@@ -391,8 +420,8 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
   yield { type: "step", step: "planning" }
   const files = await readable(asked.files, signal)
 
-  let plan!: z.output<typeof AgentPlan>
-  let saw = ""
+  let plan!: z.output<typeof ToolPlan>
+  let saw = went?.files ?? ""
   let reply = ""
   /** Of the changes that fit in one question. */
   let edited = 0
@@ -410,7 +439,7 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
   /** The refs of what was replaced. */
   const replaced = new Set<string>()
   /** How much was taken out of the trip. */
-  let taken = 0
+  let taken = legs?.at.taken ?? 0
   /** The slow part waits while something is put right, but only once. */
   let held = false
   let wasHeld = false
@@ -427,6 +456,10 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
   let onDay: number | null = null
   let toFind: TripPlace[] = []
   let searching = false
+  /** For the app, once everything before it is done. */
+  let using: SkyTool[] = []
+  const mostHotels = screen ? HOTEL_SEARCHES_WIDE : HOTEL_SEARCHES
+  const mostRounds = screen ? ROUNDS_WITH_TOOLS : ROUNDS
   let pricing: { key: string; result: ReturnType<typeof lookUp> }[] = []
 
   const note = (problems: string[]) => done.push(...problems.filter((p) => !done.includes(p)))
@@ -474,7 +507,7 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
       )
       if (hotels.length === 0) return `Hotels: none found from ${checkIn} to ${checkOut}${limits.length > 0 ? ` for at most ${Math.floor(Math.min(...limits))} ${currency} a night` : ""}.`
       const on = (search.days ?? []).flatMap((ref) => find(trip.days, ref) ?? []).filter((d) => d.id)
-      return { hotels: hotels.slice(0, Math.min(Math.max(search.count ?? (put ? HOTELS_BESIDE : HOTELS_SHOWN), 1), 10)), put: put ? { days: [...new Set(on)], old } : null, about: { adults, rooms }, remark }
+      return { hotels: hotels.slice(0, Math.min(Math.max(search.count ?? (put || pricing.length > 1 ? HOTELS_BESIDE : HOTELS_SHOWN), 1), 10)), put: put ? { days: [...new Set(on)], old } : null, about: { adults, rooms }, remark }
     } catch (e) {
       console.warn("sky: hotels:", forLog(e))
       return NO_PRICES
@@ -511,14 +544,17 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
     return problems
   }
 
-  for (let round = 1; ; round++) {
-    const last = round === ROUNDS || Date.now() - from > LAST_ROUND_MS
+  let round = legs?.at.rounds ?? 0
+  const first = round + 1
+  for (;;) {
+    round++
+    const last = round >= mostRounds || Date.now() - from > LAST_ROUND_MS
     // Once it wrote down what they show, reading them again would only cost more.
-    const read = round === 1 || !saw ? files : []
+    const read = round === first || !saw ? files : []
     const ask = { files: read, patienceMs: read.length ? 15_000 : 8_000, signal, onUsed }
     try {
       plan = agent
-        ? await askGemini({ ...ask, shape: AgentPlan, rules: AGENT_RULES, input: { ...about, trip: withRefs(trip), ...agentInput(), ...(round > 1 && { files: saw }), ...(last && { lastRound: true }) } })
+        ? await askGemini({ ...ask, shape: screen ? ToolPlan : AgentPlan, rules: screen ? AGENT_RULES + TOOL_RULES : AGENT_RULES, input: { ...about, trip: withRefs(trip), ...agentInput(), ...((round > 1 || saw) && { files: saw }), ...(last && { lastRound: true }) } })
         : await askGemini({ ...ask, shape: Plan, rules: PLAN_RULES, input: { ...about, trip: withNames(trip) } })
     } catch (e) {
       // What it did already stays done, so they should hear of it.
@@ -549,11 +585,14 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
     const before = [...trip.days]
     const problems: string[] = []
     const edits: SkyEdit[] = []
+    let may = false
+    /** Their question is enough for this, without a quote: nothing is lost, and one Undo takes it back. */
+    const canOrder = asksForChange(asked)
     toFind = []
     if (agent) {
       const isQuoted = askedFor(asked.question, plan.asked)
       const mentioned = [...(plan.edits ?? []).flatMap((e) => e.places ?? []), ...(plan.replace ?? []).map((r) => r.old)].flatMap((ref) => find(trip.places, ref)?.name ?? [])
-      const may = isQuoted && asksForChange(asked, mentioned)
+      may = isQuoted && asksForChange(asked, mentioned)
       mayPut = isQuoted && (may || talksOfHotels(asked))
       const replace = days >= 1 ? [] : (plan.replace ?? []).filter((r) => !already.has(`replace ${r.old}`)).slice(0, MOST_MORE).map((r) => ({ by: r.by.trim(), ref: r.old, old: find(trip.places, r.old) }))
       const going = new Set([...replace.map((r) => r.old), ...(plan.hotels ?? []).filter((h) => h.put && mayPut).map((h) => find(trip.places, h.replaces))])
@@ -563,7 +602,7 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
         const places = change.places?.filter((ref) => !replaced.has(refIn(ref) ?? "") && (!going.has(find(trip.places, ref)) || !find(trip.places, ref)))
         return places?.length === 0 && change.places?.length ? [] : [{ ...change, places }]
       })
-      const isRead = hotelsFound.length > 0
+      const isRead = hasRead || hotelsFound.length > 0
       let changes = wanted.filter((change) => !already.has(JSON.stringify(change)))
       const puts = (plan.hotels ?? []).some((h) => h.put && !already.has(JSON.stringify(h)))
       if ((!may && (changes.length > 0 || replace.length > 0)) || (!mayPut && puts)) {
@@ -664,12 +703,26 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
     const hotels = agent && !held ? (plan.hotels ?? []).map((h) => (h.put && !mayPut ? { ...h, put: false } : h)) : []
     problems.push(...new Set(hotels.flatMap((h) => inVain.get(JSON.stringify(h)) ?? [])))
     const stays = hotels.filter((h) => !already.has(JSON.stringify(h)))
-    const looking = stays.slice(0, HOTEL_SEARCHES - lookups)
-    if (looking.length < stays.length) problems.push(`Hotels: prices can only be looked up ${HOTEL_SEARCHES} times for one question. Go on with what you have.`)
+    const looking = stays.slice(0, mostHotels - lookups)
+    if (looking.length < stays.length) problems.push(`Hotels: prices can only be looked up ${mostHotels} times for one question. Go on with what you have.`)
     if (looking.length > 0) {
       for (const h of looking) already.add(JSON.stringify(h))
       yield { type: "step", step: "pricing" }
       pricing = looking.map((h) => ({ key: JSON.stringify(h), result: lookUp(h, h.put, looking.filter((x) => x.put).length) }))
+    }
+
+    // ---- What the app does ----
+    using = []
+    for (const use of (screen && !held && plan.use) || []) {
+      const tool = toolFor(trip, use, { may: canOrder, mayPut })
+      if (typeof tool === "string") problems.push(tool)
+      else if (using.length >= MOST_TOOLS) problems.push(`${use.tool}: At most ${MOST_TOOLS} tools at once.`)
+      // The last leg can only finish.
+      else if (tool.tool !== "show" && (last || (legs?.at.leg ?? 0) >= MOST_LEGS)) problems.push(`${use.tool}: There's no time left for this. Finish with what you have.`)
+      else {
+        using.push(tool)
+        if (tool.tool === "show") done.push(`Opened the ${tool.view} tab${use.ref ? ` at ${use.ref.slice(0, 20)}` : ""}.`)
+      }
     }
 
     // A search for places writes the answer itself, and hears what came of the rest.
@@ -682,6 +735,8 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
     searching = days >= 1 || count >= 1 || (plan.needsSearch && plan.searches.length > 0)
     if (searching) break
     problems.push(...(yield* showHotels()))
+    // The app does these first, and then Sky goes on.
+    if (using.some((u) => u.tool !== "show")) break
     lacking = problems.length > 0
     // The reply was written before it was known what came of this.
     const settled = !lacking && looking.length === 0
@@ -690,6 +745,17 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
       break
     }
     yield { type: "step", step: "planning" }
+  }
+
+  const goesOn = !!legs && using.some((u) => u.tool !== "show")
+  /** The very end. With `more`, what this leg did that isn't in "done" yet. */
+  function* finish(more: string[] = []): Generator<SkyEvent> {
+    note(more)
+    if (using.length > 0) {
+      const next = goesOn ? { token: legs.passFor({ ...legs.at, rounds: round, taken }), done: fitting(done.toReversed(), ROOM.done).reverse().map((d) => d.slice(0, 1000)).slice(-100) } : null
+      yield { type: "use", tools: using, next }
+    }
+    yield { type: "done" }
   }
 
   // ---- What the browser puts in the trip ----
@@ -708,6 +774,10 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
       if (stop) yield { type: "stop", stop }
     }
   }
+  if (!searching && goesOn) {
+    yield* finish(places.length > 0 ? [`Put in the trip: ${places.map((p) => p.name.slice(0, 80)).join(", ")}.`] : [])
+    return
+  }
   if (!searching) {
     const say = SAID[asked.language]
     const instead = [
@@ -715,7 +785,7 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
       ...(prices === "shown" ? [say.hotels] : prices === "failed" ? [say.noHotels] : prices === "unfit" ? [say.noneFit] : []),
     ].join(asked.language === "zh" ? "" : " ")
     yield { type: "answer", text: reply.trim() ? reply : instead }
-    yield { type: "done" }
+    yield* finish()
     return
   }
 
@@ -801,7 +871,9 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
       yield { type: "spots", area, spots: [spot] }
     }
   }
-  yield { type: "done" }
+  yield* finish([
+    days >= 1 ? `Planned ${days} whole days. What was found on the map is in the trip now.` : count >= 1 ? `Found ${count} new for the trip. What was found on the map is in it now.` : "Searched what people post, and showed them places to choose from.",
+  ])
 }
 
 const isPoint = ({ lat, lng }: { lat: number; lng: number }) => Math.abs(lat) <= 90 && Math.abs(lng) <= 180

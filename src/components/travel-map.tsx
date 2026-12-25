@@ -3,7 +3,7 @@ import L from "leaflet"
 import { setWorkerUrl } from "maplibre-gl"
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"
 import { maplibreGL } from "@maplibre/maplibre-gl-leaflet"
-import { MapContainer, Marker, Polygon, Polyline, Popup, useMap, useMapEvents } from "react-leaflet"
+import { MapContainer, Marker, Polygon, Polyline, Popup, Tooltip, useMap, useMapEvents } from "react-leaflet"
 import { MapCredits } from "@/components/map-credits"
 import { PlacePopupContent } from "@/components/map-shared"
 import type { FoundSpot } from "@/lib/sky"
@@ -238,18 +238,18 @@ function CameraController({
   return null
 }
 
-/** Frames the suggested area whenever a different one is chosen. */
-function RegionCamera({ region, bottomInset }: { region: Region; bottomInset: number }) {
+/** Frames the suggested area whenever a different one is chosen, or all of them. */
+function RegionCamera({ regions, bottomInset }: { regions: Region[]; bottomInset: number }) {
   const map = useMap()
   useEffect(() => {
-    const { north, south, east, west } = boundsOf(region.outline)
+    const { north, south, east, west } = boundsOf(regions.flatMap((r) => r.outline))
     map.flyToBounds([[south, west], [north, east]], {
       paddingTopLeft: [40, 84],
       paddingBottomRight: [40, 30 + bottomInset],
       duration: 0.8,
       animate: !skipMotion(),
     })
-  }, [map, region, bottomInset])
+  }, [map, regions, bottomInset])
   return null
 }
 
@@ -336,6 +336,9 @@ export function TravelMap({
   sidebarComing,
   bottomInset = 0,
   region,
+  regions,
+  isWide,
+  onSelectRegion,
   stayId,
   onSelectStay,
   onSelect,
@@ -361,6 +364,10 @@ export function TravelMap({
   bottomInset?: number
   /** Suggested area to stay, highlighted with its places to stay. */
   region: Region | null
+  /** All suggested areas, and whether to show them together. */
+  regions: Region[]
+  isWide: boolean
+  onSelectRegion: (id: string) => void
   stayId: string | null
   onSelectStay: (id: string) => void
   onSelect: (id: string | null) => void
@@ -379,6 +386,7 @@ export function TravelMap({
   }, [categories])
 
   const selected = places.find((p) => p.id === selectedId) ?? null
+  const framed = useMemo(() => (isWide ? regions : region ? [region] : []), [isWide, regions, region])
   const stay = region?.stays.find((s) => s.id === stayId) ?? null
   const routeLine = useMemo<L.LatLngTuple[]>(() => (route ?? []).map((p) => [p.lat, p.lng]), [route])
 
@@ -419,13 +427,23 @@ export function TravelMap({
 
       {region && (
         <>
-          <RegionCamera region={region} bottomInset={bottomInset} />
+          <RegionCamera regions={framed} bottomInset={bottomInset} />
           <Polygon
             key={region.id}
             positions={region.outline}
             interactive={false}
             pathOptions={{ color: PIN_RED, weight: 4, dashArray: "1 8", lineCap: "round", fillColor: PIN_RED, fillOpacity: 0.14 }}
           />
+          {regions.map((r) => r.id !== region.id && (
+            <Polygon
+              key={r.id}
+              positions={r.outline}
+              eventHandlers={{ click: () => onSelectRegion(r.id) }}
+              pathOptions={{ color: PIN_RED, weight: 2, dashArray: "1 6", lineCap: "round", opacity: 0.6, fillColor: PIN_RED, fillOpacity: 0.07 }}
+            >
+              <Tooltip direction="center">{r.name}</Tooltip>
+            </Polygon>
+          ))}
           {region.stays.map((s, i) => (
             <Marker
               key={s.id}

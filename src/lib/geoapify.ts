@@ -51,7 +51,7 @@ export type Nearby = {
   lat: number
   lon: number
   website?: string
-  datasource?: { raw?: { osm_type?: string; osm_id?: number; railway?: string; tourism?: string; "name:en"?: string; "name:es"?: string; "name:zh"?: string; "name:zh-Hant"?: string } }
+  datasource?: { raw?: { osm_type?: string; osm_id?: number; railway?: string; tourism?: string; train?: string; subway?: string; light_rail?: string; station?: string; network?: string; operator?: string; usage?: string; website?: string; "name:en"?: string; "name:es"?: string; "name:zh"?: string; "name:zh-Hant"?: string } }
 }
 
 /** Places of some kinds around a point, nearest first. Every 20 found cost one credit. */

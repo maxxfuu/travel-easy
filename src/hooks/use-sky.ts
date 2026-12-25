@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { errorText } from "@/lib/api"
 import type { SentFile } from "@/lib/chat-files"
-import { msg, t, type Message } from "@/lib/i18n"
+import { categoryName, dayName, msg, t, type Message } from "@/lib/i18n"
 import { getTrip, refreshAccess } from "@/lib/library"
 import { askSky, locate, type FoundSpot } from "@/lib/sky"
 import { skyChanges } from "@/lib/sky-changes"
@@ -12,9 +12,10 @@ import { addHotel, startUndo } from "@/lib/sky-edit"
 import { count } from "@/lib/metrics"
 import { spotPicker } from "@/lib/spot-picker"
 import { addToTrip, routeDays, ticked, whole, withPrices, type Building } from "@/lib/sky-trip"
+import { TOOL_STEPS, type SkyTools } from "@/lib/sky-tools"
 import { preparePhoto } from "@/lib/spot-ready"
 import { actions, recordSky } from "@/lib/store"
-import type { SkyHotel, Spot } from "@shared/api"
+import type { SkyEvent, SkyHotel, Spot } from "@shared/api"
 import type { Category, Day, Place } from "@/lib/types"
 
 const STEPS = {
@@ -39,7 +40,7 @@ function spotOf(hotel: SkyHotel): FoundSpot {
 const withAdded = (turn: Turn, ids: string[], added: boolean): Turn => ({ ...turn, spots: turn.spots.map((s) => (ids.includes(s.id) ? { ...s, added } : s)) })
 
 /** The chats with Sky about this itinerary. The map shows the spots of one answer at a time: the last, or one that's picked. */
-export function useSky(itineraryId: string, tripName: string, places: Place[], days: Day[], categories: Category[]) {
+export function useSky(itineraryId: string, tripName: string, places: Place[], days: Day[], categories: Category[], tools: SkyTools, /** The place that's open. */ openPlaceId: string | null) {
   const [chat, setChat] = useState(() => lastChat(itineraryId))
   const { turns } = chat
   const setTurns = (update: (turns: Turn[]) => Turn[]) => setChat((c) => ({ ...c, turns: update(c.turns) }))
@@ -157,6 +158,22 @@ export function useSky(itineraryId: string, tripName: string, places: Place[], d
       }
       return false
     })
+    /** Hotels in the chat and on the map. */
+    const showHotels = (hotels: SkyHotel[]) => {
+      // Looked at twice for one question, it's still one hotel.
+      const spots = hotels.filter((h) => !found.some((s) => s.hotel?.name === h.name && s.hotel.checkIn === h.checkIn && s.hotel.night === h.night)).map(spotOf)
+      found.push(...spots)
+      update((turn) => ({ spots: [...turn.spots, ...spots] }))
+      if (spots.length > 0) setFocus([...found])
+    }
+    /** It's in the trip now. */
+    const tickHotel = (hotel: SkyHotel) => {
+      // Looked up by what it is, as each shown hotel has an id of its own.
+      const spot = found.find((s) => s.hotel?.name === hotel.name && s.hotel.checkIn === hotel.checkIn)
+      if (!spot) return
+      put.push(spot.id)
+      setAdded([spot.id])
+    }
     const changes = skyChanges({
       signal,
       find: async (spot, area) => {
@@ -192,13 +209,7 @@ export function useSky(itineraryId: string, tripName: string, places: Place[], d
         update((turn) => ({ missing: [...new Set([...turn.missing, ...missing])] }))
         if (names.length > 0) count("Sky added places", { places: names.length })
       },
-      onHotel: ({ hotels }) => {
-        // Looked up by where it is, as each shown hotel has an id of its own.
-        const spot = found.find((s) => s.hotel?.url === hotels[0].url && s.hotel.checkIn === hotels[0].checkIn)
-        if (!spot) return
-        put.push(spot.id)
-        setAdded([spot.id])
-      },
+      onHotel: ({ hotels }) => tickHotel(hotels[0]),
       isRouting: () => routing.current.now > 0,
     })
     const finishChanges = () => {
@@ -215,20 +226,24 @@ export function useSky(itineraryId: string, tripName: string, places: Place[], d
     }
     try {
       const trip = { name: tripName, places, days, categories, budget: getTrip().budget }
-      for await (const event of askSky(question, files, earlier, trip, signal)) {
-        if (signal.aborted) return
+      let use: Extract<SkyEvent, { type: "use" }> | null = null
+      let said = ""
+      let saw = ""
+      const take = async (event: SkyEvent) => {
         if (["add", "trip", "more", "edit"].includes(event.type)) told = true
         if (event.type === "start") update(() => ({ sample: event.sample }))
         if (event.type === "step") setStep(STEPS[event.step])
-        if (event.type === "files") update(() => ({ saw: event.text }))
-        if (event.type === "answer") update((turn) => ({ answer: turn.answer + event.text }))
-        if (event.type === "stop") setStep(planned === "trip" ? STEPS.days : STEPS.locating)
-        if (event.type === "hotels") {
-          const spots = event.hotels.map(spotOf)
-          found.push(...spots)
-          update((turn) => ({ spots: [...turn.spots, ...spots] }))
-          if (spots.length > 0) setFocus([...found])
+        if (event.type === "files") {
+          saw = event.text
+          update(() => ({ saw }))
         }
+        if (event.type === "answer") {
+          said += event.text
+          update((turn) => ({ answer: turn.answer + event.text }))
+        }
+        if (event.type === "use") use = event
+        if (event.type === "stop") setStep(planned === "trip" ? STEPS.days : STEPS.locating)
+        if (event.type === "hotels") showHotels(event.hotels)
         await changes.take(event)
         if (event.type === "trip" || event.type === "more") {
           planned = event.type
@@ -241,10 +256,43 @@ export function useSky(itineraryId: string, tripName: string, places: Place[], d
           event.spots.forEach(picker.add)
         }
       }
-      if (signal.aborted) return
-      if (area || planned) setStep(STEPS.locating)
-      await changes.settle()
-      await picker.finish()
+      for await (const event of askSky(question, files, earlier, trip, signal, { screen: tools.screen(openPlaceId) })) {
+        if (signal.aborted) return
+        await take(event)
+      }
+      for (;;) {
+        if (signal.aborted) return
+        if (area || planned) setStep(STEPS.locating)
+        await changes.settle()
+        await picker.finish()
+        if (signal.aborted) return
+        // What Sky wants the app to do, now that the trip is as Sky thinks it is.
+        const { tools: wanted, next } = (use as Extract<SkyEvent, { type: "use" }> | null) ?? { tools: [], next: null }
+        use = null
+        const results: { tool: string; result: string }[] = []
+        for (const tool of wanted) {
+          setStep(TOOL_STEPS[tool.tool])
+          const { result, hotels, saved } = await tools.run(tool, signal)
+          if (hotels) showHotels(hotels)
+          if (saved) {
+            told = true
+            changes.touch(saved.dayIds)
+            if (saved.hotel) tickHotel(saved.hotel)
+          }
+          if (tool.tool !== "show") results.push({ tool: tool.tool, result: JSON.stringify(result).slice(0, 8000) })
+        }
+        if (!next || signal.aborted) break
+        // The same question goes on with what came of it.
+        setStep(STEPS.planning)
+        const before = said
+        const now = getTrip()
+        const names = { places: now.places as Place[], days: (now.days as Day[]).map((d) => ({ ...d, name: dayName(d.name) })), categories: (now.categories as Category[]).map((c) => ({ ...c, name: categoryName(c.name) })) }
+        for await (const event of askSky(question, [], earlier, { name: now.name ?? "", ...names, budget: now.budget }, signal, { screen: tools.screen(openPlaceId), went: { ...next, files: saw, said: said.slice(-4000), results } })) {
+          if (signal.aborted) return
+          if (event.type === "answer" && before && said === before) await take({ ...event, text: `\n\n${event.text}` })
+          else await take(event)
+        }
+      }
       if (signal.aborted) return
       if (area) count("Sky showed places", { shown: found.filter((s) => !s.hotel).length })
       if (found.length > 0) setFocus([...found])

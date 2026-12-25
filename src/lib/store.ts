@@ -51,8 +51,8 @@ export const actions = {
 
   // ---- Categories ----
 
-  addCategory(name: string, color: string) {
-    const category: Category = { id: uid(), name: cleanCategoryName(name), color }
+  addCategory(name: string, color: string, id: string = uid()) {
+    const category: Category = { id, name: cleanCategoryName(name), color }
     change("POST", "/categories", category)
     fold("collapsedCategories", getTrip().categories, category.id)
     return category
