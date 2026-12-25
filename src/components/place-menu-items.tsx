@@ -1,4 +1,4 @@
-import { CalendarCheckIcon, CalendarClockIcon, CalendarPlusIcon, ExternalLinkIcon, FolderInputIcon, NotebookPenIcon, UtensilsIcon } from "lucide-react"
+import { CalendarCheckIcon, CalendarClockIcon, CalendarPlusIcon, ExternalLinkIcon, FolderInputIcon, MartiniIcon, NotebookPenIcon, UtensilsIcon } from "lucide-react"
 import { GoogleMapsLogo } from "@/components/logos"
 import {
   DropdownMenuCheckboxItem,
@@ -65,7 +65,7 @@ export function PlaceMenuItems({
             ))}
         </DropdownMenuSubContent>
       </DropdownMenuSub>
-      {isFoodCategory(store.categories.find((c) => c.id === place.categoryId)) && (
+      {isFoodCategory(store.categories.find((c) => c.id === place.categoryId)) ? (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <UtensilsIcon />
@@ -83,6 +83,13 @@ export function PlaceMenuItems({
             ))}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+      ) : (
+        place.categoryId !== "stays" && (
+          <DropdownMenuItem onClick={() => store.updatePlace(place.id, { meal: place.meal === "night" ? undefined : "night" })}>
+            <MartiniIcon />
+            {t(place.meal === "night" ? "Not a night out" : "Mark as a night out")}
+          </DropdownMenuItem>
+        )
       )}
       <DropdownMenuItem onClick={() => store.updatePlace(place.id, { booking: place.booking === "needed" ? "done" : place.booking === "done" ? undefined : "needed" })}>
         {place.booking === "needed" ? <CalendarCheckIcon /> : <CalendarClockIcon />}

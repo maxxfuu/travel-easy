@@ -26,10 +26,10 @@ delete that folder to start over. Google, Apple and password reset emails need k
   hotels, hostels and guest houses (OpenStreetMap). Airbnb opens on the same area and dates, and Google Hotels compares prices.
 - **What to order** — food places on the day cards show a dish to try with an example photo of it. The dish comes from your notes,
   then the one most mentioned in Google reviews (with a Google key), then the restaurant's name or OpenStreetMap cuisine.
-- **Meals** — places in a food category can be marked breakfast, lunch, dinner or not sure.
+- **Meals** — places in a food category can be marked breakfast, lunch, dinner, a night out or not sure. Any other place can be marked as a night out too.
 - **Resizable sidebar** — drag its right edge; double-click to reset.
 - **Collapsible days** — while no single day is chosen, click a day's title to hide or show its stops.
-- **Best route** — a day's ⋯ menu orders its stops with breakfast first, lunch around midday and dinner last, choosing the
+- **Best route** — a day's ⋯ menu orders its stops with breakfast first, lunch around midday, dinner after the sights and bars and clubs last, choosing the
   quickest of walking, cycling and public transport for each leg (OSRM and [Transitous](https://transitous.org), no key needed).
   Food places without a meal tag get a best guess from their name, notes, cuisine, opening hours and country.
 - **Fares in Japan** — press **Compare fares** on a leg for the fastest, cheapest and best value trains (needs a free key, below).

@@ -1,12 +1,12 @@
 import { useState } from "react"
-import { CircleHelpIcon, CoffeeIcon, MoonIcon, SunIcon } from "lucide-react"
+import { CircleHelpIcon, CoffeeIcon, MartiniIcon, MoonIcon, SunIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { MEALS } from "@/lib/meals"
 import type { Meal, Place } from "@/lib/types"
 import { t } from "@/lib/i18n"
 
-const ICONS = { breakfast: CoffeeIcon, lunch: SunIcon, dinner: MoonIcon, unsure: CircleHelpIcon }
+const ICONS = { breakfast: CoffeeIcon, lunch: SunIcon, dinner: MoonIcon, night: MartiniIcon, unsure: CircleHelpIcon }
 
 /** Asks which meal a place is for, right after it lands in a food category. */
 export function MealDialog({ place, onPick, onClose }: { place: Place; onPick: (meal: Meal) => void; onClose: () => void }) {
@@ -26,7 +26,7 @@ export function MealDialog({ place, onPick, onClose }: { place: Place; onPick: (
               <Button
                 key={id}
                 variant={place.meal === id ? "default" : "outline"}
-                className="h-auto flex-col gap-1.5 py-3"
+                className="h-auto flex-col gap-1.5 py-3 last:odd:col-span-2"
                 onClick={() => {
                   onPick(id)
                   setOpen(false)

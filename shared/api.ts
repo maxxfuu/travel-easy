@@ -33,7 +33,8 @@ const IsoDate = z.iso.date().refine((d) => !d.startsWith("0000"), "Invalid date"
 
 export const Category = z.object({ id: Id, name: Name, color: z.string().regex(/^#[0-9a-f]{6}$/i) })
 
-export const Meal = z.enum(["breakfast", "lunch", "dinner", "unsure"])
+/** Which meal a place is for. "night" isn't one: it's for bars, clubs and whatever else comes after dinner. */
+export const Meal = z.enum(["breakfast", "lunch", "dinner", "night", "unsure"])
 
 /** Whether it has to be booked ahead, and whether that's done. */
 export const Booking = z.enum(["needed", "done"])
@@ -212,8 +213,10 @@ export const TripStop = z.object({
   day: DayNumber.nullable(),
   /** Null for a sight. */
   meal: Meal.exclude(["unsure"]).nullable(),
-  /** Only for when another of that day, for the same meal or also a sight, isn't on the map. */
+  /** Only for when another of that day isn't on the map. */
   spare: z.boolean(),
+  /** The name of the stop a spare was picked for. */
+  instead: text(200).default(""),
   /** The name of what it comes after on a day that has stops already. Empty for the end. */
   after: text(200),
 })

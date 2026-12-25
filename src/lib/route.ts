@@ -190,13 +190,14 @@ async function streetMinutes(stops: Place[], mode: "foot" | "bike", signal: Abor
 }
 
 /** What a stop is, as far as the shape of the day goes. */
-export type StopKind = "stay" | "sight" | MealTime
+export type StopKind = "stay" | "sight" | "night" | MealTime
 
 /** Typical time spent, in minutes. */
-const DURATION: Record<StopKind, number> = { stay: 0, sight: 75, breakfast: 45, lunch: 60, dinner: 90 }
+const DURATION: Record<StopKind, number> = { stay: 0, sight: 75, breakfast: 45, lunch: 60, dinner: 90, night: 120 }
 const TYPICAL_LEG = 20
 const LUNCH: [number, number] = [11 * 60 + 15, 13 * 60 + 30]
 const DINNER_FROM = 17 * 60 + 30
+const NIGHT_FROM = 20 * 60 + 30
 /** Cost of a meal at the wrong end of the day: more than any detour. */
 const WRONG_ORDER = 1000
 
@@ -205,13 +206,14 @@ const dayStart = (kinds: StopKind[]) => (kinds.includes("breakfast") ? 8 * 60 : 
 /**
  * How badly visiting `next` after the stops in `visited` (a bit set) fits the day, in minutes of
  * travel it would be worth to avoid. Breakfast comes before anything else, dinner after everything
- * else, and lunch as near midday as the number of stops allows.
+ * else but a night out, and lunch as near midday as the number of stops allows.
  */
 export function mealPenalty(kinds: StopKind[], visited: number, next: number): number {
   const kind = kinds[next]
   const has = (i: number) => (visited & (1 << i)) !== 0
   if (kind === "breakfast") return kinds.some((k, i) => has(i) && k !== "stay" && k !== "breakfast") ? WRONG_ORDER : 0
-  if (kind === "dinner") return kinds.some((k, i) => !has(i) && i !== next && k !== "stay" && k !== "dinner") ? WRONG_ORDER : 0
+  if (kind === "dinner" || kind === "night")
+    return kinds.some((k, i) => !has(i) && i !== next && k !== "stay" && k !== "night" && !(kind === "dinner" && k === "dinner")) ? WRONG_ORDER : 0
   if (kind !== "lunch") return 0
   const clock = kinds.reduce((t, k, i) => (has(i) ? t + DURATION[k] + TYPICAL_LEG : t), dayStart(kinds))
   return Math.max(0, LUNCH[0] - clock, clock - LUNCH[1])
@@ -256,8 +258,8 @@ export function bestOrder(cost: number[][], kinds: StopKind[], fixedStart: boole
 /** Whether two stops could ever be visited back to back, e.g. not breakfast and dinner with sights to see between. */
 export function canBeAdjacent(kinds: StopKind[], i: number, j: number): boolean {
   const phase = (k: number) => {
-    if (kinds[k] === "stay") return k === 0 ? -1 : k === kinds.length - 1 ? 3 : null
-    return kinds[k] === "breakfast" ? 0 : kinds[k] === "dinner" ? 2 : 1
+    if (kinds[k] === "stay") return k === 0 ? -1 : k === kinds.length - 1 ? 4 : null
+    return kinds[k] === "breakfast" ? 0 : kinds[k] === "dinner" ? 2 : kinds[k] === "night" ? 3 : 1
   }
   const a = phase(i)
   const b = phase(j)
@@ -268,31 +270,22 @@ export function canBeAdjacent(kinds: StopKind[], i: number, j: number): boolean 
   })
 }
 
-/** Rough arrival times (minutes after midnight), waiting for lunch and dinner time where needed. */
+/** Rough arrival times (minutes after midnight), waiting for lunch, dinner and the night where needed. */
 export function arrivalTimes(kinds: StopKind[], legMinutes: number[]): number[] {
   let clock = dayStart(kinds)
   return kinds.map((kind, i) => {
     if (i > 0) clock += legMinutes[i - 1]
     if (kind === "lunch") clock = Math.max(clock, LUNCH[0])
     if (kind === "dinner") clock = Math.max(clock, DINNER_FROM)
+    if (kind === "night") clock = Math.max(clock, NIGHT_FROM)
     const at = clock
     clock += DURATION[kind]
     return at
   })
 }
 
-export async function planRoute(
-  stops: Place[],
-  {
-    date,
-    kinds,
-    bikes,
-    signal,
-    onProgress,
-  }: { date: string; kinds: StopKind[]; bikes: boolean; signal: AbortSignal; onProgress: (message: string) => void },
-): Promise<RoutePlan> {
-  onProgress(msg("Working out walking and cycling times…"))
-  const n = stops.length
+/** Looks up how to get from one stop to another. `walk` and `ride` are the minutes between all of them. */
+async function legFinder(stops: Place[], { date, bikes, signal }: { date: string; bikes: boolean; signal: AbortSignal }) {
   const tomorrow = addDays(isoDate(new Date()), 1)
   const travelDate = date > tomorrow ? date : tomorrow
   const [walk, ride] = await Promise.all([streetMinutes(stops, "foot", signal), streetMinutes(stops, "bike", signal)])
@@ -323,6 +316,30 @@ export async function planRoute(
       others: rest.map((o) => ({ mode: o.mode, minutes: o.leg.minutes })),
     }
   }
+  return { walk, ride, legBetween }
+}
+
+/** How to get around on a day whose order is right already. */
+export async function legsInOrder(stops: Place[], options: { date: string; bikes: boolean; signal: AbortSignal }): Promise<TravelLeg[]> {
+  const { legBetween } = await legFinder(stops, options)
+  const legs: TravelLeg[] = []
+  for (let i = 1; i < stops.length; i++) legs.push(await legBetween(i - 1, i))
+  return legs
+}
+
+export async function planRoute(
+  stops: Place[],
+  {
+    date,
+    kinds,
+    bikes,
+    signal,
+    onProgress,
+  }: { date: string; kinds: StopKind[]; bikes: boolean; signal: AbortSignal; onProgress: (message: string) => void },
+): Promise<RoutePlan> {
+  onProgress(msg("Working out walking and cycling times…"))
+  const n = stops.length
+  const { walk, ride, legBetween } = await legFinder(stops, { date, bikes, signal })
 
   const street = (i: number, j: number) => (bikes ? Math.min(walk[i][j], ride[i][j] + BIKE_PARKING_MIN) : walk[i][j])
   const pairs: [number, number][] = []

@@ -4,7 +4,7 @@ export type Category = {
   color: string
 }
 
-export type Meal = "breakfast" | "lunch" | "dinner" | "unsure"
+export type Meal = "breakfast" | "lunch" | "dinner" | "night" | "unsure"
 
 export type Place = {
   id: string
@@ -19,7 +19,7 @@ export type Place = {
   /** Its own website, used to find a photo. */
   website?: string
   categoryId: string
-  /** Which meal it's for; only shown while the place is in a food category. */
+  /** Which meal it's for, or "night" for after dinner; only shown while the place is in a food category. */
   meal?: Meal
   /** Has to be booked ahead, or is. */
   booking?: "needed" | "done"

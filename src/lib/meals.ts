@@ -5,6 +5,7 @@ export const MEALS: { id: Meal; label: Message; /** Shown beside the place, if t
   { id: "breakfast", label: "Breakfast" },
   { id: "lunch", label: "Lunch" },
   { id: "dinner", label: "Dinner" },
+  { id: "night", label: "Night out" },
   { id: "unsure", label: "Not sure", tag: "Meal not sure" },
 ]
 

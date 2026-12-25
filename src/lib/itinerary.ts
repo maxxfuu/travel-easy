@@ -262,7 +262,7 @@ const PLACE: Shape<Place> = {
   googlePlaceId: optional(text),
   website: optional(text),
   categoryId: id,
-  meal: optional(oneOf("breakfast", "lunch", "dinner", "unsure")),
+  meal: optional(oneOf("breakfast", "lunch", "dinner", "night", "unsure")),
   booking: optional(oneOf("needed", "done")),
   notes: optional(text),
   createdAt: number,

@@ -19,6 +19,7 @@ type SkyTrip = {
   buildTrip(plan: object, signal: AbortSignal, onChange: (building: object) => void): Builder
   buildMore(plan: object, signal: AbortSignal, onChange: (building: object) => void, isRouting: () => boolean): Builder
   stopFinder(find: (spot: Spot) => Promise<Spot | string>, onFound: (stop: { spot: Spot }, index: number) => void, anySpare?: () => boolean): { add(stop: object): void; finish(): Promise<string[]> }
+  routeDays(days: { id: string }[], signal: AbortSignal): Promise<boolean>
   daysFor(days: object[], count: number, start: string): object[]
 }
 let sky: SkyTrip
@@ -121,7 +122,7 @@ test("without a plan of Sky's, it goes to the usual category", () => {
   expect(adding.finish()).toEqual([])
 })
 
-const wanted = (name: string, day: number, meal: string | null, spare = false) => ({ spot: spot(name), day, meal, spare, after: "" })
+const wanted = (name: string, day: number, meal: string | null, spare = false) => ({ spot: spot(name), day, meal, spare, instead: "", after: "" })
 
 test("a spare for the same meal of the same day steps in for a place that isn't on the map", async () => {
   const found: string[] = []
@@ -132,6 +133,28 @@ test("a spare for the same meal of the same day steps in for a place that isn't 
   for (const s of [wanted("Gone too", 1, "lunch", true), wanted("Good lunch", 1, "lunch", true)]) finder.add(s)
   expect(await finder.finish()).toEqual(["Gone sight"])
   expect(found).toEqual(["Castle", "Good lunch"])
+})
+
+test("a spare only steps in for what it was picked for", async () => {
+  const found: string[] = []
+  const finder = sky.stopFinder(async (s) => (s.name.startsWith("Gone") ? "missing" : s), (s) => found.push(s.spot.name))
+  for (const s of [wanted("Tai Kwun", 1, null), wanted("Gone Club", 1, null), wanted("Gone Trail", 1, null)]) finder.add(s)
+  for (const [name, instead] of [["A Park", "Tai Kwun"], ["Another Club", "Gone Club"], ["Any Sight", ""]]) finder.add({ ...wanted(name!, 1, null, true), instead })
+  expect(await finder.finish()).toEqual(["Gone Trail"])
+  expect(found).toEqual(["Tai Kwun", "Another Club"])
+})
+
+test("the way round leaves the day in Sky's order, however far that is", async () => {
+  // Without an answer it goes by distance, and the club is right next to the brunch.
+  vi.stubGlobal("fetch", async () => new Response("", { status: 500 }))
+  const at = (name: string, lng: number, meal: string | null) => ({ spot: { ...spot(name, meal ? "food" : "sight"), lat: 22.28, lng }, day: 1, meal, after: "" })
+  const builder = sky.buildTrip({ ...plan, days: 1 }, signal, () => {})
+  const names = ["Brunch", "Trail", "Dinner", "Club"]
+  ;[at("Brunch", 114.15, "lunch"), at("Trail", 114.158, null), at("Dinner", 114.154, "dinner"), at("Club", 114.1505, null)].forEach((s, i) => builder.put(s, i))
+  expect(await sky.routeDays(builder.finish(), signal)).toBe(true)
+  const [first] = trip().days
+  expect(namesOn(first!)).toEqual(names)
+  expect(first!.legs).toHaveLength(3)
 })
 
 test("for one thing to add, any spare will do", async () => {

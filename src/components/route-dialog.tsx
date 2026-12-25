@@ -7,7 +7,7 @@ import { Switch } from "@/components/ui/switch"
 import { TravelLegNote } from "@/components/travel-leg"
 import { getSettings, saveSettings } from "@/lib/library"
 import { isFoodCategory } from "@/lib/meals"
-import { planMeals, type MealTime, type PlannedMeal } from "@/lib/meal-guess"
+import { isNight, planMeals, type PlannedMeal } from "@/lib/meal-guess"
 import { formatClock, formatMinutes, planRoute, type RoutePlan, type StopKind } from "@/lib/route"
 import type { Category, Day, Place, TravelLeg } from "@/lib/types"
 import { msg, t, tr } from "@/lib/i18n"
@@ -32,7 +32,7 @@ export function RouteDialog({
   const [input] = useState({ stops, date: day.date, categories })
   const [bikes, setBikes] = useState(() => getSettings()?.routeBikes ?? true)
   /** Meals the user corrected here; they win over tags and guesses. */
-  const [chosenMeals, setChosenMeals] = useState<Record<string, MealTime>>({})
+  const [chosenMeals, setChosenMeals] = useState<Record<string, PlannedMeal["meal"]>>({})
   const [meals, setMeals] = useState<Map<string, PlannedMeal>>(new Map())
   const [progress, setProgress] = useState<string>(msg("Starting…"))
   const [plan, setPlan] = useState<RoutePlan | null>(null)
@@ -44,7 +44,7 @@ export function RouteDialog({
     const run = async () => {
       const category = (p: Place) => input.categories.find((c) => c.id === p.categoryId)
       // Sky puts a whole trip in one category, and says which places are for a meal.
-      const food = input.stops.filter((p) => isFoodCategory(category(p)) || (p.meal && p.categoryId !== "destinations" && p.categoryId !== "stays"))
+      const food = input.stops.filter((p) => isFoodCategory(category(p)) || chosenMeals[p.id] || (isNight(p) && p.categoryId !== "stays") || (p.meal && p.categoryId !== "destinations" && p.categoryId !== "stays"))
       onProgress(msg("Working out which meal each food place suits…"))
       const planned = await planMeals(food.map((p) => (chosenMeals[p.id] ? { ...p, meal: chosenMeals[p.id] } : p)), ctrl.signal)
       const kinds = input.stops.map((p): StopKind => planned.get(p.id)?.meal ?? (p.categoryId === "stays" ? "stay" : "sight"))
@@ -118,7 +118,7 @@ export function RouteDialog({
                         aria-label={t("Meal at {name}", { name: p.name })}
                         value={meals.get(p.id)!.meal}
                         onChange={(e) => {
-                          setChosenMeals((m) => ({ ...m, [p.id]: e.target.value as MealTime }))
+                          setChosenMeals((m) => ({ ...m, [p.id]: e.target.value as PlannedMeal["meal"] }))
                           restart()
                         }}
                         className="h-6 w-fit rounded-md border border-input bg-background px-1 text-xs text-foreground"
@@ -126,6 +126,7 @@ export function RouteDialog({
                         <option value="breakfast">{t("Breakfast")}</option>
                         <option value="lunch">{t("Lunch")}</option>
                         <option value="dinner">{t("Dinner")}</option>
+                        <option value="night">{t("Night out")}</option>
                       </select>
                       {meals.get(p.id)!.reason && <p>{t("Best guess: {reason}.", { reason: tr(meals.get(p.id)!.reason!) })}</p>}
                     </div>

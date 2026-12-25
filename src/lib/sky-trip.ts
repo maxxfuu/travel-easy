@@ -2,7 +2,7 @@ import type { SkyEvent, Spot, TripStop } from "@shared/api"
 import { distanceKm, nextIsoDate, plain } from "./geo"
 import { categoryName, t } from "./i18n"
 import { getSettings, getTrip } from "./library"
-import { planRoute, type StopKind } from "./route"
+import { legsInOrder } from "./route"
 import type { FoundSpot } from "./sky"
 import { actions } from "./store"
 import { CATEGORY_COLORS, type Category, type Day, type Place } from "./types"
@@ -13,7 +13,7 @@ type Add = Extract<SkyEvent, { type: "add" }>
 export type TripPlan = Extract<SkyEvent, { type: "trip" }>
 export type MorePlan = Extract<SkyEvent, { type: "more" }>
 /** A stop, and where it is. */
-export type FoundStop = Omit<TripStop, "spot" | "spare"> & { spot: FoundSpot }
+export type FoundStop = Omit<TripStop, "spot" | "spare" | "instead"> & { spot: FoundSpot }
 /** What the sidebar shows as still being filled. */
 export type Building = { /** Null until its first place is here. */ categoryId: string | null; name: string; color: string; /** The day it goes on, once that's known. */ dayId?: string }
 
@@ -22,7 +22,8 @@ const AT_ONCE = 4
 
 /**
  * Finds stops on the map while more of them come in, and passes each on as soon as those before it are done. A spare
- * takes the spot of one that isn't there, so no day goes without lunch. With `anySpare` it needn't be for the same meal.
+ * takes the spot of the one it was picked for if that isn't there, or of the same meal, so no day goes without lunch.
+ * Any other would be out of place: a park late at night instead of a club. With `anySpare` they're all for the same thing.
  */
 export function stopFinder(find: (spot: Spot) => Promise<FoundSpot | string>, onFound: (stop: FoundStop, index: number) => void, anySpare = () => false) {
   type Wanted = { stop: TripStop; index: number; /** The next one to try. */ spot: Spot }
@@ -36,12 +37,18 @@ export function stopFinder(find: (spot: Spot) => Promise<FoundSpot | string>, on
   let busy = 0
   let failed: { reason: unknown } | undefined
   let settle = () => {}
-  const fits = (a: TripStop, b: TripStop) => anySpare() || (a.day === b.day && a.meal === b.meal)
+  /** The one that fits best: what it was picked for comes before another for the same meal. */
+  const match = <T>(items: T[], fits: (item: T, exactly: boolean) => boolean) => {
+    const i = items.findIndex((item) => fits(item, true))
+    return i < 0 ? items.findIndex((item) => fits(item, false)) : i
+  }
+  const fits = (spare: TripStop, stop: TripStop, exactly: boolean) =>
+    exactly ? spare.day === stop.day && !!called([stop.spot], spare.instead) : anySpare() || (spare.day === stop.day && !!stop.meal && spare.meal === stop.meal)
 
   const look = async ({ stop, index, spot }: Wanted) => {
     let at = await find(spot)
     while (typeof at === "string") {
-      const i = spares.findIndex((s) => fits(s, stop))
+      const i = match(spares, (s, exactly) => fits(s, stop, exactly))
       if (i < 0) break
       at = await find(spares.splice(i, 1)[0].spot)
     }
@@ -72,7 +79,7 @@ export function stopFinder(find: (spot: Spot) => Promise<FoundSpot | string>, on
     add(stop: TripStop) {
       if (!stop.spare) queue.push({ stop, index: count++, spot: stop.spot })
       else {
-        const i = lacking.findIndex((l) => fits(l.stop, stop))
+        const i = match(lacking, (l, exactly) => fits(stop, l.stop, exactly))
         if (i < 0) return void spares.push(stop)
         queue.push({ ...lacking.splice(i, 1)[0], spot: stop.spot })
       }
@@ -191,14 +198,11 @@ export function daysFor(days: Pick<Day, "id" | "date" | "placeIds">[], count: nu
   })
 }
 
-/** Which kind of stop each place is, for a day's route. */
-export type Routed = { id: string; kinds: Map<string, StopKind> }
-
 /** What saves stops one by one, while the sidebar shows where. */
 export type Builder = {
   put: (stop: FoundStop, index: number) => void
   /** Puts them in Sky's order, and gives back the days that need a route. */
-  finish: () => Routed[]
+  finish: () => { id: string }[]
 }
 
 /** Another trip may be open by now, and then nothing may go in there. */
@@ -215,7 +219,7 @@ export function buildTrip(plan: TripPlan, signal: AbortSignal, onChange: (buildi
   const check = sameTrip(signal)
   const color = freeColor()
   let category: Category | undefined
-  let planned: Routed[] = []
+  let planned: { id: string }[] = []
   const put: { index: number; day: number; placeId: string }[] = []
   reveal(null, [], "places")
   onChange({ categoryId: null, name: plan.name, color })
@@ -223,7 +227,6 @@ export function buildTrip(plan: TripPlan, signal: AbortSignal, onChange: (buildi
   const start = () => {
     planned = daysFor(getTrip().days as Day[], plan.days, plan.start).map((day) => ({
       id: "id" in day ? day.id : actions.addDay(t("Day {n}", { n: getTrip().days.length + 1 }), day.date).id,
-      kinds: new Map<string, StopKind>(),
     }))
     category = actions.addCategory(plan.name, color)
     reveal(category.id, planned.map((d) => d.id), "places")
@@ -236,11 +239,10 @@ export function buildTrip(plan: TripPlan, signal: AbortSignal, onChange: (buildi
       // They may have deleted it while it was being filled.
       if (category && !getTrip().categories.some((c) => c.id === category!.id)) return
       const { id: categoryId } = category ?? start()
-      const { id, kinds } = planned[(day ?? 1) - 1]
+      const { id } = planned[(day ?? 1) - 1]
       let place = saved(spot, getTrip().places as Place[])
       if (place) actions.addPlaceToDay(id, place.id)
       else place = save(spot, categoryId, getTrip().days.some((d) => d.id === id) ? [id] : [], meal)
-      kinds.set(place.id, meal ?? "sight")
       put.push({ index, day: day ?? 1, placeId: place.id })
     },
     finish() {
@@ -268,8 +270,6 @@ function homeFor(kind: Spot["kind"], day: number | null, name: string): Category
   const [most] = [...count].sort((a, b) => b[1] - a[1])
   return (most && most[1] * 2 >= stops.length && categories.find((c) => c.id === most[0])) || categoryFor(kind, "")
 }
-
-const kindOf = (place: Place): StopKind => (place.meal && place.meal !== "unsure" ? place.meal : place.categoryId === BUILT_IN.stay ? "stay" : "sight")
 
 /** Adds something new to the trip that's there, at its point in the day. */
 export function buildMore(plan: MorePlan, signal: AbortSignal, onChange: (building: Building) => void, isRouting: () => boolean): Builder {
@@ -302,24 +302,27 @@ export function buildMore(plan: MorePlan, signal: AbortSignal, onChange: (buildi
     },
     finish() {
       check()
-      return [...changed].map((id) => ({ id, kinds: new Map() }))
+      return [...changed].map((id) => ({ id }))
     },
   }
 }
 
-/** Works out how to get around on each day, with the meals at their times. Gives back whether all of them worked. */
-export async function routeDays(days: Routed[], signal: AbortSignal): Promise<boolean> {
+/**
+ * Works out how to get around on each day, and gives back whether all of them worked. The order stays as Sky planned it: a
+ * shorter way round would put the nightclub before brunch.
+ */
+export async function routeDays(days: { id: string }[], signal: AbortSignal): Promise<boolean> {
   let all = true
-  for (const { id, kinds } of days) {
+  for (const { id } of days) {
     const { days: now, places } = getTrip()
     const day = now.find((d) => d.id === id)
     const stops = (day?.placeIds ?? []).flatMap((placeId) => (places as Place[]).find((p) => p.id === placeId) ?? [])
     if (!day || stops.length < 2) continue
     try {
-      const plan = await planRoute(stops, { date: day.date, kinds: stops.map((p) => kinds.get(p.id) ?? kindOf(p)), bikes: getSettings()?.routeBikes ?? true, signal, onProgress: () => {} })
+      const legs = await legsInOrder(stops, { date: day.date, bikes: getSettings()?.routeBikes ?? true, signal })
       signal.throwIfAborted()
       // Someone may have changed the day meanwhile, and that counts more.
-      if (getTrip().days.find((d) => d.id === id)?.placeIds.join() === day.placeIds.join()) actions.applyRoute(id, plan.order.map((p) => p.id), plan.legs)
+      if (getTrip().days.find((d) => d.id === id)?.placeIds.join() === day.placeIds.join()) actions.applyRoute(id, stops.map((p) => p.id), legs)
     } catch {
       signal.throwIfAborted()
       all = false
