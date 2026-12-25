@@ -79,12 +79,13 @@ describe("with keys", () => {
     area: { name: "Osaka", lat: 34.69, lng: 135.5, radiusKm: 15, language: "ja" },
     add: { places: [] as object[], category: "" },
     more: { count: 0, kind: "food", day: 0, category: "" },
-    wholeTrip: { days: 0, name: "", start: "" },
+    wholeTrip: { days: 0, name: "", start: "", outline: [] as object[] },
     searches: [
       { platform: "tiktok", query: "難波 ラーメン" },
       { platform: "youtube", query: "Osaka ramen" },
       { platform: "instagram", query: "難波 グルメ" },
     ],
+    current: false,
   }
   const pick = (post: number) => ({ name: `Shop ${post}`, localName: "店", address: "1-2-3", kind: "food", said: "Good \"broth\" {really}.", post, mustBook: post === 1 })
   const FOUND: Record<string, object> = {
@@ -172,6 +173,71 @@ describe("with keys", () => {
     expect(first.monid).toHaveLength(3)
   })
 
+  test("what was found lasts a week, but only a day for what changes quickly", async () => {
+    const found = [{ platform: "tiktok" as const, url: "https://www.tiktok.com/@old/video/1", author: "old", date: "", views: null, at: "", text: "Old" }]
+    const ask = async (daysAgo: number, current: boolean) => {
+      const next = fresh()
+      const query = next.searches[0]!.query
+      const key = `tiktok ${query.toLowerCase().split(" ").sort().join(" ")}`
+      await t.db.insert(skySearch).values({ key, posts: found, at: new Date(Date.now() - daysAgo * 86_400_000) })
+      const asked = services([gemini({ ...next, current, searches: next.searches.slice(0, 1) }), gemini({ answer: "", spots: [] })])
+      await eventsOf(await who.post("/chat", QUESTION))
+      return asked.monid.length
+    }
+    expect(await ask(6, false)).toBe(0)
+    expect(await ask(8, false)).toBe(1)
+    expect(await ask(0.5, true)).toBe(0)
+    expect(await ask(2, true)).toBe(1)
+  })
+
+  test("only searches a site a third time when the first two find little", async () => {
+    const searches = PLATFORMS.flatMap((platform) => Array.from({ length: 3 }, (_, i) => ({ platform, query: `${platform} ${i} ${++asks}` })))
+    let n = 0
+    const asked = services([gemini({ ...plan, searches }), gemini({ answer: "", spots: [] })], (sent) =>
+      Response.json({
+        status: "COMPLETED",
+        output: sent.provider === "unlimitedscrapers" ? { data: Array.from({ length: 4 }, () => ({ url: `https://www.tiktok.com/@a/video/${++n}`, desc: "T" })) } : FOUND[sent.provider],
+      }),
+    )
+    await eventsOf(await who.post("/chat", QUESTION))
+    const times = (provider: string) => asked.monid.filter((sent) => sent.provider === provider).length
+    // TikTok found 8 in two searches. The others keep finding the same one.
+    expect([times("unlimitedscrapers"), times("crawl4ai"), times("anyapi")]).toEqual([2, 3, 3])
+  })
+
+  test("doesn't pay for a third search when there's enough already", async () => {
+    const searches = PLATFORMS.flatMap((platform) => Array.from({ length: 3 }, (_, i) => ({ platform, query: `${platform} ${i} ${++asks}` })))
+    let n = 0
+    const tiktoks = () => ({ data: Array.from({ length: 12 }, () => ({ url: `https://www.tiktok.com/@a/video/${++n}`, desc: "T" })) })
+    const asked = services([gemini({ ...plan, searches }), gemini({ answer: "", spots: [] })])
+    const others = fetch
+    // Instagram comes in last, with little.
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const body = String(init?.body)
+      if (body.includes('"unlimitedscrapers"')) return Response.json({ status: "COMPLETED", output: tiktoks() })
+      if (body.includes('"anyapi"')) await new Promise((resolve) => setTimeout(resolve, 100))
+      return others(url, init)
+    })
+    await eventsOf(await who.post("/chat", QUESTION))
+    expect(asked.monid.filter((sent) => sent.provider === "anyapi")).toHaveLength(2)
+  })
+
+  test("a search that never answers doesn't hold up the third", async () => {
+    const searches = [0, 1, 2].map((i) => ({ platform: "tiktok", query: `stuck ${i} ${++asks}` }))
+    const asked = services([gemini({ ...plan, searches }), gemini({ answer: "", spots: [] })])
+    const others = fetch
+    let giveUp = () => {}
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+      if (url.includes("monid") && String(init.body).includes("stuck 1") && !String(init.body).includes("/free/")) return new Promise((_, reject) => (giveUp = () => reject(new Error("late"))))
+      return others(url, init)
+    })
+    const reply = who.post("/chat", QUESTION).then(eventsOf)
+    await vi.waitFor(() => expect(asked.monid).toHaveLength(2), { timeout: 4500, interval: 50 })
+    expect(JSON.stringify(asked.monid)).toContain("stuck 2")
+    giveUp()
+    await reply
+  }, 10_000)
+
   test("asks each site three times at most, and lets none drown out the others", async () => {
     const many = PLATFORMS.flatMap((platform) => Array.from({ length: 5 }, (_, i) => ({ platform, query: `${platform} ${i} ${++asks}` })))
     let n = 0
@@ -182,10 +248,10 @@ describe("with keys", () => {
       }),
     )
     await eventsOf(await who.post("/chat", QUESTION))
-    expect(asked.monid).toHaveLength(9)
+    for (const provider of ["unlimitedscrapers", "crawl4ai", "anyapi"]) expect(asked.monid.filter((sent) => sent.provider === provider).length).toBeLessThanOrEqual(3)
     const read = asked.gemini[1]!
     const times = (platform: string) => read.split(`\\"platform\\":\\"${platform}\\"`).length - 1
-    expect([times("tiktok"), times("youtube"), times("instagram")]).toEqual([20, 1, 1])
+    expect([times("tiktok"), times("youtube"), times("instagram")]).toEqual([12, 1, 1])
   })
 
   test("goes on with the free searches when the balance is used up", async () => {
@@ -284,18 +350,44 @@ describe("with keys", () => {
     expect(asked.monid).toEqual([])
   })
 
-  test("plans a whole trip, with links only from the posts, and seven days at most", async () => {
-    const stop = (post: number, day: number, meal = "") => ({ ...pick(post), day, meal, spare: false })
-    const asked = services([
-      gemini({ ...fresh(), wholeTrip: { days: 30, name: "A month in Osaka", start: "soon" } }),
-      gemini({ answer: "Slow days.", stops: [stop(-1, 1), stop(0, 1, "lunch"), stop(1, 7, "dinner"), stop(0, 8)] }),
-    ])
-    const events = await eventsOf(await who.post("/chat", QUESTION))
-    expect(events).toContainEqual(expect.objectContaining({ type: "trip", name: "A month in Osaka", days: 7, start: "" }))
-    expect(events.flatMap((e) => (e.type === "stop" ? [[e.stop.day, e.stop.meal, e.stop.spot.source?.platform]] : []))).toEqual([[1, null, undefined], [1, "lunch", "tiktok"], [7, "dinner", "youtube"]])
-    expect(words(events)).toBe("Slow days.")
-    expect(events.at(-1)).toEqual({ type: "done" })
-    expect(asked.gemini).toHaveLength(2)
+  describe("a whole trip", () => {
+    const stop = (name: string, more = {}) => ({ ...pick(-1), name, meal: "", spare: false, instead: "", ...more })
+    const outline = Array.from({ length: 7 }, (_, i) => ({ where: `Part ${i + 1}`, about: "Food" }))
+    const stops = (events: SkyEvent[]) => events.flatMap((e) => (e.type === "stop" ? [e.stop] : []))
+    const names = (events: SkyEvent[]) => stops(events).map((s) => `${s.day} ${s.spot.name}${s.spare ? " (spare)" : ""}`)
+
+    test("plans each day by itself, seven at most, with links only from the posts", async () => {
+      const day = (n: number) => gemini({ answer: `Day ${n}.`, stops: [stop(`Sight ${n}`), stop(`Lunch ${n}`, { post: 0, meal: "lunch" })] })
+      const asked = services([gemini({ ...fresh(), wholeTrip: { days: 30, name: "A month in Osaka", start: "soon", outline } }), ...Array.from({ length: 7 }, (_, i) => day(i + 1))])
+      const events = await eventsOf(await who.post("/chat", QUESTION))
+      expect(events).toContainEqual(expect.objectContaining({ type: "trip", name: "A month in Osaka", days: 7, start: "" }))
+      expect(names(events)).toEqual(Array.from({ length: 7 }, (_, i) => [`${i + 1} Sight ${i + 1}`, `${i + 1} Lunch ${i + 1}`]).flat())
+      expect(stops(events).slice(0, 2).map((s) => [s.meal, s.spot.source?.platform])).toEqual([[null, undefined], ["lunch", "tiktok"]])
+      expect(words(events)).toBe("Day 1. Day 2. Day 3. Day 4. Day 5. Day 6. Day 7.")
+      expect(events.at(-1)).toEqual({ type: "done" })
+      expect(asked.gemini).toHaveLength(8)
+      const sent = asked.gemini.slice(1).map((body) => JSON.parse(JSON.parse(body).contents[0].parts[0].text))
+      expect(sent.map((s) => s.dayToPlan)).toEqual([1, 2, 3, 4, 5, 6, 7])
+      expect(sent[0].outline).toHaveLength(7)
+      // The first is done by the time the last starts.
+      expect(sent[6].alreadyPicked).toContain("Sight 1")
+    })
+
+    test("a place another day has already makes way for its spare, at the same point", async () => {
+      services([
+        gemini({ ...fresh(), wholeTrip: { days: 2, name: "Osaka", start: "", outline: outline.slice(0, 2) } }),
+        gemini({ answer: "One.", stops: [stop("Osaka Castle"), stop("Ramen A")] }),
+        gemini({ answer: "Two.", stops: [stop("Park"), stop("OSAKA  castle"), stop("Dinner"), stop("Shrine", { spare: true, instead: "OSAKA  castle" }), stop("Ramen A", { spare: true, instead: "Dinner" })] }),
+      ])
+      expect(names(await eventsOf(await who.post("/chat", QUESTION)))).toEqual(["1 Osaka Castle", "1 Ramen A", "2 Park", "2 Shrine", "2 Dinner"])
+    })
+
+    test("when a day fails, the others still come before it says so", async () => {
+      services([gemini({ ...fresh(), wholeTrip: { days: 3, name: "Osaka", start: "", outline } }), gemini({ answer: "", stops: [stop("A")] }), new Response("", { status: 400 }), gemini({ answer: "", stops: [stop("C")] })])
+      const events = await eventsOf(await who.post("/chat", QUESTION))
+      expect(names(events)).toEqual(["1 A", "3 C"])
+      expect(events.at(-1)!.type).toBe("error")
+    })
   })
 
   test("something new in a plan is picked for them, with spares, and never a list", async () => {

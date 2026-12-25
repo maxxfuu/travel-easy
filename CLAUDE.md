@@ -105,7 +105,7 @@ owner and locks), the same change in `applyChange` in `src/lib/itinerary.ts`, an
 (`server/monid.ts`) runs them, Gemini picks the places, and the answer streams back one JSON object per line (`SkyEvent`). The
 browser then finds each place on the map; one that can't be found is left out rather than pinned in the wrong spot. The trip's name goes along with the question, as it usually says where they're going. Chats are only kept in the browser.
 Sky can also change the trip, but only when asked: `add` puts places they name in it, `more` adds something new that Sky picks ("a nice restaurant" is one, not a list),
-and `trip` is a whole trip of up to 7 days. The last two are followed by `stop`s. The server only sends what to do. The browser finds each place and saves it like any other change
+and `trip` is a whole trip of up to 7 days. Its days are planned separately, a few at a time (`server/in-turn.ts`), as one long answer doesn't fit in the 55 seconds there are. The last two are followed by `stop`s. The server only sends what to do. The browser finds each place and saves it like any other change
 (`src/lib/sky-trip.ts`), one by one, while the sidebar shows a spinner in that category. No toasts for this. Places that need a reservation get `booking: "needed"`.
 Every real question costs money, so anything that calls Gemini or Monid must go through `spendQuestion` first.
 
