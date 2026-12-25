@@ -75,7 +75,7 @@ async function* write<S extends z.ZodType>({ shape, rules, input, files = [], pa
       if (!res.ok || !res.body) {
         why = `answered ${res.status}`
         // It's often busy for only a moment. Anything else stays wrong.
-        if (res.status < 500) attempt = 2
+        if (res.status < 500 && res.status !== 429) attempt = 2
         throw new Error(why)
       }
       let rest = ""

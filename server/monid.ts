@@ -6,10 +6,11 @@ import { forLog } from "./http.js"
 /**
  * What people post on TikTok, YouTube and Instagram, through Monid (https://monid.ai). A question costs about $0.005
  * of its balance. When that's used up, its free searches take over: slower, not for Instagram, and at most 50 an hour
- * for everyone together. What was found is kept for a day, for whoever searches the same next.
+ * for everyone together. What was found is kept for a week, for whoever searches the same next.
  */
 const HOST = "https://api.monid.ai/v1"
-const KEEP_MS = 86_400_000
+const DAY_MS = 86_400_000
+const KEEP_MS = 7 * DAY_MS
 const KEEP_IN_MEMORY = 200
 const POLL_MS = 300
 
@@ -111,10 +112,11 @@ function remember(key: string, at: number, posts: Post[]) {
   if (memory.size > KEEP_IN_MEMORY) memory.delete(memory.keys().next().value!)
 }
 
-export async function searchPosts(db: Db, platform: Platform, query: string, signal: AbortSignal): Promise<Post[]> {
+/** `current`: for what changes quickly, like events. Then nothing older than a day will do. */
+export async function searchPosts(db: Db, platform: Platform, query: string, signal: AbortSignal, current = false): Promise<Post[]> {
   // The order of the words makes little difference to what comes up.
   const key = `${platform} ${query.normalize("NFKC").toLowerCase().split(/\s+/).filter(Boolean).sort().join(" ")}`
-  const fresh = (at: number) => Date.now() - at < KEEP_MS
+  const fresh = (at: number) => Date.now() - at < (current ? DAY_MS : KEEP_MS)
   const mine = memory.get(key)
   if (mine && fresh(mine.at)) return mine.posts
   // Without the database, it only takes longer.

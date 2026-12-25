@@ -54,7 +54,7 @@ const plan = {
   current: false,
   add: { places: [] as object[], category: "" },
   more: { count: 0, kind: "food", day: 0, category: "" },
-  wholeTrip: { days: 0, name: "", start: "" },
+  wholeTrip: { days: 0, name: "", start: "", outline: [] as object[] },
 }
 const pick = (name: string, over: object = {}) => ({ name, localName: "", address: "", kind: "food", said: "Good.", post: -1, mustBook: false, day: 1, meal: "lunch", spare: false, instead: "", after: "", ...over })
 const hotel = (name: string, total = 300): SkyHotel => ({ name, ...at, night: total / 2, total, nights: 2, currency: "USD", site: "Booking", url: "https://www.trivago.com/x", checkIn: "2099-04-06", checkOut: "2099-04-08" })
@@ -464,14 +464,18 @@ describe("hotels", () => {
     if (fails) vi.mocked(findHotels).mockRejectedValue(new Error("late"))
     else vi.mocked(findHotels).mockResolvedValue([hotel("A")])
     const asked = services([
-      { ...plan, needsSearch: true, reply: "", asked: "plan 2 days", wholeTrip: { days: 2, name: "Osaka", start: "2099-04-06" }, hotels: [{ ...search, put: true }], budget: { amount: 900, currency: "USD", people: 1 } },
-      { answer: "Two days.", stops: [pick("Shop", { costEach: 20 })] },
+      { ...plan, needsSearch: true, reply: "", asked: "plan 2 days", wholeTrip: { days: 2, name: "Osaka", start: "2099-04-06", outline: [{ where: "Namba", about: "Food" }, { where: "Tennoji", about: "Temples" }] }, hotels: [{ ...search, put: true }], budget: { amount: 900, currency: "USD", people: 1 } },
+      { answer: "Day 1.", stops: [pick("Shop", { costEach: 20 })] },
+      { answer: "Day 2.", stops: [pick("Park", { costEach: 0 })] },
     ])
     const events = await send(ask("plan 2 days for $900 with a hotel", { trip: { ...TRIP, places: [], days: [] } }))
-    expect(asked).toHaveLength(2)
+    expect(asked).toHaveLength(3)
     expect(of(events, "trip")).toHaveLength(1)
     expect(of(events, "hotels")).toHaveLength(fails ? 0 : 1)
     expect(asked[1]!.input.money.left).toBe(fails ? 900 : 600)
+    // Planned at the same time, both would otherwise spend all of it.
+    expect(asked.slice(1).map((a) => a.input.leftForThisDay)).toEqual(fails ? [450, 450] : [300, 300])
+    expect(of(events, "stop").map((e) => [e.stop.day, e.stop.spot.name, e.stop.cost])).toEqual([[1, "Shop", { amount: 40, currency: "USD", estimate: true }], [2, "Park", { amount: 0, currency: "USD", estimate: true }]])
     expect(events.at(-1)).toEqual({ type: "done" })
   })
 })

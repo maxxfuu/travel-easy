@@ -61,7 +61,8 @@ const plan = {
   searches: [] as object[],
   add: { places: [], category: "" },
   more: { count: 0, kind: "food", day: 0, category: "" },
-  wholeTrip: { days: 0, name: "", start: "" },
+  current: false,
+  wholeTrip: { days: 0, name: "", start: "", outline: [] as object[] },
 }
 const named = (name: string, kind = "food") => ({ name, localName: "", address: "", kind, mustBook: false })
 const stay = { checkIn: "2099-04-06", checkOut: "2099-04-08", put: true }
@@ -232,8 +233,9 @@ test("a whole trip with a hotel gets all its stops, and the hotel at the end of 
   await begin({ ...START, places: [], days: [] })
   await ask(
     "plan 2 days in Osaka from 6 April 2099 with a hotel",
-    { ...plan, asked: "with a hotel", needsSearch: true, searches: [{ platform: "tiktok", query: "osaka" }], wholeTrip: { days: 2, name: "2 days in Osaka", start: "2099-04-06" }, hotels: [stay] },
-    { answer: "Two days.", stops: [pick("Kuromon Market", 1), pick("Shinsekai", 1), pick("Sumiyoshi Taisha", 2)] },
+    { ...plan, asked: "with a hotel", needsSearch: true, searches: [{ platform: "tiktok", query: "osaka" }], wholeTrip: { days: 2, name: "2 days in Osaka", start: "2099-04-06", outline: [{ where: "Namba", about: "Food" }, { where: "Tennoji", about: "Temples" }] }, hotels: [stay] },
+    { answer: "Day 1.", stops: [pick("Kuromon Market", 1), pick("Shinsekai", 1)] },
+    { answer: "Day 2.", stops: [pick("Sumiyoshi Taisha", 2)] },
   )
   expect(days()).toEqual([["Kuromon Market", "Shinsekai", "Hotel New"], ["Sumiyoshi Taisha", "Hotel New"]])
   await isSaved()

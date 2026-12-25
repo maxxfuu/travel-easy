@@ -105,7 +105,7 @@ owner and locks), the same change in `applyChange` in `src/lib/itinerary.ts`, an
 (`server/monid.ts`) runs them, Gemini picks the places, and the answer streams back one JSON object per line (`SkyEvent`). The
 browser then finds each place on the map; one that can't be found is left out rather than pinned in the wrong spot. The trip's name goes along with the question, as it usually says where they're going. Chats are only kept in the browser.
 Sky can also change the trip, but only when asked: `add` puts places they name in it, `more` adds something new that Sky picks ("a nice restaurant" is one, not a list),
-and `trip` is a whole trip of up to 7 days. The last two are followed by `stop`s. The server only sends what to do. The browser finds each place and saves it like any other change
+and `trip` is a whole trip of up to 7 days. Its days are planned separately, a few at a time (`server/in-turn.ts`), as one long answer doesn't fit in the 55 seconds there are. The last two are followed by `stop`s. The server only sends what to do. The browser finds each place and saves it like any other change
 (`src/lib/sky-trip.ts`), one by one, while the sidebar shows a spinner in that category. Places that need a reservation get `booking: "needed"`.
 
 It works in rounds, like an agent: Gemini plans, the server does it to its own copy of the trip (`server/sky-trip.ts`), and Gemini only plans again if it asks to, if a change was refused, or once hotel
@@ -123,6 +123,73 @@ prices are in. At most 4 rounds, one batch of social searches and 2 hotel search
 - Sky doesn't book anything, and doesn't help during a trip (location, weather, notifications).
 
 Every real question costs money, so anything that calls Gemini or Monid must go through `spendQuestion` first.
+
+### What a question costs
+
+Keep this true: when you change how many calls are made, how much is sent along or how long something is kept, change it here too. Prices were looked up on December 24, 2026.
+
+**How a question is split up** (`answer` in `server/sky.ts`)
+
+1. **Plan**, one Gemini call for most questions, and at most 4 (`ROUNDS`). It reads the question, files, chat and trip, and decides what's needed. It only plans again when it asks to, when a change was refused, or once hotel prices are in. If Gemini can answer it alone, change the trip, or they name the place, it ends here.
+2. **Search**, only when what people post would help. Two searches on each of three sites, and a third on a site where those find fewer than 8 posts: 6 to 9 in all.
+3. **Write**. One Gemini call for ideas, or for something to add. For a whole trip it's **one call for each day**, up to 7 at a time (`planDays`, through `server/in-turn.ts`).
+4. **Find**, in the browser. Each place is looked up on Google Maps.
+
+The Gemini calls are for one round of planning. Every extra round adds one, so at most 3 more.
+
+| Question | Gemini calls | At once | Searches | Places looked up |
+| --- | --- | --- | --- | --- |
+| Something Gemini knows ("do I need cash?") | 1 | 1 | 0 | 0 |
+| Take me to a place | 1 | 1 | 0 | about 1 |
+| Change what's in the trip, set a budget | 1 | 1 | 0 | 0 |
+| Look up hotel prices | 2 | 1 | 0, and up to 2 on trivago, which are free | 0 |
+| Ideas ("good ramen in Namba") | 2 | 1 | 6 to 9 | up to 10, to show 3 to 5 |
+| Add something new to the trip | 2 | 1 | 6 to 9 | 1 for each, and spares for what isn't found |
+| Plan 3 days | 4 | 3 | 6 to 9 | about 15, and spares for what isn't found |
+| Plan 7 days | 8 | 7 | 6 to 9 | about 35, and spares for what isn't found |
+
+A Gemini call that fails or doesn't start in time is tried once more. PDFs add a call that counts their tokens, which is free.
+
+Why days are separate: one call for a week took over 55 seconds, which is when we stop, as Vercel ends the function at 60. The first call gives each day its own area and theme (`outline`), so they don't overlap.
+The price of that is that every day reads the question, the trip and all posts again. To split up another big answer, give `inTurn` a list of pieces, and keep what each one reads small.
+
+**What we pay for**
+
+| What | Price | Good to know |
+| --- | --- | --- |
+| Gemini 3.8 Flash, reading | $0.75 per million tokens, **$1.50 from January 1, 2027** | |
+| Gemini 3.8 Flash, writing | $3.75 per million tokens, **$7.50 from January 1, 2027** | Its thinking counts as writing |
+| Monid | about $0.005 for nine searches | Free, slower searches take over when the balance is used up |
+| Google Maps, finding a place | $20 per 1,000, after 1,000 free a month | $17 after 5,000 free without ratings. Up to 3 for one place, when the first has another name |
+| Google Maps, a photo | $7 per 1,000, after 1,000 free a month | |
+
+Measured with real questions before Sky worked in rounds and gave costs, which add to it, and without files, a trip or an earlier chat, which all add to what's read. The Google column is for the places alone, once the free ones are used up:
+
+| Question | Read | Written | Gemini in 2026 | Gemini from 2027 | Google Maps |
+| --- | --- | --- | --- | --- | --- |
+| Ideas | 7,000 to 10,000 | 1,300 to 1,700 | about $0.01 | about $0.02 to $0.03 | up to $0.20 |
+| 3 days | 23,000 | 4,000 | about $0.03 | about $0.06 | about $0.30 |
+| 7 days | 36,000 | 9,000 | about $0.06 | about $0.12 | about $0.70 |
+
+So on trips, **looking up places costs the most**, not the AI. It happens in the browser, so the server doesn't count or limit it. Only the number of stops does.
+
+**What changes the cost**
+
+| Setting | Where | Now |
+| --- | --- | --- |
+| `SEARCHES_FIRST`, `SEARCHES_EACH`, `FEW_POSTS` | `server/sky.ts` | 2 searches a site, 3 when they find fewer than 8 posts |
+| `POSTS_EACH` | `server/sky.ts` | Gemini reads 12 posts of each site. On a trip, every day reads them |
+| `ROOM`, `FILE_TOKENS` | `server/sky.ts` | How much of the chat, trip and files goes along |
+| `ROUNDS`, `HOTEL_SEARCHES` | `server/sky.ts` | At most 4 rounds of planning and 2 hotel searches. Each round reads the chat and trip again |
+| `DAYS_AT_ONCE` | `server/sky.ts` | 7. Lower is slower: with 4, a week took 45 to 48 seconds of the 55 there are. Higher reaches Gemini's rate limit sooner. The cost stays the same |
+| `TRIP_DAYS` | `shared/api.ts` | 7. Each day more is another call, and about 5 more places to look up |
+| `STOPS_A_DAY`, `CANDIDATES`, `MOST_MORE` | `server/sky.ts` | At most 14 stops a day with spares, 10 ideas, 10 things to add |
+| The model, `maxOutputTokens`, `thinkingLevel` | `server/gemini.ts` | Flash, 12,000 for each call, low |
+| `KEEP_MS`, `DAY_MS` | `server/monid.ts` | Searches are kept for a week and shared by everyone. A day for events. `privacy.html` says so |
+| `RATING_FIELDS` | `src/lib/ratings.ts` | Ratings make finding a place dearer |
+| `PER_HOUR`, `PER_DAY`, `UNPAID_PER_DAY` | `server/plans.ts` | 60 an hour and 200 a day for each person, 200 a day for all who don't pay |
+
+A week's plan counts as **one question**, like "do I need cash?", though it costs many times more. PostHog gets the tokens of every Gemini call (`$ai_generation`), but not what Monid and Google Maps cost.
 
 ### Plans: Free, Plus and Premium
 
