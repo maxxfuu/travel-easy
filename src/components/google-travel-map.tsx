@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useRef } from "react"
 import {
   AdvancedMarker,
   InfoWindow,
@@ -117,13 +117,13 @@ function CameraController({
   return null
 }
 
-/** Frames the suggested area whenever a different one is chosen. */
-function RegionCamera({ region, bottomInset }: { region: Region; bottomInset: number }) {
+/** Frames the suggested area whenever a different one is chosen, or all of them. */
+function RegionCamera({ regions, bottomInset }: { regions: Region[]; bottomInset: number }) {
   const map = useMap()
   useEffect(() => {
     if (!map) return
-    fit(map, boundsOf(region.outline), { top: 84, left: 40, right: 40, bottom: 30 + bottomInset })
-  }, [map, region, bottomInset])
+    fit(map, boundsOf(regions.flatMap((r) => r.outline)), { top: 84, left: 40, right: 40, bottom: 30 + bottomInset })
+  }, [map, regions, bottomInset])
   return null
 }
 
@@ -233,6 +233,9 @@ export function GoogleTravelMap({
   sidebarComing,
   bottomInset = 0,
   region,
+  regions,
+  isWide,
+  onSelectRegion,
   stayId,
   onSelectStay,
   onSelect,
@@ -257,6 +260,10 @@ export function GoogleTravelMap({
   bottomInset?: number
   /** Suggested area to stay, highlighted with its places to stay. */
   region: Region | null
+  /** All suggested areas, and whether to show them together. */
+  regions: Region[]
+  isWide: boolean
+  onSelectRegion: (id: string) => void
   stayId: string | null
   onSelectStay: (id: string) => void
   onSelect: (id: string | null) => void
@@ -279,6 +286,7 @@ export function GoogleTravelMap({
   const selected = places.find((p) => p.id === selectedId) ?? null
   const cards = usePinCards({ ids: spots.map((s) => s.id), openId: spot?.id ?? null, onOpen: onSelectSpot, onClose: () => onSelect(null) })
   const dark = useDark()
+  const framed = useMemo(() => (isWide ? regions : region ? [region] : []), [isWide, regions, region])
   const stay = region?.stays.find((s) => s.id === stayId) ?? null
   const path = useMemo(() => (route ?? []).map((p) => ({ lat: p.lat, lng: p.lng })), [route])
 
@@ -313,9 +321,15 @@ export function GoogleTravelMap({
 
       {region && (
         <>
-          <RegionCamera region={region} bottomInset={bottomInset} />
+          <RegionCamera regions={framed} bottomInset={bottomInset} />
           <Polygon paths={region.outline} clickable={false} strokeOpacity={0} fillColor={PIN_RED} fillOpacity={0.14} />
           <DottedLine path={region.outline} color={PIN_RED} size={2} gap={8} />
+          {regions.map((r) => r.id !== region.id && (
+            <Fragment key={r.id}>
+              <Polygon paths={r.outline} onClick={() => onSelectRegion(r.id)} strokeOpacity={0} fillColor={PIN_RED} fillOpacity={0.07} />
+              <DottedLine path={r.outline} color={PIN_RED} size={1.5} gap={8} />
+            </Fragment>
+          ))}
           {region.stays.map((s, i) => (
             <AdvancedMarker key={s.id} position={{ lat: s.lat, lng: s.lng }} title={s.name} onClick={() => onSelectStay(s.id)} zIndex={s.id === stayId ? 1000 : 0}>
               <Pin stay selected={s.id === stayId} label={i + 1} />

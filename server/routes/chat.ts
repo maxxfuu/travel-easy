@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto"
 import { Hono } from "hono"
 import { AskSky, type SkyEvent } from "../../shared/api.js"
 import { ApiFailure, body, forLog, type Env } from "../http.js"
 import { count } from "../metrics.js"
-import { spendQuestion } from "../plans.js"
+import { accessOf, spendQuestion } from "../plans.js"
 import { askSky } from "../sky.js"
+import { firstLeg, passFor, takePass } from "../sky-legs.js"
 
 /** Questions for Sky. The answer comes in parts, one JSON object per line: see SkyEvent. */
 export const chat = new Hono<Env>()
@@ -13,26 +13,33 @@ chat.post("/", async (c) => {
   const left = new AbortController()
   const { db, user } = c.var
   const { headers } = c.req.raw
-  const trace = randomUUID()
   // Refuses when Sky isn't set up, before anything is counted. Nothing is asked until the first part is read.
   const asked = await body(c, AskSky)
+  // Sky had the app do something, and goes on with the same question.
+  const isNext = asked.went !== undefined
+  const at = isNext ? await takePass(db, user.id, asked) : firstLeg()
+  // One question in the metrics too.
+  const trace = at.id
   const events = askSky(db, asked, left.signal, ({ model, read, wrote, seconds }) =>
     // The names PostHog knows, so that it can work out what Sky costs.
     count("$ai_generation", user.id, headers, { $ai_trace_id: trace, $ai_provider: "gemini", $ai_model: model, $ai_input_tokens: read, $ai_output_tokens: wrote, $ai_latency: seconds }),
+    { at, passFor: (leg) => passFor(user.id, asked.question, leg) },
   )
   // Vercel sets the first itself and drops what a visitor sends, so it can't be made up.
   const ip = (c.req.header("x-vercel-forwarded-for") ?? c.req.header("x-forwarded-for") ?? "").split(",")[0].trim()
-  const { giveBack, plan } = await spendQuestion(db, user, ip).catch((e: unknown) => {
+  const { giveBack, plan } = await (isNext ? { giveBack: async () => {}, plan: (await accessOf(db, user)).plan } : spendQuestion(db, user, ip).catch((e: unknown) => {
     // Our own words, so they say which limit it was.
     if (e instanceof ApiFailure) count("hit a limit", user.id, headers, { why: e.message })
     throw e
-  })
+  }))
   const about = { plan: plan ?? "none", language: asked.language }
-  count("asked Sky", user.id, headers, { ...about, files: asked.files.length, places: asked.trip.places.length, days: asked.trip.days.length, first: asked.earlier.length === 0 })
+  if (!isNext) count("asked Sky", user.id, headers, { ...about, files: asked.files.length, places: asked.trip.places.length, days: asked.trip.days.length, first: asked.earlier.length === 0 })
   const from = Date.now()
   let spots = 0
   const ended = (how: string) => count("Sky finished", user.id, headers, { ...about, how, spots, seconds: Math.round((Date.now() - from) / 1000) })
-  let gotSomething = false
+  let gotSomething = isNext
+  /** The browser comes back for the rest. */
+  let goesOn = false
   const encoder = new TextEncoder()
   const line = (event: SkyEvent) => encoder.encode(`${JSON.stringify(event)}\n`)
   const stream = new ReadableStream<Uint8Array>({
@@ -41,10 +48,11 @@ chat.post("/", async (c) => {
         const { done, value } = await events.next()
         if (done) {
           controller.close()
-          ended("answered")
+          if (!goesOn) ended("answered")
         } else {
           if (value.type === "spots") spots += value.spots.length
-          gotSomething ||= ["answer", "spots", "edit", "hotels"].includes(value.type)
+          if (value.type === "use" && value.next) goesOn = true
+          gotSomething ||= ["answer", "spots", "edit", "hotels", "use"].includes(value.type)
           controller.enqueue(line(value))
         }
       } catch (e) {

@@ -1,7 +1,8 @@
-import { distanceKm, nextIsoDate, todayIso } from "./geo"
+import { distanceKm } from "./geo"
 import { areaAt, type Nearby, placesNear, useGeoapify } from "./geoapify"
 import { isFoodCategory } from "./meals"
 import type { Deal } from "./hotels"
+import { groupByBase, middleOf, sharedDates, splitWide, widthOf } from "./stay-bases"
 import type { Candidate, Category, Day, Place } from "./types"
 import { count, dayName, getLang, msg, t, tr, type Message } from "./i18n"
 
@@ -18,8 +19,13 @@ const WALK_MINUTES = 12
 /** The furthest that can be in a straight line. */
 const REGION_KM = 0.95
 const WALKABLE_KM = 1.2
-/** Places further apart than this need separate stays, e.g. Tokyo and Kyoto. */
-const SAME_BASE_KM = 25
+/** Where people drive, as in most of California, an area is this many minutes by car instead. */
+const DRIVE_MINUTES = 6
+const DRIVE_KM = 4
+/** Places this close together don't need a car, with or without trains. */
+const COMPACT_KM = 10
+/** The furthest apart that places can be and still share a base. By train that's quicker, so day trips can go further. */
+const WIDEST_KM = { train: 60, car: 40 }
 const PER_BASE = 3
 const MAX_BASES = 6
 /** An area with fewer places to stay than this isn't worth suggesting. */
@@ -77,21 +83,16 @@ export const nightsOf = ({ checkIn, checkOut }: Region, places: Place[], days: D
   return days.filter((d) => d.date >= checkIn && d.date < checkOut && !d.placeIds.some((id) => stays.has(id)))
 }
 
-/** Groups places that can share one base; each is within reach of another in its group. */
-export function groupByBase<T extends Point>(places: T[]): T[][] {
-  const groups: T[][] = []
-  for (const p of places) {
-    const near = groups.filter((g) => g.some((q) => distanceKm(p, q) <= SAME_BASE_KM))
-    for (const g of near) groups.splice(groups.indexOf(g), 1)
-    groups.push([...near.flat(), p])
-  }
-  return groups
-}
-
 /** Rough door-to-door minutes: on foot when close, otherwise by train including the walk and the wait. */
 export function estimateMinutes(km: number) {
   const walk = (km * 1.3 * 60) / 4.5
   return Math.min(walk, 10 + (km * 1.3 * 60) / 25)
+}
+
+/** The same by car, with the parking. */
+export function estimateDrive(km: number) {
+  const walk = (km * 1.3 * 60) / 4.5
+  return Math.min(walk, 6 + (km * 1.3 * 60) / 50)
 }
 
 /** The first and last stops of a day count double: those are the trips from and to the bed. */
@@ -104,20 +105,31 @@ export function weightsOf(places: Place[], days: Day[]): Map<string, number> {
   return weights
 }
 
-const averageMinutes = (at: Point, places: Place[], weights: Map<string, number>) => {
+const averageMinutes = (at: Point, places: Place[], weights: Map<string, number>, byCar: boolean) => {
+  const estimate = byCar ? estimateDrive : estimateMinutes
   let sum = 0
   let total = 0
   for (const p of places) {
     const w = weights.get(p.id) ?? 1
-    sum += w * estimateMinutes(distanceKm(at, p))
+    sum += w * estimate(distanceKm(at, p))
     total += w
   }
   return sum / total
 }
 
+/** Theme parks' own trains are on the map as stations too. "maybe" has nothing that says either way. */
+type Ride = "yes" | "maybe" | "no"
+export function rideOf(p: Nearby): Ride {
+  const raw = p.datasource?.raw
+  if (!raw) return "maybe"
+  if (raw.network || [raw.train, raw.subway, raw.light_rail].includes("yes") || raw.station === "subway") return "no"
+  if (raw.tourism === "attraction" || raw.usage === "tourism" || /disney|\/(attractions?|rides[^/]*)\//i.test(raw.website ?? "")) return "yes"
+  return raw.operator ? "no" : "maybe"
+}
+
 type Feature = {
   geometry: { coordinates: [number, number] }
-  properties: { osm_type: string; osm_id: number; osm_value: string; website?: string; name?: string; street?: string; locality?: string; district?: string; city?: string; state?: string; country?: string }
+  properties: { osm_type: string; osm_id: number; osm_value: string; website?: string; /** For stations. */ ride?: Ride; name?: string; street?: string; locality?: string; district?: string; city?: string; state?: string; country?: string }
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -165,6 +177,7 @@ const fromGeoapify = (p: Nearby): Feature => {
       state: p.state,
       country: p.country,
       website: p.website,
+      ride: rideOf(p),
     },
   }
 }
@@ -205,37 +218,57 @@ const plain = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^\p{L}\
 
 type Spot = Point & { name: string; city: string; /** Station entries on the map there: roughly one per line or operator. */ lines: number }
 
-/** Station areas around the places, or the places themselves where there are no trains. */
-async function findSpots(places: Place[], signal: AbortSignal): Promise<Spot[]> {
-  // Search around the middle, then around the places furthest from anything searched so far.
-  const middle = { lat: places.reduce((s, p) => s + p.lat, 0) / places.length, lng: places.reduce((s, p) => s + p.lng, 0) / places.length }
-  const around: Point[] = [middle]
-  while (around.length < 5) {
+/** Where to look for stations: the middle, then the places furthest from anywhere looked so far. */
+function samplesOf(places: Place[], most: number): Point[] {
+  const around: Point[] = [middleOf(places)]
+  while (around.length < most) {
     const gap = (p: Point) => Math.min(...around.map((a) => distanceKm(a, p)))
     const next = places.reduce((a, b) => (gap(b) > gap(a) ? b : a))
     if (gap(next) < 2) break
     around.push(next)
   }
-  const spots: Spot[] = []
+  return around
+}
+
+/** A "maybe" this close to a theme park's train is one too. */
+const PARK_KM = 1.2
+
+/** Station areas around these points. */
+async function findStations(around: Point[], signal: AbortSignal): Promise<Spot[]> {
   // The searches overlap.
-  const seen = new Set<number>()
-  for (const at of around) {
-    for (const f of await nearby(at, 3, "stations", 50, signal)) {
-      const { name, city, district, state, osm_id } = f.properties
-      if (!name || seen.has(osm_id)) continue
-      seen.add(osm_id)
-      const p = pointOf(f)
-      const same = spots.find((s) => plain(s.name) === plain(name) && distanceKm(s, p) < 0.8)
-      if (!same) spots.push({ ...p, name, city: city ?? state ?? district ?? "", lines: 1 })
-      else same.lines++
-    }
-  }
-  if (spots.length > 0) return spots
-  for (const p of places.slice(0, 5)) {
-    const area = await areaOf(p, signal)
-    spots.push({ lat: p.lat, lng: p.lng, name: area?.name ?? p.name, city: area?.city ?? "", lines: 0 })
+  const found = new Map<number, Feature>()
+  for (const at of around) for (const f of await nearby(at, 3, "stations", 50, signal)) found.set(f.properties.osm_id, f)
+  const rides = [...found.values()].filter((f) => f.properties.ride === "yes").map(pointOf)
+  const spots: Spot[] = []
+  for (const f of found.values()) {
+    const { name, city, district, state, ride } = f.properties
+    const p = pointOf(f)
+    if (!name || ride === "yes" || (ride === "maybe" && rides.some((r) => distanceKm(r, p) < PARK_KM))) continue
+    const same = spots.find((s) => plain(s.name) === plain(name) && distanceKm(s, p) < 0.8)
+    if (!same) spots.push({ ...p, name, city: city ?? state ?? district ?? "", lines: 1 })
+    else same.lines++
   }
   return spots
+}
+
+/** Whether most places have no station to walk to, or only a lone one. The middle isn't a place, so it doesn't count. */
+export function needsCar(places: Point[], stations: Point[]) {
+  if (widthOf(places) < COMPACT_KM) return false
+  const served = places.filter((p) => {
+    const near = stations.map((s) => distanceKm(p, s)).filter((km) => km <= 3)
+    return near.length > 1 && Math.min(...near) <= 1.5
+  })
+  return served.length < places.length / 2
+}
+
+/** A place itself as the middle of an area, for where there are no trains. Its name is looked up once it's needed. */
+const spotAt = ({ lat, lng }: Point): Spot => ({ lat, lng, name: "", city: "", lines: 0 })
+
+async function named(spot: Spot, places: Place[], signal: AbortSignal): Promise<Spot> {
+  if (spot.name) return spot
+  const area = await areaOf(spot, signal)
+  const place = places.find((p) => p.lat === spot.lat && p.lng === spot.lng)
+  return { ...spot, name: area?.name ?? place?.name ?? "", city: area?.city ?? "" }
 }
 
 const OSM_LISTS: Record<string, string> = { N: "nodes", W: "ways" }
@@ -266,9 +299,9 @@ async function withWebsites(stays: Stay[], signal: AbortSignal): Promise<Stay[]>
   return [...all.filter((s) => s.website), ...all.filter((s) => !s.website)].slice(0, MAX_STAYS)
 }
 
-async function findStays(spot: Spot, signal: AbortSignal): Promise<Stay[]> {
+async function findStays(spot: Spot, km: number, signal: AbortSignal): Promise<Stay[]> {
   const seen = new Set<string>()
-  return (await nearby(spot, REGION_KM, "stays", 50, signal)).flatMap((f) => {
+  return (await nearby(spot, km, "stays", 50, signal)).flatMap((f) => {
     const { name, street, locality, district, city, country, osm_type, osm_id, osm_value, website } = f.properties
     if (!name || seen.has(plain(name))) return []
     seen.add(plain(name))
@@ -296,15 +329,16 @@ function hull(points: Point[]): Point[] {
   return [...half(sorted), ...half(sorted.reverse())]
 }
 
-/** Everywhere within a short walk of the station: an odd shape, as rivers, railways and long blocks get in the way. */
-async function findOutline(spot: Spot, signal: AbortSignal): Promise<Point[] | null> {
+/** Everywhere within a short walk, or drive: an odd shape, as rivers, railways and long blocks get in the way. */
+async function findOutline(spot: Spot, byCar: boolean, signal: AbortSignal): Promise<Point[] | null> {
   const json = JSON.stringify({
-    locations: [{ lat: spot.lat, lon: spot.lng }],
-    costing: "pedestrian",
-    contours: [{ time: WALK_MINUTES }],
+    // By car from a real street: the closest road can be one inside a theme park, which leads nowhere.
+    locations: [{ lat: spot.lat, lon: spot.lng, ...(byCar && { search_filter: { min_road_class: "tertiary", max_road_class: "primary" } }) }],
+    costing: byCar ? "auto" : "pedestrian",
+    contours: [{ time: byCar ? DRIVE_MINUTES : WALK_MINUTES }],
     polygons: true,
     denoise: 1,
-    generalize: 15,
+    generalize: byCar ? 60 : 15,
   })
   try {
     const res = await fetch(`${ISOCHRONE}?${new URLSearchParams({ json })}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) })
@@ -335,14 +369,6 @@ export const boundsOf = (points: Point[]) => ({
   west: Math.min(...points.map((p) => p.lng)),
 })
 
-/** Dates of the days that visit these places, when they're still ahead. */
-function datesFor(places: Place[], days: Day[]) {
-  const ids = new Set(places.map((p) => p.id))
-  const dates = days.filter((d) => d.date && d.placeIds.some((id) => ids.has(id))).map((d) => d.date).sort()
-  if (!dates.length || dates[0] < todayIso()) return {}
-  return { checkIn: dates[0], checkOut: nextIsoDate(dates.at(-1)!) }
-}
-
 export async function suggestRegions(
   allPlaces: Place[],
   days: Day[],
@@ -357,45 +383,71 @@ export async function suggestRegions(
   const isFood = (p: Place) => isFoodCategory(categories.find((c) => c.id === p.categoryId))
   const firstDay = (g: Place[]) => days.findIndex((d) => d.placeIds.some((id) => g.some((p) => p.id === id)))
   const order = (g: Place[]) => (firstDay(g) === -1 ? Infinity : firstDay(g))
-  const bases = groupByBase(places)
+  const groups = groupByBase(places)
     .sort((a, b) => b.length - a.length)
     .slice(0, MAX_BASES)
     .sort((a, b) => (order(a) === order(b) ? 0 : order(a) - order(b)))
 
-  const regionsFor = async (base: Place[]) => {
+  /** One base for a city. A whole region, like Orange County, gets a few, each with its own nights. */
+  const basesIn = async (group: Place[], most: number) => {
+    // A wide one is looked at in more places, to tell whether trains really go everywhere.
+    const around = samplesOf(group, widthOf(group) < COMPACT_KM ? 5 : 9)
+    const byCar = needsCar(around.slice(1), await findStations(around, signal))
+    const parts = splitWide(group, byCar ? WIDEST_KM.car : WIDEST_KM.train, most)
+    const dates = sharedDates(parts, days)
+    const start = (i: number) => dates[i].checkIn ?? "9"
+    return parts
+      .map((base, i) => ({ base, byCar, dates: dates[i], start: start(i) }))
+      .sort((a, b) => a.start.localeCompare(b.start) || (order(a.base) === order(b.base) ? 0 : order(a.base) - order(b.base)))
+  }
+
+  const regionsFor = async ({ base, byCar, dates }: Awaited<ReturnType<typeof basesIn>>[number]) => {
     onProgress(msg("Weighing up neighbourhoods…"))
     const regions: Region[] = []
-    const minutes = (s: Point) => averageMinutes(s, base, weights)
-    const ranked = (await findSpots(base, signal))
+    const minutes = (s: Point) => averageMinutes(s, base, weights, byCar)
+    const stations = await findStations(samplesOf(base, 5), signal)
+    const spots = byCar ? [...base.map(spotAt), ...stations] : stations.length > 0 ? stations : base.slice(0, 5).map(spotAt)
+    const reach = byCar ? DRIVE_KM : REGION_KM
+    // Changing trains doesn't matter to a driver.
+    const bonus = (s: Spot) => (byCar ? 0 : Math.min(s.lines, 4))
+    const ranked = spots
       .map((spot) => ({ spot, minutes: minutes(spot) }))
       // Each extra line saves about a minute of changing trains, up to a point.
-      .sort((a, b) => a.minutes - Math.min(a.spot.lines, 4) - (b.minutes - Math.min(b.spot.lines, 4)))
+      .sort((a, b) => a.minutes - bonus(a.spot) - (b.minutes - bonus(b.spot)))
     const chosen: { spot: Spot; minutes: number; stays: Stay[]; outline: Point[] }[] = []
     // Usually one round; another only when an area turns out to have too few stays.
     for (let round = 0; chosen.length < PER_BASE && round < 3; round++) {
       const picks: typeof ranked = []
       while (chosen.length + picks.length < PER_BASE) {
-        const next = ranked.find((r) => [...chosen, ...picks].every((c) => distanceKm(c.spot, r.spot) > REGION_KM * 1.6))
+        const next = ranked.find((r) => [...chosen, ...picks].every((c) => distanceKm(c.spot, r.spot) > reach * 1.6))
         if (!next) break
         ranked.splice(ranked.indexOf(next), 1)
         picks.push(next)
       }
       if (picks.length === 0) break
+      for (const p of picks) p.spot = await named(p.spot, base, signal)
       onProgress(t("Finding places to stay around {names}…", { names: picks.map((p) => p.spot.name).join(t(", ")) }))
-      const stays = await Promise.all(picks.map((p) => findStays(p.spot, signal)))
+      const stays = await Promise.all(picks.map((p) => findStays(p.spot, reach, signal)))
       for (const [i, p] of picks.entries()) {
         if (stays[i].length < MIN_STAYS) continue
-        const outline = await findOutline(p.spot, signal)
+        const outline = await findOutline(p.spot, byCar, signal)
         const inside = outline ? stays[i].filter((s) => isInside(s, outline)) : stays[i]
         if (inside.length >= MIN_STAYS) chosen.push({ ...p, stays: inside, outline: outline ?? hull(stays[i]) })
       }
     }
 
+    // By car an area is most of a town, so it goes by the town's name, unless two are in the same one.
+    if (byCar)
+      for (const { spot } of chosen)
+        if (spot.lines === 0 && spot.city && chosen.filter((c) => c.spot.city === spot.city).length === 1) spot.name = spot.city
+
     const listed = await Promise.all(chosen.map((c) => withWebsites(c.stays, signal)))
     const facts = chosen.map((c, i) => {
       const near = base.map((p) => ({ p, km: distanceKm(c.spot, p) })).sort((a, b) => a.km - b.km)
       const walkable = near.filter((n) => n.km <= WALKABLE_KM)
-      return { ...c, listed: listed[i], near, walkable, food: walkable.filter((n) => isFood(n.p)) }
+      /** What's in the area, for the first and last stop of a day. */
+      const close = byCar ? near.filter((n) => n.km <= DRIVE_KM) : walkable
+      return { ...c, listed: listed[i], near, walkable, close, food: walkable.filter((n) => isFood(n.p)) }
     })
     /** Strictly better than every other suggestion here. */
     const leads = (f: (typeof facts)[number], score: (x: (typeof facts)[number]) => number) =>
@@ -415,22 +467,23 @@ export async function suggestRegions(
                   ? "Best overall"
                   : "A good alternative"
       const reasons = [() => t("About {n} min on average to your {places} here", { n: Math.max(1, Math.round(f.minutes)), places: count(base.length, "place") })]
-      if (f.walkable.length > 0) {
-        const names = f.walkable.slice(0, 2).map((n) => n.p.name)
-        const more = f.walkable.length - names.length
+      const around = f.walkable.length > 0 ? f.walkable : f.close
+      if (around.length > 0) {
+        const names = around.slice(0, 2).map((n) => n.p.name)
+        const more = around.length - names.length
         const list = () =>
           more
             ? t("{names}, {n} more", { names: names.join(t(", ")), n: more })
             : names.length === 2
               ? t("{a} and {b}", { a: names[0], b: names[1] })
               : names[0]
-        reasons.push(() => t("Walk to {names}", { names: list() }))
+        reasons.push(() => t(f.walkable.length > 0 ? "Walk to {names}" : "Short drive to {names}", { names: list() }))
       } else reasons.push(() => t("Nearest of your places: {name}", { name: f.near[0].p.name }))
       if (f.food.length > 0)
         reasons.push(() => t("{restaurants} on your list within walking distance", { restaurants: count(f.food.length, "restaurant") }))
       const starts = days.filter((d) => {
         const stops = d.placeIds.filter((id) => base.some((p) => p.id === id))
-        return [stops[0], stops.at(-1)].some((id) => f.walkable.some((n) => n.p.id === id))
+        return [stops[0], stops.at(-1)].some((id) => f.close.some((n) => n.p.id === id))
       })
       if (starts.length > 0) {
         const names = () => starts.slice(0, 3).map((d) => dayName(d.name)).join(t(", "))
@@ -449,15 +502,38 @@ export async function suggestRegions(
         minutes: Math.max(1, Math.round(f.minutes)),
         outline: f.outline,
         stays: f.listed,
-        ...datesFor(base, days),
+        ...dates,
       })
     }
     return regions
   }
 
   const found: Region[] = []
-  for (const base of bases) {
-    found.push(...(await regionsFor(base)))
+  let left = MAX_BASES - groups.length
+  for (const group of groups) {
+    const bases = await basesIn(group, 1 + left)
+    left -= bases.length - 1
+    const some: Place[][] = []
+    const none: Place[] = []
+    for (const b of bases) {
+      const regions = await regionsFor(b)
+      if (regions.length > 0) some.push(b.base)
+      else none.push(...b.base)
+      found.push(...regions)
+      onFound([...found])
+    }
+    if (none.length === 0 || some.length === 0) continue
+    // Part of it has nowhere to stay, so its nights go to the closest part that does.
+    const wider = some.map((base) => [...base])
+    for (const p of none) {
+      const km = some.map((base) => Math.min(...base.map((q) => distanceKm(p, q))))
+      wider[km.indexOf(Math.min(...km))].push(p)
+    }
+    const dates = sharedDates(wider, days)
+    for (const [i, r] of found.entries()) {
+      const part = some.findIndex((base) => base[0].id === r.base)
+      if (part !== -1) found[i] = { ...r, checkIn: undefined, checkOut: undefined, ...dates[part] }
+    }
     onFound([...found])
   }
 }
@@ -484,4 +560,4 @@ export function airbnbUrl(r: Region) {
 
 /** Google Hotels compares prices across booking sites. It has no documented way to set dates in a link. */
 export const hotelsUrl = (r: Region, stay?: Stay) =>
-  `https://www.google.com/travel/search?${new URLSearchParams({ q: stay ? `${stay.name} ${r.city || r.name}` : `hotels near ${r.name} ${r.city}`.trim() })}`
+  `https://www.google.com/travel/search?${new URLSearchParams({ q: stay ? `${stay.name} ${r.city || r.name}` : `hotels near ${areaName(r)}` })}`

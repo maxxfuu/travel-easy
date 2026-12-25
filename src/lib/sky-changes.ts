@@ -137,6 +137,8 @@ export function skyChanges({ signal, find, onStop, onBuilding, onPlanned, addNam
       named = null
       if (add && !signal.aborted) await addNamed(add).catch(() => {})
     },
+    /** Something else changed these. */
+    touch: (dayIds: string[]) => dayIds.forEach((id) => days.add(id)),
     /** The days that need their routes worked out again. */
     days: () => [...days].map((id) => ({ id })),
     /** The names of places that stayed because the new one wasn't found. */

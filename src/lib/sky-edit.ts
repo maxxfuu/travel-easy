@@ -111,8 +111,15 @@ function applyEdit(edit: SkyEdit) {
       return
     }
     case "addCategory":
-      if (categories.length < LIMITS.categories && !categoryCalled(edit.name)) actions.addCategory(edit.name, freeColor())
+      if (categories.length < LIMITS.categories && !categoryCalled(edit.name)) actions.addCategory(edit.name, edit.color ?? freeColor(), edit.id)
       return
+    case "orderPlaces": {
+      const now = getTrip().places.flatMap((p) => (p.categoryId === edit.categoryId ? [p.id] : []))
+      const listed = new Set(edit.placeIds.filter((id) => now.includes(id)))
+      const next = listed.values()
+      actions.orderPlaces(edit.categoryId, now.map((id) => (listed.has(id) ? next.next().value! : id)))
+      return
+    }
     case "updateCategory": {
       const category = categories.find((c) => c.id === edit.categoryId)
       const patch = category && news<Category>(category, defined({ name: edit.name && cleanCategoryName(edit.name), color: edit.color }))

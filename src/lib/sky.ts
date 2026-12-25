@@ -91,8 +91,8 @@ function stayOf(): z.input<typeof AskSky>["stay"] {
 }
 
 /** The question goes with what's planned and was asked before, so the answer can fit around it. */
-export async function* askSky(question: string, files: SentFile[], turns: Turn[], trip: AskedTrip, signal: AbortSignal): AsyncGenerator<z.output<typeof SkyEvent>> {
-  const body: z.input<typeof AskSky> = { question, files, earlier: earlierOf(turns), language: getLang(), trip: tripOf(trip), stay: stayOf(), today: todayIso() }
+export async function* askSky(question: string, files: SentFile[], turns: Turn[], trip: AskedTrip, signal: AbortSignal, more: Pick<z.input<typeof AskSky>, "screen" | "went"> = {}): AsyncGenerator<z.output<typeof SkyEvent>> {
+  const body: z.input<typeof AskSky> = { question, files, earlier: earlierOf(turns), language: getLang(), trip: tripOf(trip), stay: stayOf(), today: todayIso(), ...more }
   let res: Response
   try {
     res = await fetch("/api/chat", {

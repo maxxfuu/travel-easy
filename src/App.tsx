@@ -48,7 +48,8 @@ import { useOnProfile } from "@/lib/page"
 import { keptPurchase } from "@/lib/purchase"
 import { forgetChats } from "@/lib/sky-chat"
 import { isWelcome } from "@/lib/starter"
-import { nightsOf, type Stay } from "@/lib/stay"
+import { skyTools } from "@/lib/sky-tools"
+import { nightsOf, type Region, type Stay } from "@/lib/stay"
 import { useTravelStore } from "@/lib/store"
 import { errorText } from "@/lib/api"
 import { CATEGORY_COLORS, type Candidate, type Category, type Day, type Place } from "@/lib/types"
@@ -67,6 +68,8 @@ function Mounted({ onMount }: { onMount: () => void }) {
   useEffect(onMount, [onMount])
   return null
 }
+
+const NO_REGIONS: Region[] = []
 
 type PendingSave = { candidate: Candidate; dayIds: string[]; /** When Sky found it. */ spotId?: string }
 
@@ -184,13 +187,14 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const days = useMemo(() => saved.days.map((d) => ({ ...d, name: dayName(d.name) })), [saved.days, lang])
   const store = { ...saved, categories, days }
-  const stay = useStay(store)
-  const sky = useSky(itineraries.library.currentId, itineraries.library.items.find((i) => i.id === itineraries.library.currentId)?.name ?? "", store.places, store.days, store.categories)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const stay = useStay()
+  const [tools] = useState(() => skyTools(stay.tools, setSelectedId))
+  const sky = useSky(itineraries.library.currentId, itineraries.library.items.find((i) => i.id === itineraries.library.currentId)?.name ?? "", store.places, store.days, store.categories, tools, selectedId)
   const { view, categoryFilter, dayFilter } = store.display
   const setView = (view: View) => store.setDisplay({ view })
   const setCategoryFilter = (categoryFilter: string) => store.setDisplay({ categoryFilter })
   const setDayFilter = (dayFilter: string) => store.setDisplay({ dayFilter })
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [candidate, setCandidate] = useState<Candidate | null>(null)
   const [searchKey, setSearchKey] = useState(0)
   /** One of the map's own places that was clicked, once it's known what it is. */
@@ -432,6 +436,9 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
               sidebarComing={sidebar.arriving}
               bottomInset={showCarousel || region ? CAROUSEL_HEIGHT : 0}
               region={region}
+              regions={(view === "stay" && stay.regions) || NO_REGIONS}
+              isWide={stay.isWide}
+              onSelectRegion={stay.selectRegion}
               stayId={stay.stayId}
               onSelectStay={(id) => {
                 setSelectedId(null)

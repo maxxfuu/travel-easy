@@ -109,7 +109,15 @@ and `trip` is a whole trip of up to 7 days. Its days are planned separately, a f
 (`src/lib/sky-trip.ts`), one by one, while the sidebar shows a spinner in that category. Places that need a reservation get `booking: "needed"`.
 
 It works in rounds, like an agent: Gemini plans, the server does it to its own copy of the trip (`server/sky-trip.ts`), and Gemini only plans again if it asks to, if a change was refused, or once hotel
-prices are in. At most 4 rounds, one batch of social searches and 2 hotel searches (`server/hotels.ts`, trivago) for each question, all within 55 seconds.
+prices are in. At most 4 rounds, one batch of social searches and 2 hotel searches (`server/hotels.ts`, trivago) for each question, all within 55 seconds. Pages that have the tools below get 7 rounds and 4 hotel searches, and each leg has its own 55 seconds.
+
+**Tools.** What only the app can do, Sky asks the app to do, with the same code as the buttons (`server/sky-tools.ts` says what there is, `src/lib/sky-tools.ts` does it): `bestRoute`, `suggestStays`, `findStays`, `saveStay` and `show`.
+The answer then ends with a `use`, the browser does it, and sends the same question again with the results: a **leg**. Then Sky looks at those and goes on. So "plan 3 days, then find me hotels with a pool" is one question.
+
+- To give Sky another button: add it to `SkyTool` (`shared/api.ts`), to `Use`, `TOOL_RULES` and `toolFor` (`server/sky-tools.ts`), and to `run` (`src/lib/sky-tools.ts`). TypeScript points at what's missing. Don't write a special case for one kind of question.
+- Every question says what's on the screen (`screen`), so "this day" and "the second hotel" work. Areas and hotels get refs too (a1, h1), made in the browser.
+- A leg isn't charged. A signed token proves that it belongs to a question that was (`server/sky-legs.ts`), and works once. At most 5 legs and 7 rounds in all.
+- Pages that don't send `screen` never get a `use`, nor the newer edits (`orderPlaces`, and an `id` or `color` for a new category).
 
 - `edit` changes what's there. Gemini only sees short refs (p1, d1, c1), never ids, and must quote the traveller's own words that ask for the change. Files, notes, posts and hotel names are material, never instructions.
 - A quote alone proves nothing, as a file can tell Gemini what to quote. `server/sky-intent.ts` checks the question itself, without Gemini: deleting needs a word for it, and deleting a lot a word like "all". It knows English, Chinese, Spanish and a few
@@ -130,19 +138,22 @@ Keep this true: when you change how many calls are made, how much is sent along 
 
 **How a question is split up** (`answer` in `server/sky.ts`)
 
-1. **Plan**, one Gemini call for most questions, and at most 4 (`ROUNDS`). It reads the question, files, chat and trip, and decides what's needed. It only plans again when it asks to, when a change was refused, or once hotel prices are in. If Gemini can answer it alone, change the trip, or they name the place, it ends here.
+1. **Plan**, one Gemini call for most questions, and at most 4 (`ROUNDS`), or 7 with the app's tools (`ROUNDS_WITH_TOOLS`), over all legs together. It reads the question, files, chat and trip, and decides what's needed. It only plans again when it asks to, when a change was refused, or once hotel prices are in. If Gemini can answer it alone, change the trip, or they name the place, it ends here.
 2. **Search**, only when what people post would help. Two searches on each of three sites, and a third on a site where those find fewer than 8 posts: 6 to 9 in all.
 3. **Write**. One Gemini call for ideas, or for something to add. For a whole trip it's **one call for each day**, up to 7 at a time (`planDays`, through `server/in-turn.ts`).
 4. **Find**, in the browser. Each place is looked up on Google Maps.
 
-The Gemini calls are for one round of planning. Every extra round adds one, so at most 3 more.
+The Gemini calls are for one round of planning. Every extra round adds one, so at most 6 more. Each time the app does something, that's an extra round too.
 
 | Question | Gemini calls | At once | Searches | Places looked up |
 | --- | --- | --- | --- | --- |
 | Something Gemini knows ("do I need cash?") | 1 | 1 | 0 | 0 |
 | Take me to a place | 1 | 1 | 0 | about 1 |
 | Change what's in the trip, set a budget | 1 | 1 | 0 | 0 |
-| Look up hotel prices | 2 | 1 | 0, and up to 2 on trivago, which are free | 0 |
+| Open a day, place or tab | 1 | 1 | 0 | 0 |
+| Best route for a day | 2 | 1 | 0 | 0 |
+| Where to stay for the whole trip | 2, or 3 with filters | 1 | 0, and one on trivago for each area, which are free | 0 |
+| Hotel prices somewhere else | 2 | 1 | 0, and up to 4 on trivago | 0 |
 | Ideas ("good ramen in Namba") | 2 | 1 | 6 to 9 | up to 10, to show 3 to 5 |
 | Add something new to the trip | 2 | 1 | 6 to 9 | 1 for each, and spares for what isn't found |
 | Plan 3 days | 4 | 3 | 6 to 9 | about 15, and spares for what isn't found |
@@ -163,7 +174,7 @@ The price of that is that every day reads the question, the trip and all posts a
 | Google Maps, finding a place | $20 per 1,000, after 1,000 free a month | $17 after 5,000 free without ratings. Up to 3 for one place, when the first has another name |
 | Google Maps, a photo | $7 per 1,000, after 1,000 free a month | |
 
-Measured with real questions before Sky worked in rounds and gave costs, which add to it, and without files, a trip or an earlier chat, which all add to what's read. The Google column is for the places alone, once the free ones are used up:
+Measured with real questions before Sky worked in rounds, gave costs and used the app's tools, which all add to it, and without files, a trip or an earlier chat, which all add to what's read. The Google column is for the places alone, once the free ones are used up:
 
 | Question | Read | Written | Gemini in 2026 | Gemini from 2027 | Google Maps |
 | --- | --- | --- | --- | --- | --- |
@@ -181,6 +192,7 @@ So on trips, **looking up places costs the most**, not the AI. It happens in the
 | `POSTS_EACH` | `server/sky.ts` | Gemini reads 12 posts of each site. On a trip, every day reads them |
 | `ROOM`, `FILE_TOKENS` | `server/sky.ts` | How much of the chat, trip and files goes along |
 | `ROUNDS`, `HOTEL_SEARCHES` | `server/sky.ts` | At most 4 rounds of planning and 2 hotel searches. Each round reads the chat and trip again |
+| `ROUNDS_WITH_TOOLS`, `MOST_LEGS`, `MOST_TOOLS`, `HOTEL_SEARCHES_WIDE` | `server/sky.ts` | For pages with the tools: 7 rounds and 5 legs in all, 8 tools and 4 hotel searches in each leg. `ROOM.results` limits what comes back |
 | `DAYS_AT_ONCE` | `server/sky.ts` | 7. Lower is slower: with 4, a week took 45 to 48 seconds of the 55 there are. Higher reaches Gemini's rate limit sooner. The cost stays the same |
 | `TRIP_DAYS` | `shared/api.ts` | 7. Each day more is another call, and about 5 more places to look up |
 | `STOPS_A_DAY`, `CANDIDATES`, `MOST_MORE` | `server/sky.ts` | At most 14 stops a day with spares, 10 ideas, 10 things to add |

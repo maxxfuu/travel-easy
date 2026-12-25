@@ -31,8 +31,8 @@ export type TripPlace = {
   hidden?: boolean
 }
 export type TripDay = { ref?: string; id?: string; /** Added while answering. */ isNew?: boolean; name: string; date: string; stops: TripPlace[]; hidden?: boolean }
-type TripCategory = { ref?: string; id?: string; name: string; hidden?: boolean }
-export type SkyTrip = { name: string; places: TripPlace[]; days: TripDay[]; categories: TripCategory[]; budget?: Budget; /** The highest ref of a day so far: that of a deleted one isn't used again. */ lastDay: number }
+type TripCategory = { ref?: string; id?: string; /** Added while answering. */ isNew?: boolean; name: string; hidden?: boolean }
+export type SkyTrip = { name: string; places: TripPlace[]; days: TripDay[]; categories: TripCategory[]; budget?: Budget; /** The highest refs of a day and a category so far: that of a deleted one isn't used again. */ lastDay: number; lastCategory: number; /** The page knows the newer edits. */ full: boolean }
 
 /** How many bytes of each go along with a question. */
 export type Room = { places: number; days: number; notes: number; categories: number }
@@ -50,7 +50,7 @@ export const canChange = ({ trip, stay }: Pick<Asked, "trip" | "stay">) => !!(st
 const letters = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "")
 
 /** The copy. In a trip too big to send, what they name now and what's on a day come first. */
-export function tripOf({ trip, question }: Asked, room: Room): SkyTrip {
+export function tripOf({ trip, question, screen }: Asked, room: Room): SkyTrip {
   const categories = trip.categories?.map((c): TripCategory => ({ ...c })) ?? []
   const categoryOf = new Map(categories.map((c) => [c.id, c]))
   const places = trip.places.map(({ categoryId, notes, ...p }): TripPlace => ({ ...p, notes, notesCut: (notes?.length ?? 0) >= LIMITS.askedNotes, category: categoryOf.get(categoryId) }))
@@ -77,7 +77,7 @@ export function tripOf({ trip, question }: Asked, room: Room): SkyTrip {
   })
   mark(days, "d", fitting(days.map((d) => ({ ref: "d000", number: 100, name: d.name, date: d.date, stops: d.stops.map(label) })), room.days).length)
   mark(categories, "c", fitting(categories.map(({ name }) => ({ ref: "c000", name, places: 1000 })), room.categories).length)
-  return { name: trip.name, places, days, categories, budget: trip.budget, lastDay: days.length }
+  return { name: trip.name, places, days, categories, budget: trip.budget, lastDay: days.length, lastCategory: categories.length, full: !!screen }
 }
 
 /** Refs for the first of them. The rest is hidden. */
@@ -114,15 +114,15 @@ const DayRef = z.string().describe("A day's ref, like d2.")
 
 /** One flat shape for all of them: Gemini fills in what the op needs and leaves out the rest. */
 export const Change = z.object({
-  op: z.enum(["removePlaces", "removeStops", "moveStops", "orderDay", "updatePlaces", "addDay", "updateDay", "removeDay", "swapDays", "addCategory", "updateCategory", "removeCategory", "removeEverything", "renameTrip", "clearBudget"]),
-  places: z.array(PlaceRef).optional().describe("The places it's about. For orderDay: all stops of the day in their new order."),
+  op: z.enum(["removePlaces", "removeStops", "moveStops", "orderDay", "updatePlaces", "addDay", "updateDay", "removeDay", "swapDays", "addCategory", "updateCategory", "removeCategory", "orderPlaces", "removeEverything", "renameTrip", "clearBudget"]),
+  places: z.array(PlaceRef).optional().describe("The places it's about. For orderDay: all stops of the day in their new order. For orderPlaces: places of one category in their new order."),
   day: DayRef.optional().describe("The day it's about. For moveStops and removeStops: the day they're on now."),
   toDay: DayRef.optional().describe("For moveStops: the day they go to, or \"new\" for a day you add in the same answer. For swapDays: the other day."),
   after: z.string().optional().describe("For moveStops: the ref of the stop they come after, or \"start\". Leave it out for the end of the day."),
   name: z.string().optional().describe("The new name."),
   date: z.string().optional().describe("For addDay and updateDay, as yyyy-mm-dd."),
-  category: z.string().optional().describe("A category's ref, like c1. For updatePlaces: the one they move to."),
-  color: z.string().optional().describe("For updateCategory, like #3b82f6."),
+  category: z.string().optional().describe("A category's ref, like c1. For updatePlaces: the one they move to, or \"new\" for one you add in the same answer."),
+  color: z.string().optional().describe("For addCategory and updateCategory, like #3b82f6."),
   meal: z.enum(["breakfast", "lunch", "dinner", "night"]).optional(),
   booking: z.enum(["needed", "done"]).optional(),
   notes: z.string().optional().describe("For updatePlaces: all of the notes, with what's in them now that should stay."),
@@ -173,11 +173,11 @@ function resolve(trip: SkyTrip, c: Change): Outcome {
   const places = [...new Set((c.places ?? []).flatMap((ref) => find(trip.places, ref) ?? []))].flatMap((p) => (p.id ? [{ ...p, id: p.id, at: p }] : []))
   const lost = (c.places ?? []).filter((ref) => !find(trip.places, ref))
   const day = find(trip.days, c.day)
-  const category = find(trip.categories, c.category)
+  const category = c.category?.trim().toLowerCase() === "new" ? trip.categories.findLast((x) => x.isNew) : find(trip.categories, c.category)
   const name = c.name?.trim() || undefined
   const noDay = `There's no day "${(c.day ?? "").slice(0, 20)}" that you can change.`
   const noCategory = `There's no category "${(c.category ?? "").slice(0, 20)}" that you can change.`
-  if (["removePlaces", "removeStops", "moveStops", "orderDay", "updatePlaces"].includes(c.op)) {
+  if (["removePlaces", "removeStops", "moveStops", "orderDay", "updatePlaces", "orderPlaces"].includes(c.op)) {
     if (lost.length > 0) return `These places aren't in the trip, or aren't shown to you: ${lost.slice(0, 10).map((ref) => ref.slice(0, 20)).join(", ")}.`
     if (places.length === 0) return "It doesn't say which places."
   }
@@ -242,7 +242,13 @@ function resolve(trip: SkyTrip, c: Change): Outcome {
     case "addCategory":
       if (trip.categories.some((x) => letters(x.name) === letters(name ?? ""))) return "That category is there already."
       if (trip.categories.length >= LIMITS.categories) return "There are too many categories already."
-      return { edits: [{ op: "addCategory", name: name ?? "" }] }
+      return { edits: [{ op: "addCategory", name: name ?? "", ...(trip.full && { id: crypto.randomUUID(), color: c.color?.trim() || undefined }) }] }
+    case "orderPlaces": {
+      const own = places[0]!.at.category
+      if (!trip.full || !own?.id) return "The order of these can't be changed."
+      if (places.some((p) => p.at.category !== own)) return "They have to be in one category."
+      return { edits: [{ op: "orderPlaces", categoryId: own.id, placeIds: places.map((p) => p.id) }] }
+    }
     case "updateCategory":
       return category?.id ? { edits: [{ op: "updateCategory", categoryId: category.id, ...given({ name, color: c.color?.trim() || undefined }) }] } : noCategory
     case "removeCategory":
@@ -315,7 +321,13 @@ function apply(trip: SkyTrip, e: SkyEdit) {
       return
     }
     case "addCategory":
-      return void trip.categories.push({ name: e.name })
+      return void trip.categories.push({ name: e.name, ...(e.id && { id: e.id, ref: `c${++trip.lastCategory}`, isNew: true }) })
+    case "orderPlaces": {
+      const listed = e.placeIds.flatMap((id) => trip.places.find((p) => p.id === id) ?? [])
+      const moving = new Set(listed)
+      trip.places = trip.places.map((p) => (moving.has(p) ? listed.shift()! : p))
+      return
+    }
     case "updateCategory": {
       const category = trip.categories.find((c) => c.id === e.categoryId)
       if (category && e.name) category.name = e.name

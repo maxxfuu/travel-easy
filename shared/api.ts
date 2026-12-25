@@ -176,6 +176,50 @@ export const FILE_TYPES = ["image/jpeg", "image/png", "image/webp", "application
 export const StartCheckout = z.object({ plan: z.enum(["plus", "premium"]), every: z.enum(["month", "year"]) })
 
 /** A question for Sky, the AI, with what's planned. */
+const AreaRef = z.string().regex(/^a\d{1,4}$/)
+const HotelRef = z.string().regex(/^h\d{1,5}$/)
+/** The same as in the Stays tab. */
+export const PERKS = ["freeCancellation", "breakfastIncluded", "freeWiFi", "kitchen", "parking", "gym", "pool", "spa"] as const
+
+/**
+ * Something Sky does with the app itself, the same as a person with the buttons. Only the browser can, as it needs the map,
+ * the timetables or what's on the screen. All but "show" come back with a result that Sky goes on from.
+ */
+export const SkyTool = z.discriminatedUnion("tool", [
+  /** "Best route". Without `apply` it's only worked out. */
+  z.object({ tool: z.literal("bestRoute"), dayId: Id, apply: z.boolean() }),
+  /** "Suggest where to stay", for everything in the trip. */
+  z.object({ tool: z.literal("suggestStays") }),
+  /** Hotels in some of the suggested areas, with the filters of the Stays tab. What isn't given stays as it's set. */
+  z.object({
+    tool: z.literal("findStays"),
+    areas: z.array(AreaRef).min(1).max(6),
+    checkIn: IsoDate.optional(),
+    checkOut: IsoDate.optional(),
+    /** Turns the other filters off first. */
+    fresh: z.boolean(),
+    filters: StayFilters.pick({ currency: true, stars: true, adults: true, rooms: true, sort: true })
+      .extend({ minNight: z.number().min(0), maxNight: z.number().positive(), /** Out of 10. */ minRating: z.number().min(0).max(10), perks: z.array(z.enum(PERKS)).max(PERKS.length) })
+      .partial(),
+  }),
+  /** Puts one that was found in the trip, on the nights it was found for. */
+  z.object({ tool: z.literal("saveStay"), hotel: HotelRef, replaces: Id.nullable() }),
+  /** Opens a tab, and a day, category, place or area in it. */
+  z.object({ tool: z.literal("show"), view: Display.shape.view, dayId: Id.nullable(), categoryId: Id.nullable(), placeId: Id.nullable(), area: AreaRef.nullable() }),
+])
+
+/** What's on the screen, so that "this day" or "the second hotel" says something. Pages that send it can carry out a SkyTool. */
+export const Screen = z.object({
+  view: Display.shape.view,
+  /** What the tab is narrowed down to, and the place that's open. */
+  dayId: Id.nullable(),
+  categoryId: Id.nullable(),
+  placeId: Id.nullable(),
+  areas: z.array(z.object({ ref: AreaRef, name: text(200), city: text(200), checkIn: IsoDate.optional(), checkOut: IsoDate.optional(), minutes: z.number(), open: z.boolean() })).max(20),
+  /** Of the open area, in the order they're listed. */
+  hotels: z.array(z.object({ ref: HotelRef, name: text(500), night: z.number().optional(), currency: Currency, rating: z.number().optional() })).max(12),
+})
+
 export const AskSky = z.object({
   question: text(2000).trim().min(1),
   language: Language,
@@ -210,6 +254,19 @@ export const AskSky = z.object({
   today: IsoDate.optional(),
   /** For hotel prices: what they last chose under Stay, and the country they're in. */
   stay: StayFilters.pick({ currency: true, adults: true, rooms: true }).extend({ country: z.string().regex(/^[A-Z]{2}$/) }).optional(),
+  screen: Screen.optional(),
+  /** Going on with the same question, after what Sky asked the app to do. `token` is the one it came with. */
+  went: z
+    .object({
+      token: text(1000),
+      done: z.array(text(1000)).max(100),
+      /** What the files showed, as they aren't sent again. */
+      files: text(2000),
+      /** What Sky said so far. */
+      said: text(4000),
+      results: z.array(z.object({ tool: text(50), result: text(8000) })).max(8),
+    })
+    .optional(),
 })
 
 /** Somewhere people talk about. Only its name is known: the browser finds where it is. */
@@ -294,7 +351,10 @@ export const SkyEdit = z.discriminatedUnion("op", [
   z.object({ op: z.literal("removeDay"), dayId: Id }),
   /** They swap their stops. The names and dates stay where they are. */
   z.object({ op: z.literal("swapDays"), dayId: Id, withDayId: Id }).refine((e) => e.dayId !== e.withDayId, "It's the same day."),
-  z.object({ op: z.literal("addCategory"), name: Name }),
+  /** With an id, what comes after it can already go in it. */
+  z.object({ op: z.literal("addCategory"), id: Id.optional(), name: Name, color: Category.shape.color.optional() }),
+  /** The order in its category. Places that aren't listed stay where they are. */
+  z.object({ op: z.literal("orderPlaces"), categoryId: Id, placeIds: z.array(Id).min(1).max(LIMITS.places) }),
   z.object({ op: z.literal("updateCategory"), categoryId: Id, name: Name.optional(), color: Category.shape.color.optional() }).refine(changes, "Nothing to change."),
   /** Deletes its places too. */
   z.object({ op: z.literal("removeCategory"), categoryId: Id }),
@@ -368,6 +428,8 @@ export const SkyEvent = z.discriminatedUnion("type", [
       put: z.object({ dayIds: z.array(Id).max(LIMITS.days), replaces: Id.nullable() }).nullable(),
     })
     .refine((e) => !e.put || e.hotels.length > 0, "There's no hotel to add."),
+  /** For the app to do, in this order. With `next`, Sky goes on once it's sent back with the results. Only "done" comes after this. */
+  z.object({ type: z.literal("use"), tools: z.array(SkyTool).min(1).max(8), next: z.object({ token: z.string(), done: z.array(z.string()) }).nullable() }),
   /** What the files show, to send along with later questions. */
   z.object({ type: z.literal("files"), text: z.string() }),
   z.object({ type: z.literal("answer"), text: z.string() }),
@@ -397,6 +459,8 @@ export type TripStop = z.output<typeof TripStop>
 export type SkyEdit = z.output<typeof SkyEdit>
 export type SkyHotel = z.output<typeof SkyHotel>
 export type SkyEvent = z.output<typeof SkyEvent>
+export type SkyTool = z.output<typeof SkyTool>
+export type Screen = z.output<typeof Screen>
 export type TravelLeg = z.infer<typeof TravelLeg>
 export type Day = z.infer<typeof Day>
 export type Display = z.infer<typeof Display>
