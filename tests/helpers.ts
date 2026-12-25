@@ -162,9 +162,9 @@ export function fullTrip(): Trip {
       { id: "empty", name: "Nothing yet", color: "#000000" },
     ],
     places: [
-      aPlace({ id: temple, wikidata: "Q1050253", googlePlaceId: "ChIJ_abc-123", website: "https://example.com/?a=1&b=2", notes: "Go early.\n\nBring water." }),
+      aPlace({ id: temple, wikidata: "Q1050253", googlePlaceId: "ChIJ_abc-123", website: "https://example.com/?a=1&b=2", notes: "Go early.\n\nBring water.", booking: "done", cost: { amount: 0, currency: "JPY", estimate: false } }),
       aPlace({ id: hotel, name: "Hotel", categoryId: "stays", lat: -33.868819999999999, lng: -179.99999999999, createdAt: 0 }),
-      aPlace({ id: ramen, name: "Ramen", categoryId: "eat", meal: "dinner", address: "", lat: 90, lng: 180, createdAt: 1 }),
+      aPlace({ id: ramen, name: "Ramen", categoryId: "eat", meal: "dinner", cost: { amount: 24.5, currency: "USD", estimate: true }, address: "", lat: 90, lng: 180, createdAt: 1 }),
       aPlace({ id: plain, name: "", notes: "", lat: 0, lng: 0 }),
     ],
     days: [
@@ -190,11 +190,12 @@ export function fullTrip(): Trip {
       { id: "d1", name: "Same places again", date: "", placeIds: [ramen, temple] },
       { id: "d5", name: "Nothing planned", date: "2024-02-29", placeIds: [] },
     ],
+    budget: { amount: 300_000, currency: "JPY" },
     display: { view: "days", categoryFilter: "eat", dayFilter: "d9", collapsedCategories: ["stays", "eat"], collapsedDays: ["d1"] },
   }
 }
 
-export const contents = ({ categories, places, days, display }: FullItinerary): Trip => ({ categories, places, days, display })
+export const contents = ({ categories, places, days, budget, display }: FullItinerary): Trip => ({ categories, places, days, ...(budget && { budget }), display })
 
 /** A new itinerary, with this trip in it. */
 export async function newItinerary(who: Person, trip?: Trip, id: string = uid()) {

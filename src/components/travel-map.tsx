@@ -318,7 +318,7 @@ function SelectedMarker({ place, label, onClose, children }: { place: Place; lab
     ref.current?.openPopup()
   }, [place.id])
   return (
-    <Marker ref={ref} position={[place.lat, place.lng]} icon={pinIcon({ selected: true, label })} zIndexOffset={1000} eventHandlers={{ click: onClose }}>
+    <Marker ref={ref} position={[place.lat, place.lng]} icon={pinIcon({ selected: true, label, placeId: place.id })} zIndexOffset={1000} eventHandlers={{ click: onClose }}>
       {children}
     </Marker>
   )
@@ -455,7 +455,7 @@ export function TravelMap({
           <Marker
             key={p.id}
             position={[p.lat, p.lng]}
-            icon={pinIcon({ label: stopNumbers?.get(p.id) })}
+            icon={pinIcon({ label: stopNumbers?.get(p.id), placeId: p.id })}
             eventHandlers={{ click: () => onSelect(p.id) }}
           />
         ))}

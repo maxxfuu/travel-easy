@@ -1,40 +1,12 @@
 /**
- * /api/stays: hotels around a point with tonight-to-checkout prices, from trivago's public search service
- * (https://mcp.trivago.com/docs, free, no key). Browsers can't call it themselves, and its answers are huge,
- * so this passes on only what the cards show. Vercel runs it as a function; vite.config.ts serves it locally.
+ * /api/stays: hotels around a point with tonight-to-checkout prices, from trivago (server/hotels.ts). Browsers
+ * can't call it themselves, and its answers are huge, so this passes on only what the cards show. Vercel runs it
+ * as a function; vite.config.ts serves it locally.
  */
-const TRIVAGO = "https://mcp.trivago.com/mcp"
-
-export const AMENITIES = ["breakfastIncluded", "freeCancellation", "freeWiFi", "gym", "kitchen", "parking", "pool", "spa"]
-const LANGUAGES: Record<string, string> = { zh: "ZH_HANS_CN", es: "ES_ES" }
-const RATINGS = ["70", "75", "80", "85"]
-
-type Deal = { advertiser: string; price_per_night: string; price_per_stay: string; deal_url: string; price_attributes?: { id: string }[] }
-type Hotel = {
-  accommodation_id: string
-  accommodation_name: string
-  hotel_rating?: number
-  country_city?: string
-  review_rating?: string
-  review_count?: string
-  top_amenities?: string
-  latitude: number
-  longitude: number
-  main_image?: string
-  deals?: Deal[]
-}
+import { AMENITIES, amount, LANGUAGES, RATINGS, searchTrivago, trivagoUrl } from "../server/hotels.js"
 
 const reply = (status: number, body: unknown, cache = "no-store") =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": cache } })
-
-/** Prices come written out, like "$1,218". */
-const amount = (s = "") => Number(s.replace(/[^\d.]/g, "")) || 0
-
-/** Only links and photos that really are trivago's. */
-const trivagoUrl = (s = "") => {
-  const url = URL.canParse(s) ? new URL(s) : null
-  return url?.protocol === "https:" && /(^|\.)trivago\.com$/.test(url.hostname) ? url.href : undefined
-}
 
 /** Turns the page's query into trivago's arguments, or null if something is missing or odd. */
 export function readQuery(q: URLSearchParams) {
@@ -72,29 +44,13 @@ export function readQuery(q: URLSearchParams) {
   }
 }
 
-async function search(args: object): Promise<Hotel[]> {
-  const res = await fetch(TRIVAGO, {
-    method: "POST",
-    signal: AbortSignal.timeout(25_000),
-    headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "trivago-accommodation-radius-search", arguments: args } }),
-  })
-  if (!res.ok) throw new Error(`trivago ${res.status}`)
-  const text = await res.text()
-  const { result } = JSON.parse(text.match(/^data: (.*)$/m)?.[1] ?? text)
-  const found = result?.structuredContent
-  if (found?.accommodations) return found.accommodations
-  if (/^no accommodations/i.test(found?.error ?? "")) return []
-  throw new Error(found?.error ?? "trivago gave no answer")
-}
-
 export async function GET(request: Request): Promise<Response> {
   const site = request.headers.get("sec-fetch-site")
   if (site && site !== "same-origin") return reply(403, { error: "Not allowed." })
   const args = readQuery(new URL(request.url).searchParams)
   if (!args) return reply(400, { error: "Needs a place and dates." })
   try {
-    const hotels = await search(args)
+    const hotels = await searchTrivago(args, AbortSignal.timeout(25_000))
     const stays = hotels.map((h) => ({
       id: h.accommodation_id,
       name: h.accommodation_name,

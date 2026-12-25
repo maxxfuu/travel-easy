@@ -33,23 +33,25 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 | `POST /payments/portal` | - | `PageLink` | Polar's page to change plan or card, or cancel |
 | `POST /payments/check` | - | `Access` | Asks Polar what they pay for now, for someone who just came back from it |
 | `POST /payments/webhook` | Polar's own | 202 | Only for Polar: the signature is checked, and who it's about is all that's used. No login |
-| `POST /chat` | `AskSky` | `SkyEvent`s, one JSON object per line | A question for Sky, the AI. Free: one, ever. Plus: 100 a month. Premium: no limit. Everyone: at most 60 an hour and 200 a day. Only so much of a long trip, conversation or file is read, and PDFs up to about 100 pages. Before the plans start, 30 a day. It isn't counted if Sky fails before answering. Without `GEMINI_API_KEY` and `MONID_API_KEY`, always the same sample, or 503 on Vercel |
+| `POST /chat` | `AskSky` | `SkyEvent`s, one JSON object per line | A question for Sky, the AI. Free: one, ever. Plus: 100 a month. Premium: no limit. Everyone: at most 60 an hour and 200 a day. Only so much of a long trip, conversation or file is read, and PDFs up to about 100 pages. Before the plans start, 30 a day. It isn't counted if Sky fails before answering. Nothing is saved here: `edit`, `stop` and `hotels` say what to change, and the browser does it with the requests below. Sky can only change what was sent with its `id`, and a page that sends no ids, `categories` or `stay` never gets `edit` or `hotels`. One question may plan up to 4 rounds and look up hotels twice, and still counts once. Without `GEMINI_API_KEY` and `MONID_API_KEY`, always the same sample, or 503 on Vercel |
 | `GET /site-photo?url` | | `{ image, description }` | What a hotel's own website shows in link previews. Only public addresses are visited. 1,000 a day per person, together with Yelp photos |
 | `GET /yelp-photo?name&lat&lng` | | `{ enabled, photo }` | `enabled` is false without `YELP_API_KEY`. Shares the limit above |
 | `GET /itineraries` | | `ItineraryList` | Oldest first |
 | `POST /itineraries` | `CreateItinerary` | 201 `FullItinerary` | Empty, or with a whole trip; `open` makes it the current one |
 | `GET /itineraries/:id` | | `FullItinerary` | |
-| `PATCH /itineraries/:id` | `UpdateItinerary` | `ItinerarySummary` | Name, and how it was left (merged) |
-| `PUT /itineraries/:id/trip` | `Trip` | `FullItinerary` | Replaces everything inside (import) |
+| `PATCH /itineraries/:id` | `UpdateItinerary` | `ItinerarySummary` | Name, how it was left (merged), and the budget for everyone together. `null` clears the budget |
+| `PUT /itineraries/:id/trip` | `Trip` | `FullItinerary` | Replaces everything inside (import), also the budget: without one there, it has none |
 | `DELETE /itineraries/:id` | | `{ currentId }` | If it was open, its neighbour opens. Deleting the last one is allowed: `currentId` is then null and the browser makes a fresh unnamed one. One that is missing or someone else's gives the same 200 with the unchanged `currentId`, and nothing happens |
 | `POST /itineraries/:id/categories` | `Category` | 201 `Category` | |
+| `PUT /itineraries/:id/categories` | `ReorderCategories` | `{ categoryIds }` | Any that aren't listed stay, at the end. Any that are gone are skipped |
 | `PATCH /itineraries/:id/categories/:categoryId` | `UpdateCategory` | `Category` | |
 | `DELETE /itineraries/:id/categories/:categoryId` | | 204 | Also deletes its places |
 | `PUT /itineraries/:id/categories/:categoryId/places` | `ReorderPlaces` | `{ placeIds }` | Any that aren't listed stay, at the end. Any that aren't in it are skipped |
-| `POST /itineraries/:id/places` | `CreatePlace` | 201 `Place` | `dayIds` that no longer exist are skipped |
+| `POST /itineraries/:id/places` | `CreatePlace` | 201 `Place` | `dayIds` that no longer exist are skipped. `cost` is for everyone, for the whole visit or stay; `estimate` says nobody looked it up |
 | `PATCH /itineraries/:id/places/:placeId` | `UpdatePlace` | `Place` | `null` clears a field |
-| `DELETE /itineraries/:id/places/:placeId` | | 204 | Also off every day |
+| `DELETE /itineraries/:id/places/:placeId` | | 204 | Also off every day. With `?instead=<id>`, only if that place is there, and otherwise 404: the one that takes over may not have been saved |
 | `POST /itineraries/:id/days` | `CreateDay` | 201 `Day` | |
+| `PUT /itineraries/:id/days` | `ReorderDays` | `{ dayIds }` | The same as for categories |
 | `PATCH /itineraries/:id/days/:dayId` | `UpdateDay` | `Day` | |
 | `DELETE /itineraries/:id/days/:dayId` | | 204 | Its places stay |
 | `PUT /itineraries/:id/days/:dayId/stops/:placeId` | | `Day` | Adds to the end; already there changes nothing |

@@ -213,7 +213,7 @@ export function SearchPanel({
         <div
           className={cn(
             PANEL,
-            "flex flex-col gap-3 p-3 transition-[opacity,translate] duration-200 ease-out starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-opacity motion-reduce:starting:translate-y-0 @md:flex-row",
+            "flex flex-col gap-3 p-3 transition-[opacity,translate] duration-200 ease-out starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-opacity motion-reduce:starting:translate-y-0 @sm:flex-row",
           )}
         >
           <CandidatePhoto candidate={candidate} />

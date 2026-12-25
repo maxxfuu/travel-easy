@@ -25,6 +25,7 @@ export function SidebarResizer() {
     wrapper()?.removeAttribute("data-resizing")
   }
 
+  // All of it is inside the sidebar: what sticks out over the map, the browser sometimes fills with the sidebar's color.
   return (
     <div
       ref={ref}
@@ -36,7 +37,7 @@ export function SidebarResizer() {
       aria-valuenow={width}
       tabIndex={0}
       title={t("Drag to resize, double-click to reset")}
-      className="absolute inset-y-0 -right-1.5 z-20 hidden w-3 cursor-col-resize touch-none outline-none group-data-[state=collapsed]:hidden after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors hover:after:bg-foreground/30 focus-visible:after:bg-ring active:after:bg-foreground/50 md:block"
+      className="absolute inset-y-0 right-0 z-20 hidden w-2 cursor-col-resize touch-none outline-none group-data-[state=collapsed]:hidden after:absolute after:inset-y-0 after:right-0 after:w-0.5 after:transition-colors hover:after:bg-foreground/30 focus-visible:after:bg-ring active:after:bg-foreground/50 md:block"
       onPointerDown={(e) => {
         if (e.button !== 0) return
         e.preventDefault() // no text selection while dragging

@@ -51,6 +51,7 @@ export function cleanPlace(p: Record<string, unknown>) {
     meal: meal.success ? meal.data : undefined,
     booking: Contract.Booking.safeParse(p.booking).data,
     notes: cleanNotes(p.notes),
+    cost: Contract.Cost.safeParse(p.cost).data,
     createdAt: createdAt >= 0 && createdAt <= 253_402_300_799_999 ? createdAt : Date.now(),
   })
 }
@@ -110,6 +111,7 @@ export function toTrip(raw: unknown): Trip {
   // A place without a category is kept, in the first one.
   if (places.named.length && !cleanCategories.length) cleanCategories.push(Contract.FIRST_CATEGORIES[0])
 
+  const budget = Contract.Budget.safeParse(from.budget).data
   const look = isObject(from.display) ? from.display : {}
   const list = (v: unknown) => (Array.isArray(v) ? v : [])
   /** Sections start folded, so without a list all of them are. */
@@ -128,6 +130,7 @@ export function toTrip(raw: unknown): Trip {
         ...(legs.length > 0 && { legs }),
       }
     }),
+    ...(budget && { budget }),
     display: {
       view: look.view === "days" || look.view === "stay" ? look.view : "places",
       categoryFilter: categories.idOf(look.categoryFilter) ?? "all",
@@ -148,6 +151,8 @@ export function newItinerary({ id, name, trip }: { id: string; name: string | nu
 
 const without = (id: string) => (x: { id: string }) => x.id !== id
 const add = <T extends { id: string }>(list: T[], item: T) => (list.some((x) => x.id === item.id) ? list : [...list, item])
+/** Any that aren't listed go at the end. */
+const sorted = <T extends { id: string }>(list: T[], ids: string[]) => unique([...ids.map((id) => list.find((x) => x.id === id)), ...list])
 const patch = <T extends { id: string }>(list: T[], id: string, change: (item: T) => T) => list.map((x) => (x.id === id ? change(x) : x))
 
 /** A place that's gone is off every day, and so are the ways to and from it. */
@@ -165,18 +170,20 @@ function prune(days: Day[], places: Place[]): Day[] {
  * is, and making one twice is the same as making it once, so waiting changes can be put on top of a fresh copy.
  */
 export function applyChange(trip: FullItinerary, { method, path, body }: Change): FullItinerary {
-  const [, root, itineraryId, kind = "", id = "", part = "", stopId = ""] = path.split("/")
+  const [address, query] = path.split("?")
+  const [, root, itineraryId, kind = "", id = "", part = "", stopId = ""] = address.split("/")
   if (root !== "itineraries" || itineraryId !== trip.id) return trip
   const { categories, places, days } = trip
   const onDay = (change: (day: Day) => Day) => ({ ...trip, days: patch(days, id, change) })
 
   switch (`${method} ${kind}${part && "/"}${part}`) {
     case "PATCH ": {
-      const { name, display } = body as { name?: string; display?: Partial<Contract.Display> }
-      return { ...trip, name: name ?? trip.name, display: { ...trip.display, ...display } }
+      const { name, display, budget } = body as { name?: string; display?: Partial<Contract.Display>; budget?: Contract.Budget | null }
+      return { ...trip, name: name ?? trip.name, display: { ...trip.display, ...display }, budget: budget === undefined ? trip.budget : (budget ?? undefined) }
     }
     case "PUT trip":
-      return { ...trip, ...(body as Trip) }
+      // One without a budget takes the old one away too.
+      return { ...trip, budget: undefined, ...(body as Trip) }
 
     case "POST categories":
       return { ...trip, categories: add(categories, body as Category) }
@@ -187,6 +194,8 @@ export function applyChange(trip: FullItinerary, { method, path, body }: Change)
       return { ...trip, categories: categories.filter(without(id)), places: left, days: prune(days, left) }
     }
 
+    case "PUT categories":
+      return { ...trip, categories: sorted(categories, (body as { categoryIds: string[] }).categoryIds) }
     case "PUT categories/places": {
       // The same as on the server: they swap places among themselves, and nothing else moves.
       const here = new Map(places.filter((p) => p.categoryId === id).map((p) => [p.id, p]))
@@ -207,12 +216,17 @@ export function applyChange(trip: FullItinerary, { method, path, body }: Change)
         places: patch(places, id, (p) => Object.fromEntries(Object.entries({ ...p, ...(body as object) }).filter(([, v]) => v !== null)) as Place),
       }
     case "DELETE places": {
+      // What was to take over from it isn't there.
+      const instead = new URLSearchParams(query).get("instead")
+      if (instead !== null && !places.some((p) => p.id === instead)) return trip
       const left = places.filter(without(id))
       return { ...trip, places: left, days: prune(days, left) }
     }
 
     case "POST days":
       return { ...trip, days: add(days, { ...(body as Day), placeIds: [] }) }
+    case "PUT days":
+      return { ...trip, days: sorted(days, (body as { dayIds: string[] }).dayIds) }
     case "PATCH days":
       return onDay((d) => ({ ...d, ...(body as Partial<Day>) }))
     case "DELETE days":
@@ -265,6 +279,7 @@ const PLACE: Shape<Place> = {
   meal: optional(oneOf("breakfast", "lunch", "dinner", "night", "unsure")),
   booking: optional(oneOf("needed", "done")),
   notes: optional(text),
+  cost: optional((v) => Contract.Cost.safeParse(v).success),
   createdAt: number,
 }
 
@@ -322,6 +337,7 @@ export async function readItinerary(file: File): Promise<Itinerary> {
     categories: readList(data.categories, CATEGORY),
     places: readList(data.places, PLACE),
     days: readList(data.days, DAY),
+    budget: data.budget,
     display: data.display,
   })
   if (!Contract.Trip.safeParse(trip).success || new Blob([JSON.stringify(trip)]).size > Contract.LIMITS.bodyBytes) throw new Error(msg("This itinerary is too big to import."))

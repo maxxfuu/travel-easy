@@ -21,6 +21,7 @@ type SkyTrip = {
   stopFinder(find: (spot: Spot) => Promise<Spot | string>, onFound: (stop: { spot: Spot }, index: number) => void, anySpare?: () => boolean): { add(stop: object): void; finish(): Promise<string[]> }
   routeDays(days: { id: string }[], signal: AbortSignal): Promise<boolean>
   daysFor(days: object[], count: number, start: string): object[]
+  withPrices(found: object[], earlier: object[]): { id: string; hotel?: object }[]
 }
 let sky: SkyTrip
 const spot = (name: string, kind = "sight", lat = 34 + name.length / 50) => ({ id: `s-${name}`, name, kind, address: "", lat, lng: 135, localName: "", said: "", source: null, mustBook: kind === "food", resolve: async () => ({ name, address: "Osaka", lat, lng: 135 }) })
@@ -197,4 +198,28 @@ test("fills empty days first, and goes on from the last date", () => {
   expect(sky.daysFor([day("a", "2027-04-06", ["x"]), day("b", "2027-04-07")], 2, "")).toEqual([{ id: "b" }, { date: "2027-04-08" }])
   expect(sky.daysFor([day("a", "2027-04-06", ["x"]), day("b", "2027-04-07")], 2, "2027-04-06")).toEqual([{ date: "2027-04-06" }, { id: "b" }])
   expect(sky.daysFor([], 2, "")).toEqual([{ date: "" }, { date: "" }])
+})
+
+test("the old place stays when the new one isn't on the map, and goes when it is", async () => {
+  open.trip = { ...trip(), days: [day("first", "", ["castle"])] }
+  const swap = async (name: string) => {
+    const builder = sky.buildMore({ type: "more", kind: "sight", count: 1, day: null, category: "" }, signal, () => {}, () => false)
+    const finder = sky.stopFinder(async (s) => (s.name.startsWith("Gone") ? "missing" : s), builder.put, () => true)
+    finder.add({ ...wanted(name, 1, null), replaces: "castle", cost: { amount: 800, currency: "JPY", estimate: true } })
+    return finder.finish()
+  }
+  expect(await swap("Gone Garden")).toEqual(["Gone Garden"])
+  expect(trip().days.map(namesOn)).toEqual([["Osaka Castle"]])
+  expect(await swap("Garden")).toEqual([])
+  expect(trip().days.map(namesOn)).toEqual([["Garden"]])
+  expect(trip().places).toMatchObject([{ name: "Garden", cost: { amount: 800 } }])
+})
+
+test("a hotel that's looked up again keeps the price it was shown with", () => {
+  const hotel = { total: 230 }
+  const shown = { ...spot("APA Hotel Namba", "stay"), id: "shown", hotel }
+  const [same, elsewhere, other] = sky.withPrices([{ ...spot("APA Hotel Namba", "stay"), id: "again" }, spot("APA Hotel Namba", "stay", 35), spot("Dotonbori Hotel", "stay", shown.lat)], [shown])
+  expect(same).toMatchObject({ id: "again", hotel })
+  expect(elsewhere!.hotel).toBeUndefined()
+  expect(other!.hotel).toBeUndefined()
 })

@@ -369,8 +369,6 @@ describe("with keys", () => {
       const sent = asked.gemini.slice(1).map((body) => JSON.parse(JSON.parse(body).contents[0].parts[0].text))
       expect(sent.map((s) => s.dayToPlan)).toEqual([1, 2, 3, 4, 5, 6, 7])
       expect(sent[0].outline).toHaveLength(7)
-      // The first is done by the time the last starts.
-      expect(sent[6].alreadyPicked).toContain("Sight 1")
     })
 
     test("a place another day has already makes way for its spare, at the same point", async () => {

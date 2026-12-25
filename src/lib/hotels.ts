@@ -1,3 +1,4 @@
+import { trusted, valueAmong } from "@shared/hotel-value"
 import { distanceKm } from "./geo"
 import { getSettings, saveSettings } from "./library"
 import { isInside, type Region, type Stay } from "./stay"
@@ -137,9 +138,6 @@ const AREA_KM = 0.6
 /** At least this many are shown, even if some are outside it. */
 const AT_LEAST = 6
 
-/** A few glowing reviews say less than thousands of good ones, so small counts pull towards the average. */
-const trusted = (h: { rating?: number; reviews?: number }) => ((h.rating ?? 7.5) * (h.reviews ?? 0) + 8.2 * 400) / ((h.reviews ?? 0) + 400)
-
 /** The hotels in the area, in the chosen order. */
 export function rankHotels(found: Found[], region: Region, sort: StayFilters["sort"]): Stay[] {
   const byKm = found.map((h) => ({ ...h, km: distanceKm(region, h) })).sort((a, b) => a.km - b.km)
@@ -149,10 +147,8 @@ export function rankHotels(found: Found[], region: Region, sort: StayFilters["so
     return { ...h, kind: "Place to stay", deals }
   })
   const price = (s: Stay) => s.deals?.[0]?.night ?? Infinity
-  const prices = stays.map(price).filter(Number.isFinite).sort((a, b) => a - b)
-  const usual = prices[Math.floor(prices.length / 2)] ?? 1
-  // Mostly how good guests found it, then a fair price for the area, then how close it is.
-  const score = (s: Stay) => trusted(s) - 0.45 * Math.max(-1.5, Math.min(2.5, Math.log2(price(s) / usual))) - 0.4 * s.km
+  const value = valueAmong(stays.map(price))
+  const score = (s: Stay) => value({ ...s, night: price(s) })
   const orders: Record<StayFilters["sort"], (a: Stay, b: Stay) => number> = {
     best: (a, b) => score(b) - score(a),
     price: (a, b) => price(a) - price(b),

@@ -44,7 +44,7 @@ chat.post("/", async (c) => {
           ended("answered")
         } else {
           if (value.type === "spots") spots += value.spots.length
-          gotSomething ||= value.type === "answer" || value.type === "spots"
+          gotSomething ||= ["answer", "spots", "edit", "hotels"].includes(value.type)
           controller.enqueue(line(value))
         }
       } catch (e) {

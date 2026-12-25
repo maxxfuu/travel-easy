@@ -47,7 +47,7 @@ delete that folder to start over. Google, Apple and password reset emails need k
 Press + on a hotel to add it to Accommodations and to the end of each day you'd sleep there.
 
 Stays shows hotels with live prices for your dates, from trivago's public search service (no key). Filter by price, guest
-rating, stars, free cancellation, breakfast and more; prices follow your days' dates unless you pick others. `api/stays.ts` asks trivago:
+rating, stars, free cancellation, breakfast and more; prices follow your days' dates unless you pick others. `api/stays.ts` asks trivago (with `server/hotels.ts`, which Sky uses too):
 Vercel runs it as a function, and `npm run dev` serves it on your computer. Another static host needs the same small function;
 without it, or where trivago lists nothing, Stays shows hotels from the map data without prices.
 
@@ -94,6 +94,13 @@ Sky finds places that people recommend on TikTok, YouTube and Instagram, and pin
 own chats, kept in the browser until they're deleted or you log out. Ask for a place by name ("take me to Morrison Academy in Taichung") and it goes straight to the map, without searching
 what people post. Tell it to add places ("add the second one to day 2") and they're saved. Ask it to plan ("plan 3 days in Osaka", up to 7 days) and it makes a category for the trip,
 fills your days with sights, lunch and dinner, and works out the routes, while the sidebar shows them come in one by one. Ask for something more ("now add a nice restaurant") and it picks one that fits the plan, on the right day.
+
+Sky also changes what's there, when you ask: remove, move or swap places, reorder or swap days, rename things, or clear it all ("drop the museum and make day 2 lighter"). A place is only replaced once
+the new one is found on the map; otherwise the old one stays and the chat says so. **Undo**, in the chat, takes back everything the last answer changed, and leaves what you changed yourself.
+
+Ask for a hotel and Sky looks up live prices on trivago for your dates, up to twice a question. It shows a list, or puts the best one in if you say so. Prices may change, and booking is up to you.
+Tell it what you want to spend ("keep it under $800 for the two of us") and it keeps that with the trip, estimates what places cost, and adds it all up. Only what's in the budget's currency is counted.
+
 Places that usually need a reservation are flagged; the ⋯ menu marks them as reserved. **Past chats** opens an earlier one. Sky remembers the last 30 questions of a chat, and reads images, PDFs and text files.
 
 1. Create a key in [Google AI Studio](https://aistudio.google.com), with billing on: Google may use what's sent with a free key to improve its products.
@@ -104,7 +111,7 @@ Places that usually need a reservation are flagged; the ⋯ menu marks them as r
 4. Recommended: add a Google Maps key, as above. The free map data misses many small restaurants and bars, and Sky only pins what it can find.
    Google's [Place Details Enterprise](https://developers.google.com/maps/billing-and-pricing/pricing) covers this, as it comes with the rating: one for each spot, with 1,000 a month free.
 
-Gemini gets the question, the files, what was asked before, and the trip's places and days. Monid only gets the short searches Gemini writes. What those
+Gemini gets the question, the files, what was asked before, and the trip: places, days, categories, the start of notes, bookings, costs and the budget. trivago gets the area, dates, guests, rooms, currency, language and country. Monid only gets the short searches Gemini writes. What those
 found is kept in the database for a week, so the same search is quick for the next person. For events and other things that change quickly, only what was found in the last day is used. Each person can ask 30 questions a day, until the plans start (`server/plans.ts`). For the live
 site, add the keys in Vercel too: [Going live](deploy.md).
 

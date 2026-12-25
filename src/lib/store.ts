@@ -1,5 +1,5 @@
-import type { Display } from "@shared/api"
-import { change, getTrip, setDisplay, useData } from "./library"
+import type { Budget, Display, FullItinerary } from "@shared/api"
+import { change, getTrip, renameItinerary, setDisplay, useData } from "./library"
 import { cleanCategoryName, cleanDayName, cleanNotes, cleanPlace } from "./itinerary"
 import type { Candidate, Category, Day, Place, TravelLeg } from "./types"
 
@@ -14,8 +14,41 @@ function fold(field: "collapsedCategories" | "collapsedDays", sections: { id: st
 /** `now`, with the listed ones at the end in their order. Any that are gone stay gone. */
 const inOrder = (now: readonly string[], listed: string[]) => [...now.filter((id) => !listed.includes(id)), ...new Set(listed.filter((id) => now.includes(id)))]
 
+type Watcher = (before: FullItinerary, after: FullItinerary) => void
+let watcher: Watcher | null = null
+/** Shows this one everything Sky changes from now on. */
+export const watchSky = (watch: Watcher) => void (watcher = watch)
+
+/**
+ * Gives back what Sky's changes have to be made in, so that Undo can tell them from the person's own. They stay with the
+ * answer that was going on when this was called: its routes may only come in during the next one.
+ */
+export function recordSky() {
+  const mine = watcher
+  return <T,>(run: () => T): T => {
+    const before = getTrip()
+    try {
+      return run()
+    } finally {
+      mine?.(before, getTrip())
+    }
+  }
+}
+
 // Each of these shows its change at once and queues one request, see `change`.
 export const actions = {
+  // ---- The itinerary ----
+
+  /** Empty names are ignored: once it has one, it can't go back to none. */
+  setTripName(name: string) {
+    renameItinerary(name)
+  },
+
+  /** What everyone together wants to spend on the trip. Null for no budget. */
+  setBudget(budget: Budget | null) {
+    change("PATCH", "", { budget })
+  },
+
   // ---- Categories ----
 
   addCategory(name: string, color: string) {
@@ -23,6 +56,17 @@ export const actions = {
     change("POST", "/categories", category)
     fold("collapsedCategories", getTrip().categories, category.id)
     return category
+  },
+
+  /** One that was deleted, with the id it had. It goes at the end. */
+  restoreCategory(category: Category) {
+    change("POST", "/categories", category)
+  },
+
+  orderCategories(listed: string[]) {
+    const now = getTrip().categories.map((c) => c.id)
+    const categoryIds = inOrder(now, listed)
+    if (categoryIds.join() !== now.join()) change("PUT", "/categories", { categoryIds })
   },
 
   updateCategory(id: string, patch: Partial<Omit<Category, "id">>) {
@@ -36,10 +80,15 @@ export const actions = {
 
   // ---- Places ----
 
-  addPlace(candidate: Candidate, categoryId: string, dayIds: string[] = []) {
+  addPlace(candidate: Candidate & Pick<Place, "meal" | "cost">, categoryId: string, dayIds: string[] = []) {
     const place: Place = { ...cleanPlace({ ...candidate, createdAt: Date.now() }), id: uid(), categoryId }
     change("POST", "/places", { place, dayIds })
     return place
+  },
+
+  /** One that was deleted, just as it was. It goes at the end, and on no day yet. */
+  restorePlace(place: Place) {
+    change("POST", "/places", { place, dayIds: [] })
   },
 
   /** A field set to undefined is cleared. */
@@ -63,18 +112,29 @@ export const actions = {
     if (placeIds.join() !== now.join()) change("PUT", `/categories/${categoryId}/places`, { placeIds })
   },
 
-  /** Deletes a place everywhere, including from any days it was planned on. */
-  deletePlace(id: string) {
-    change("DELETE", `/places/${id}`)
+  /** Deletes a place everywhere, including from any days it was planned on. With `insteadId`, only if that place could be saved. */
+  deletePlace(id: string, insteadId?: string) {
+    change("DELETE", `/places/${id}${insteadId ? `?instead=${insteadId}` : ""}`)
   },
 
   // ---- Days ----
 
-  addDay(name: string, date: string) {
-    const day = { id: uid(), name: cleanDayName(name), date }
+  addDay(name: string, date: string, id: string = uid()) {
+    const day = { id, name: cleanDayName(name), date }
     change("POST", "/days", day)
     fold("collapsedDays", getTrip().days, day.id)
     return { ...day, placeIds: [] } as Day
+  },
+
+  /** One that was deleted, with the id it had. It goes at the end, without its stops. */
+  restoreDay({ id, name, date }: Pick<Day, "id" | "name" | "date">) {
+    change("POST", "/days", { id, name, date })
+  },
+
+  orderDays(listed: string[]) {
+    const now = getTrip().days.map((d) => d.id)
+    const dayIds = inOrder(now, listed)
+    if (dayIds.join() !== now.join()) change("PUT", "/days", { dayIds })
   },
 
   updateDay(id: string, patch: Partial<Pick<Day, "name" | "date">>) {

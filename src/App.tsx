@@ -185,7 +185,7 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
   const days = useMemo(() => saved.days.map((d) => ({ ...d, name: dayName(d.name) })), [saved.days, lang])
   const store = { ...saved, categories, days }
   const stay = useStay(store)
-  const sky = useSky(itineraries.library.currentId, itineraries.library.items.find((i) => i.id === itineraries.library.currentId)?.name ?? "", store.places, store.days)
+  const sky = useSky(itineraries.library.currentId, itineraries.library.items.find((i) => i.id === itineraries.library.currentId)?.name ?? "", store.places, store.days, store.categories)
   const { view, categoryFilter, dayFilter } = store.display
   const setView = (view: View) => store.setDisplay({ view })
   const setCategoryFilter = (categoryFilter: string) => store.setDisplay({ categoryFilter })
@@ -297,8 +297,19 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
       onNewCategory={(candidate, dayIds) =>
         setCategoryDialog((d) => ({ open: true, editing: null, pending: { candidate, dayIds, spotId: spot === clicked?.spot ? undefined : spot.id }, session: d.session + 1 }))
       }
+      onAddHotel={() => addHotel(spot)}
+      busy={sky.step !== null}
     />
   )
+
+  /** Puts a hotel Sky found on the nights it was found for. */
+  const addHotel = (spot: FoundSpot) => {
+    const { checkIn, checkOut } = spot.hotel!
+    const nights = store.days.filter((d) => d.date >= checkIn && d.date < checkOut)
+    if (!sky.addHotel(spot, nights.map((d) => d.id))) return
+    sky.select(null)
+    toast.success(t("Added “{name}”", { name: spot.name }), { description: nights.map((d) => d.name).join(" · ") || undefined })
+  }
 
   /** Saves a suggested hotel, and adds it to the end of each day that ends there. The map stays where it is. */
   const saveStay = ({ name, address, lat, lng, website }: Stay) => {

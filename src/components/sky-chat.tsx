@@ -5,7 +5,8 @@ import type { SkyState } from "@/hooks/use-sky"
 import { t, tr, type Message } from "@/lib/i18n"
 import { useAccess } from "@/lib/library"
 import { seePlans } from "@/lib/plans"
-import type { Turn } from "@/lib/sky-chat"
+import { formatPrice } from "@/lib/hotels"
+import { priceNow, saysMissing, type Turn } from "@/lib/sky-chat"
 
 /** Scrolled at most this far up still counts as being at the end. */
 const NEAR_END = 40
@@ -54,7 +55,7 @@ export function SkyChat({ sky }: { sky: SkyState }) {
 }
 
 function TurnView({ turn, step, sky }: { turn: Turn; step: Message | null; sky: SkyState }) {
-  const { question, files, answer, spots, missing, planned, error } = turn
+  const { question, files, answer, spots, missing, planned, error, kept = [], undone, budget } = turn
   const access = useAccess()
   const isUsedUp = !!access?.plan && access.sky?.left === 0 && turn === sky.turns.at(-1)
   return (
@@ -71,24 +72,49 @@ function TurnView({ turn, step, sky }: { turn: Turn; step: Message | null; sky: 
       {answer && <p className="wrap-anywhere whitespace-pre-wrap">{answer}</p>}
       {spots.length > 0 && (
         <ul aria-label={t("Places Sky found")} className="flex flex-wrap gap-1.5">
-          {spots.map((s) => (
-            <li key={s.id}>
-              <button
-                type="button"
-                disabled={s.added}
-                title={s.added ? t("In your trip") : undefined}
-                aria-pressed={s.id === sky.selected?.id}
-                onClick={() => sky.select(s.id)}
-                className="flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs outline-none transition-colors duration-150 enabled:hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:text-muted-foreground aria-pressed:border-foreground pointer-coarse:py-2"
-              >
-                {s.added && <CheckIcon className="size-3" />}
-                {s.name}
-              </button>
-            </li>
-          ))}
+          {spots.map((s) => {
+            const hotel = priceNow(s)
+            return (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  disabled={s.added}
+                  title={s.added ? t("In your trip") : undefined}
+                  aria-pressed={s.id === sky.selected?.id}
+                  onClick={() => sky.select(s.id)}
+                  className="flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs outline-none transition-colors duration-150 enabled:hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:text-muted-foreground aria-pressed:border-foreground pointer-coarse:py-2"
+                >
+                  {s.added && <CheckIcon className="size-3" />}
+                  {s.name}
+                  {hotel && (
+                    <span className="text-muted-foreground tabular-nums">
+                      {formatPrice(hotel.night, hotel.currency)} {t("a night")}
+                    </span>
+                  )}
+                </button>
+              </li>
+            )
+          })}
         </ul>
       )}
-      {!step && missing.length > 0 && (spots.length < 3 || spots.every((s) => s.added)) && <p className="text-xs text-muted-foreground">{t("Couldn't find on the map: {names}", { names: missing.join(", ") })}</p>}
+      {!step && saysMissing(turn) && <p className="text-xs text-muted-foreground">{t("Couldn't find on the map: {names}", { names: missing.join(", ") })}</p>}
+      {!step && kept.length > 0 && <p className="text-xs text-muted-foreground">{t("Not replaced: {names}", { names: kept.join(", ") })}</p>}
+      {budget && !undone && <p className="wrap-anywhere">{budget}</p>}
+      {sky.undoable?.turnId === turn.id && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="justify-self-start pointer-coarse:h-10"
+          onClick={(e) => {
+            // The button goes away, and the keyboard shouldn't be left nowhere.
+            e.currentTarget.closest<HTMLElement>("[role=log]")?.focus({ preventScroll: true })
+            sky.undoable?.undo()
+          }}
+        >
+          {t("Undo")}
+        </Button>
+      )}
+      {undone && <p className="text-xs text-muted-foreground">{t("Changes undone")}</p>}
       {!step && !error && planned > 0 && spots.length === 0 && missing.length === 0 && <p className="text-xs text-muted-foreground">{t("Everything Sky found is already in your trip.")}</p>}
       <div role="status" className="empty:hidden">
         {step ? (

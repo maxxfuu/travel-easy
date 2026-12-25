@@ -36,6 +36,8 @@ const resolved = (spot: FoundSpot) => spot.resolve().then((found) => placeOf(spo
 async function prepareCard(spot: FoundSpot) {
   const key = keyOf(spot)
   let place = placeOf(spot, spot)
+  // It came with everything the card shows. Looking up another photo costs time and money.
+  if (spot.hotel?.photo) return void cards.set(key, place)
   await inTime(
     (async () => {
       place = await resolved(spot)

@@ -425,7 +425,7 @@ describe("places", () => {
     for (let i = 0; i < 2; i++) expect(await touches(who, id, () => ok<Place>(who.patch(url, { notes: "New", meal: "breakfast", categoryId: "eat" })))).toEqual({ ...start, notes: "New", meal: "breakfast", categoryId: "eat" })
     expect(await ok(who.patch(url, {}))).toEqual({ ...start, notes: "New", meal: "breakfast", categoryId: "eat" })
     await ok(who.patch(url, { name: "N", address: "A", lat: -1.5, lng: 2.25 }))
-    const cleared = await ok<Place>(who.patch(url, { wikidata: null, googlePlaceId: null, website: null, meal: null, notes: null }))
+    const cleared = await ok<Place>(who.patch(url, { wikidata: null, googlePlaceId: null, website: null, meal: null, booking: null, cost: null, notes: null }))
     const bare = { id: "z-temple", name: "N", address: "A", lat: -1.5, lng: 2.25, categoryId: "eat", createdAt: start.createdAt }
     expect(cleared).toEqual(bare)
     const after = await read(who, id)
