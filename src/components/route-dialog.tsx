@@ -91,11 +91,11 @@ export function RouteDialog({
           </p>
         ) : (
           <>
-            <ol className="grid max-h-[max(9rem,min(50svh,100svh-25rem))] gap-2 overflow-y-auto">
+            <ol className="grid grid-cols-1 max-h-[max(9rem,min(50svh,100svh-25rem))] gap-2 overflow-y-auto">
               {plan.order.map((p, i) => (
                 <li
                   key={p.id}
-                  className="grid gap-2 transition-[opacity,translate] duration-200 ease-out starting:translate-y-1.5 starting:opacity-0 motion-reduce:transition-none"
+                  className="grid grid-cols-1 gap-2 transition-[opacity,translate] duration-200 ease-out starting:translate-y-1.5 starting:opacity-0 motion-reduce:transition-none"
                   style={{ transitionDelay: `${Math.min(i, 5) * 40}ms` }}
                 >
                   {i > 0 && (
