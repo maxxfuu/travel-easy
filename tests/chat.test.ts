@@ -85,6 +85,7 @@ describe("with keys", () => {
       { platform: "youtube", query: "Osaka ramen" },
       { platform: "instagram", query: "難波 グルメ" },
     ],
+    current: false,
   }
   const pick = (post: number) => ({ name: `Shop ${post}`, localName: "店", address: "1-2-3", kind: "food", said: "Good \"broth\" {really}.", post, mustBook: post === 1 })
   const FOUND: Record<string, object> = {
@@ -172,6 +173,71 @@ describe("with keys", () => {
     expect(first.monid).toHaveLength(3)
   })
 
+  test("what was found lasts a week, but only a day for what changes quickly", async () => {
+    const found = [{ platform: "tiktok" as const, url: "https://www.tiktok.com/@old/video/1", author: "old", date: "", views: null, at: "", text: "Old" }]
+    const ask = async (daysAgo: number, current: boolean) => {
+      const next = fresh()
+      const query = next.searches[0]!.query
+      const key = `tiktok ${query.toLowerCase().split(" ").sort().join(" ")}`
+      await t.db.insert(skySearch).values({ key, posts: found, at: new Date(Date.now() - daysAgo * 86_400_000) })
+      const asked = services([gemini({ ...next, current, searches: next.searches.slice(0, 1) }), gemini({ answer: "", spots: [] })])
+      await eventsOf(await who.post("/chat", QUESTION))
+      return asked.monid.length
+    }
+    expect(await ask(6, false)).toBe(0)
+    expect(await ask(8, false)).toBe(1)
+    expect(await ask(0.5, true)).toBe(0)
+    expect(await ask(2, true)).toBe(1)
+  })
+
+  test("only searches a site a third time when the first two find little", async () => {
+    const searches = PLATFORMS.flatMap((platform) => Array.from({ length: 3 }, (_, i) => ({ platform, query: `${platform} ${i} ${++asks}` })))
+    let n = 0
+    const asked = services([gemini({ ...plan, searches }), gemini({ answer: "", spots: [] })], (sent) =>
+      Response.json({
+        status: "COMPLETED",
+        output: sent.provider === "unlimitedscrapers" ? { data: Array.from({ length: 4 }, () => ({ url: `https://www.tiktok.com/@a/video/${++n}`, desc: "T" })) } : FOUND[sent.provider],
+      }),
+    )
+    await eventsOf(await who.post("/chat", QUESTION))
+    const times = (provider: string) => asked.monid.filter((sent) => sent.provider === provider).length
+    // TikTok found 8 in two searches. The others keep finding the same one.
+    expect([times("unlimitedscrapers"), times("crawl4ai"), times("anyapi")]).toEqual([2, 3, 3])
+  })
+
+  test("doesn't pay for a third search when there's enough already", async () => {
+    const searches = PLATFORMS.flatMap((platform) => Array.from({ length: 3 }, (_, i) => ({ platform, query: `${platform} ${i} ${++asks}` })))
+    let n = 0
+    const tiktoks = () => ({ data: Array.from({ length: 12 }, () => ({ url: `https://www.tiktok.com/@a/video/${++n}`, desc: "T" })) })
+    const asked = services([gemini({ ...plan, searches }), gemini({ answer: "", spots: [] })])
+    const others = fetch
+    // Instagram comes in last, with little.
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const body = String(init?.body)
+      if (body.includes('"unlimitedscrapers"')) return Response.json({ status: "COMPLETED", output: tiktoks() })
+      if (body.includes('"anyapi"')) await new Promise((resolve) => setTimeout(resolve, 100))
+      return others(url, init)
+    })
+    await eventsOf(await who.post("/chat", QUESTION))
+    expect(asked.monid.filter((sent) => sent.provider === "anyapi")).toHaveLength(2)
+  })
+
+  test("a search that never answers doesn't hold up the third", async () => {
+    const searches = [0, 1, 2].map((i) => ({ platform: "tiktok", query: `stuck ${i} ${++asks}` }))
+    const asked = services([gemini({ ...plan, searches }), gemini({ answer: "", spots: [] })])
+    const others = fetch
+    let giveUp = () => {}
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+      if (url.includes("monid") && String(init.body).includes("stuck 1") && !String(init.body).includes("/free/")) return new Promise((_, reject) => (giveUp = () => reject(new Error("late"))))
+      return others(url, init)
+    })
+    const reply = who.post("/chat", QUESTION).then(eventsOf)
+    await vi.waitFor(() => expect(asked.monid).toHaveLength(2), { timeout: 4500, interval: 50 })
+    expect(JSON.stringify(asked.monid)).toContain("stuck 2")
+    giveUp()
+    await reply
+  }, 10_000)
+
   test("asks each site three times at most, and lets none drown out the others", async () => {
     const many = PLATFORMS.flatMap((platform) => Array.from({ length: 5 }, (_, i) => ({ platform, query: `${platform} ${i} ${++asks}` })))
     let n = 0
@@ -182,10 +248,10 @@ describe("with keys", () => {
       }),
     )
     await eventsOf(await who.post("/chat", QUESTION))
-    expect(asked.monid).toHaveLength(9)
+    for (const provider of ["unlimitedscrapers", "crawl4ai", "anyapi"]) expect(asked.monid.filter((sent) => sent.provider === provider).length).toBeLessThanOrEqual(3)
     const read = asked.gemini[1]!
     const times = (platform: string) => read.split(`\\"platform\\":\\"${platform}\\"`).length - 1
-    expect([times("tiktok"), times("youtube"), times("instagram")]).toEqual([20, 1, 1])
+    expect([times("tiktok"), times("youtube"), times("instagram")]).toEqual([12, 1, 1])
   })
 
   test("goes on with the free searches when the balance is used up", async () => {

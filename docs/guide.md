@@ -98,14 +98,14 @@ Places that usually need a reservation are flagged; the ⋯ menu marks them as r
 
 1. Create a key in [Google AI Studio](https://aistudio.google.com), with billing on: Google may use what's sent with a free key to improve its products.
    Set a spending limit there too.
-2. Create a key at [Monid](https://monid.ai) and add a little balance. Each question makes nine searches, three on each site, for about $0.005 of it, so $1 lasts about 190 questions.
-   When it runs out, Sky uses Monid's free searches: slower, without Instagram, and at most 50 searches an hour and 200 a day for the whole site, which is about 8 questions an hour.
+2. Create a key at [Monid](https://monid.ai) and add a little balance. Each question makes six searches, two on each site, and a third where those find too little. Nine cost about $0.005, so $1 lasts at least 190 questions.
+   When it runs out, Sky uses Monid's free searches: slower, without Instagram, and at most 50 searches an hour and 200 a day for the whole site, which is about 8 to 12 questions an hour.
 3. Add them as `GEMINI_API_KEY=...` and `MONID_API_KEY=...` to `.env.local` and restart `npm run dev`. Without them, Sky always answers with a sample.
 4. Recommended: add a Google Maps key, as above. The free map data misses many small restaurants and bars, and Sky only pins what it can find.
    Google's [Place Details Enterprise](https://developers.google.com/maps/billing-and-pricing/pricing) covers this, as it comes with the rating: one for each spot, with 1,000 a month free.
 
 Gemini gets the question, the files, what was asked before, and the trip's places and days. Monid only gets the short searches Gemini writes. What those
-found is kept in the database for a day, so the same search is quick for the next person. Each person can ask 30 questions a day, until the plans start (`server/plans.ts`). For the live
+found is kept in the database for a week, so the same search is quick for the next person. For events and other things that change quickly, only what was found in the last day is used. Each person can ask 30 questions a day, until the plans start (`server/plans.ts`). For the live
 site, add the keys in Vercel too: [Going live](deploy.md).
 
 ## Restaurant photos from Yelp

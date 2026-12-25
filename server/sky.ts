@@ -23,15 +23,19 @@ type Question = z.output<typeof AskSky>
 /** vercel.json stops the function a little after this. */
 const TIMEOUT_MS = 55_000
 const SEARCH_MS = 18_000
-/** Searches on each site. They run at once, so more of them hardly take longer. */
+/** Searches on each site: the first ones at once, the last only where those find fewer posts than FEW_POSTS. */
 const SEARCHES_EACH = 3
+const SEARCHES_FIRST = 2
+const FEW_POSTS = 8
+/** Once one of the first is back, how long the last waits for the other, which may never answer. */
+const OTHER_MS = 3000
 /** Once every site found something, and this much together, the slower searches only get a little longer. */
 const ENOUGH_POSTS = 25
 const LAST_MS = 1200
 /** A site that takes longer than this is left out, if others found something. Instagram is the slowest, but its posts name the most shops. */
 const PATIENCE_MS = 15_000
-/** What Gemini reads of each site, so none of them drowns out the others. */
-const POSTS_EACH = 20
+/** What Gemini reads of each site, so none of them drowns out the others. It's paid by how much it reads. */
+const POSTS_EACH = 12
 
 /**
  * How many bytes go along with a question. Gemini is paid by how much it reads, and without our page someone could send
@@ -101,6 +105,7 @@ const Plan = z.object({
     })
     .describe("Where to look, as narrow as the question asks for."),
   searches: z.array(z.object({ platform: z.enum(["tiktok", "youtube", "instagram"]), query: z.string() })),
+  current: z.boolean().describe("True only when last week's posts could be out of date: events, festivals, pop-ups, what's on now, blossoms or autumn leaves. False for ordinary places to eat, see or stay."),
   add: z
     .object({
       places: z.array(z.object({ name: z.string().describe("Its name exactly as in the conversation, the trip or \"named\"."), day: z.number().int().describe("The day of the trip to put it on, from 1. 0 if they don't say.") })),
@@ -144,7 +149,7 @@ A question can be both 1 and 3 ("take me to Morrison Academy and find lunch near
 - Work out the area from the question first, then from the files and the earlier questions, then from the trip (its name, which day or place they mean, what's nearby, their dates).
 - Read between the lines: pace, budget, company, mood, season, what they already have planned and what is missing.
 - Write ${SEARCHES_EACH} searches for each of TikTok, YouTube and Instagram: ${SEARCHES_EACH * 3} in total. Each is 2 to 5 words, the way people title and tag their posts, never a sentence.
-- For each site, at least 2 of the ${SEARCHES_EACH} are in the language spoken in that area. Locals post in it.
+- For each site, put the ${SEARCHES_FIRST} most useful first, in the language spoken in that area. Locals post in it. The last is broader, in any language: it's only used when the first find too little.
 - Make all of them differ, so together they cover a lot: neighbourhood, dish or activity, and the words locals use for good, cheap, hidden or everyday places.
 - Never put names, dates or anything personal from the trip or the files in a search.
 - Without a search, "searches" is empty. Always fill in "area", also for a named place: then it's the town or city it's in.
@@ -268,7 +273,7 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
 
   yield { type: "step", step: "searching" }
   const searches = PLATFORMS.flatMap((site) => plan.searches.filter((s) => s.platform === site).slice(0, SEARCHES_EACH))
-  const posts = searches.length > 0 ? await findPosts(db, searches, signal) : []
+  const posts = searches.length > 0 ? await findPosts(db, searches, plan.current, signal) : []
 
   yield { type: "step", step: "reading" }
   const numbered = posts.map((p, post) => ({ post, platform: p.platform, author: p.author, date: p.date, views: p.views, taggedPlace: p.at || undefined, text: p.text }))
@@ -330,29 +335,57 @@ const cut = ({ name, localName, address, kind, said, mustBook, source }: z.outpu
   source,
 })
 
-/** Doesn't wait for every search: one that's slow or fails doesn't matter while others on the same site find enough. */
-async function findPosts(db: Db, searches: z.output<typeof Plan>["searches"], signal: AbortSignal): Promise<Post[]> {
+/**
+ * Searches each site, and once more where that finds little. Doesn't wait for every search: one that's slow or fails
+ * doesn't matter while others on the same site find enough.
+ */
+async function findPosts(db: Db, searches: z.output<typeof Plan>["searches"], current: boolean, signal: AbortSignal): Promise<Post[]> {
   // Kept in the order they were asked for.
   const found: Post[][] = searches.map(() => [])
   const problems: unknown[] = []
   // Slow ones go on when nobody waits any more, so what they find is there for next time.
   const limit = AbortSignal.timeout(SEARCH_MS)
-  await new Promise<void>((resolve) => {
+  await new Promise<void>((done) => {
+    /** Nothing that starts now would be back in time. */
+    let closing = false
+    const resolve = () => {
+      closing = true
+      done()
+    }
     const back = searches.map(() => false)
     /** Every site has something, or nothing more to come. */
     const everySite = () => PLATFORMS.every((site) => searches.every((s, i) => s.platform !== site || back[i]) || searches.some((s, i) => s.platform === site && found[i]!.length > 0))
     setTimeout(() => found.flat().length > 0 && resolve(), PATIENCE_MS).unref()
     signal.addEventListener("abort", () => resolve(), { once: true })
-    searches.forEach(async ({ platform, query }, i) => {
+    const check = () => {
+      if (back.every(Boolean)) resolve()
+      else if (!closing && found.flat().length >= ENOUGH_POSTS && everySite()) {
+        closing = true
+        setTimeout(resolve, LAST_MS)
+      }
+    }
+    const run = async (i: number) => {
+      const { platform, query } = searches[i]!
       try {
-        found[i] = await searchPosts(db, platform, query.slice(0, 60), limit)
+        found[i] = await searchPosts(db, platform, query.slice(0, 60), limit, current)
       } catch (e) {
         problems.push(e)
         console.warn(`sky: Monid ${platform}: ${e instanceof UsedUp ? "used up" : e instanceof Error ? e.message : "failed"}`)
       }
       back[i] = true
-      if (back.every(Boolean)) resolve()
-      else if (found.flat().length >= ENOUGH_POSTS && everySite()) setTimeout(resolve, LAST_MS)
+      check()
+    }
+    PLATFORMS.forEach(async (site) => {
+      const mine = searches.flatMap((s, i) => (s.platform === site ? [i] : []))
+      const last = mine.splice(SEARCHES_FIRST)
+      const first = mine.map(run)
+      if (first.length > 0) await Promise.race(first)
+      await Promise.race([Promise.all(first), new Promise((late) => setTimeout(late, OTHER_MS).unref())])
+      const few = new Set(mine.flatMap((i) => found[i]!.map((p) => p.url))).size < FEW_POSTS
+      // Each one costs money, so not when nobody would wait for it.
+      if (few && !closing) return void last.forEach(run)
+      for (const i of last) back[i] = true
+      check()
     })
   })
   signal.throwIfAborted()

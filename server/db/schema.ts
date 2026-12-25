@@ -289,5 +289,5 @@ export const travelLeg = pgTable(
   ],
 ).enableRLS()
 
-/** What Sky found on social media, kept for a day. Says nothing about who searched. */
+/** What Sky found on social media, kept for a week. Says nothing about who searched. */
 export const skySearch = pgTable("sky_search", { key: text("key").primaryKey(), posts: jsonb("posts").$type<Post[]>().notNull(), at: at("at").notNull() }, (t) => [index("sky_search_at_idx").on(t.at)]).enableRLS()
