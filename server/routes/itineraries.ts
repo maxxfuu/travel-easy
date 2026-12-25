@@ -10,6 +10,8 @@ import {
   FIRST_DISPLAY,
   Id,
   LIMITS,
+  ReorderCategories,
+  ReorderDays,
   ReorderPlaces,
   ReorderStops,
   Trip,
@@ -65,18 +67,19 @@ function changing<T>(c: Context<Env>, change: (tx: Tx, row: Row) => Promise<T>) 
 }
 
 /** Saves that the itinerary changed. Always moves forward, even for two changes in the same millisecond. */
-async function touch(tx: Tx, id: string, fields: Partial<Pick<Row, "name" | "display">> = {}) {
+async function touch(tx: Tx, id: string, fields: Partial<Pick<Row, "name" | "display" | "budget">> = {}) {
   const updatedAt = sql`greatest(clock_timestamp(), ${itinerary.updatedAt} + interval '1 millisecond')`
   const [row] = await tx.update(itinerary).set({ ...fields, updatedAt }).where(eq(itinerary.id, id)).returning()
   return row
 }
 
-const full = async (tx: Tx, { id, name, display, createdAt, updatedAt }: Row): Promise<FullItinerary> => ({
+const full = async (tx: Tx, { id, name, display, budget, createdAt, updatedAt }: Row): Promise<FullItinerary> => ({
   id,
   name,
   createdAt: createdAt.toISOString(),
   updatedAt: updatedAt.toISOString(),
   ...(await loadTrip(tx, id)),
+  ...(budget && { budget }),
   display,
 })
 
@@ -129,6 +132,19 @@ async function oneDay(tx: Tx, itineraryId: string, id: string) {
   return found
 }
 
+/** Puts all days or categories in this order. Any that aren't listed stay, at the end, and any that are gone are skipped. */
+async function reorder(tx: Tx, table: typeof category | typeof day, itineraryId: string, listed: string[]) {
+  const now = await tx.select({ id: table.id }).from(table).where(eq(table.itineraryId, itineraryId)).orderBy(asc(table.position), asc(table.id))
+  const here = new Set(now.map((x) => x.id))
+  const order = [...new Set([...listed.filter((id) => here.has(id)), ...here])]
+  if (order.some((id, i) => now[i].id !== id)) {
+    const to = sql.join(order.map((id, i) => sql`(${id}::text, ${i}::int)`), sql`, `)
+    await tx.execute(sql`update ${table} set "position" = "to"."position" from (values ${to}) as "to" ("id", "position") where ${table.itineraryId} = ${itineraryId} and ${table.id} = "to"."id"`)
+    await touch(tx, itineraryId)
+  }
+  return order
+}
+
 /** Adds a place to the end of days it isn't on yet. */
 async function addToDays(tx: Tx, itineraryId: string, placeId: string, dayIds: string[]) {
   if (!dayIds.length) return
@@ -177,7 +193,7 @@ itineraries.post("/", async (c) => {
     // Someone else can still take the id in between.
     const [row] = await tx
       .insert(itinerary)
-      .values({ id, userId, name, display: trip?.display ?? FIRST_DISPLAY })
+      .values({ id, userId, name, display: trip?.display ?? FIRST_DISPLAY, budget: trip?.budget })
       .onConflictDoNothing()
       .returning()
     if (!row) throw taken
@@ -200,9 +216,9 @@ itineraries.get("/:id", async (c) => {
 })
 
 itineraries.patch("/:id", async (c) => {
-  const { name, display } = await body(c, UpdateItinerary)
+  const { name, display, budget } = await body(c, UpdateItinerary)
   const answer = await changing(c, async (tx, row) => {
-    if (name !== undefined || display) await touch(tx, row.id, { name, display: display && { ...row.display, ...display } })
+    if (name !== undefined || display || budget !== undefined) await touch(tx, row.id, { name, budget, display: display && { ...row.display, ...display } })
     const [summary] = await summaries(tx, row.userId, row.id)
     return summary
   })
@@ -217,7 +233,7 @@ itineraries.put("/:id/trip", async (c) => {
     await tx.delete(day).where(eq(day.itineraryId, id))
     await tx.delete(category).where(eq(category.itineraryId, id))
     await insertTrip(tx, id, trip)
-    return full(tx, await touch(tx, id, { display: trip.display }))
+    return full(tx, await touch(tx, id, { display: trip.display, budget: trip.budget ?? null }))
   })
   return c.json(answer)
 })
@@ -282,6 +298,11 @@ itineraries.delete("/:id/categories/:categoryId", async (c) => {
   return c.body(null, 204)
 })
 
+itineraries.put("/:id/categories", async (c) => {
+  const { categoryIds } = await body(c, ReorderCategories)
+  return c.json({ categoryIds: await changing(c, (tx, { id }) => reorder(tx, category, id, categoryIds)) })
+})
+
 itineraries.put("/:id/categories/:categoryId/places", async (c) => {
   const { placeIds: listed } = await body(c, ReorderPlaces)
   const categoryId = param(c, "categoryId")
@@ -341,7 +362,13 @@ itineraries.patch("/:id/places/:placeId", async (c) => {
 
 itineraries.delete("/:id/places/:placeId", async (c) => {
   const placeId = param(c, "placeId")
+  /** What takes over from it. If that couldn't be saved, this one has to stay. */
+  const instead = c.req.query("instead")
   await changing(c, async (tx, { id }) => {
+    if (instead !== undefined) {
+      const [heir] = Id.safeParse(instead).success ? await tx.select({ id: place.id }).from(place).where(and(eq(place.itineraryId, id), eq(place.id, instead))) : []
+      if (!heir) throw notFound("place")
+    }
     const gone = await tx.delete(place).where(and(eq(place.itineraryId, id), eq(place.id, placeId))).returning({ id: place.id })
     if (gone.length) await touch(tx, id)
   })
@@ -349,6 +376,11 @@ itineraries.delete("/:id/places/:placeId", async (c) => {
 })
 
 // ---- Days ----
+
+itineraries.put("/:id/days", async (c) => {
+  const { dayIds } = await body(c, ReorderDays)
+  return c.json({ dayIds: await changing(c, (tx, { id }) => reorder(tx, day, id, dayIds)) })
+})
 
 itineraries.post("/:id/days", async (c) => {
   const added = await body(c, CreateDay)

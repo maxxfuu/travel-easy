@@ -261,6 +261,22 @@ describe("making a trip fit", () => {
     expect(await readItinerary(new File([JSON.stringify(data)], "a.json"))).toEqual({ ...trip, display: { ...trip.display, sidebarWidth: 300 } })
     await expect(readItinerary(new File(["{}"], "a.json"))).rejects.toThrow("This isn't a SkyHop itinerary.")
   })
+
+  test("a budget and costs go along in a file, and odd ones are left out", async () => {
+    const { readItinerary, toTrip } = await load("itinerary")
+    const cost = { amount: 900, currency: "JPY", estimate: true }
+    const [shrine, ramen] = OLD_TRIP.places
+    const trip = toTrip({ ...OLD_TRIP, budget: { amount: 2000, currency: "USD" }, places: [shrine, { ...ramen, cost }] })
+    expect(trip).toMatchObject({ budget: { amount: 2000, currency: "USD" }, places: [{ id: "p1" }, { cost }] })
+    const file = (over: object) => new File([JSON.stringify({ type: "skyhop-itinerary", version: 1, ...trip, ...over })], "a.json")
+    expect(await readItinerary(file({}))).toEqual(trip)
+    expect(await readItinerary(file({ budget: { amount: "lots" } }))).not.toHaveProperty("budget")
+    await expect(readItinerary(file({ places: [{ ...shrine, cost: 5 }] }))).rejects.toThrow("This itinerary file is damaged.")
+
+    const odd = toTrip({ ...OLD_TRIP, budget: { amount: -5, currency: "USD" }, places: [{ ...shrine, cost: { amount: 5, currency: "yen" } }] })
+    expect(odd).not.toHaveProperty("budget")
+    expect(odd.places[0]).not.toHaveProperty("cost")
+  })
 })
 
 test("waiting changes can be put on top of a trip that already has them", async () => {
@@ -268,6 +284,8 @@ test("waiting changes can be put on top of a trip that already has them", async 
   const place = { ...OLD_TRIP.places[0], id: "p3" }
   const changes: Change[] = [
     { method: "PATCH", path: "/itineraries/i", body: { name: "Japan" } },
+    { method: "PATCH", path: "/itineraries/i", body: { budget: { amount: 5, currency: "USD" } } },
+    { method: "PATCH", path: "/itineraries/i/places/p1", body: { cost: { amount: 1, currency: "USD", estimate: true } } },
     { method: "POST", path: "/itineraries/i/days", body: { id: "d2", name: "Day 2", date: "" } },
     { method: "POST", path: "/itineraries/i/places", body: { place, dayIds: ["d2"] } },
     { method: "PATCH", path: "/itineraries/i/places/p1", body: { notes: null, meal: "dinner" } },
@@ -279,11 +297,15 @@ test("waiting changes can be put on top of a trip that already has them", async 
   ]
   const start = newItinerary({ id: "i", name: null, trip: toTrip(OLD_TRIP) })
   const once = changes.reduce<FullItinerary>(applyChange, start)
-  expect(once.name).toBe("Japan")
+  expect(once).toMatchObject({ name: "Japan", budget: { amount: 5, currency: "USD" } })
+  expect(once.places[1].cost).toEqual({ amount: 1, currency: "USD", estimate: true })
   expect(once.places.map((p: { id: string }) => p.id)).toEqual(["p3", "p1"])
   expect(once.places[1]).not.toHaveProperty("notes")
   expect(once.days).toMatchObject([{ placeIds: ["p1", "p3"], legs: [] }, { placeIds: ["p3"] }])
   expect(changes.reduce<FullItinerary>(applyChange, once)).toEqual(once)
+  // Cleared, and gone with everything else when a file without one is opened.
+  expect(applyChange(once, { method: "PATCH", path: "/itineraries/i", body: { budget: null } }).budget).toBeUndefined()
+  expect(applyChange(once, { method: "PUT", path: "/itineraries/i/trip", body: toTrip(OLD_TRIP) }).budget).toBeUndefined()
 })
 
 describe("the first time someone logs in", () => {
@@ -653,6 +675,7 @@ describe("with an account", () => {
     const names = ["Destinations", "Places to Stay", "Places to Eat"]
     expect(isBlank(blank("a", { categories: FIRST_CATEGORIES.map((c, i) => ({ ...c, name: names[i] })) }))).toBe(true)
     expect(isBlank(blank("a", { name: "Japan" }))).toBe(false)
+    expect(isBlank(blank("a", { budget: { amount: 2000, currency: "USD" } }))).toBe(false)
     expect(isBlank(blank("a", { categories: [{ ...FIRST_CATEGORIES[0], name: "Sights" }, ...FIRST_CATEGORIES.slice(1)] }))).toBe(false)
 
     vi.resetModules()
@@ -703,6 +726,24 @@ describe("with an account", () => {
       { method: "POST", path: "/itineraries/a/days" },
       { method: "PATCH", path: "/itineraries/a", body: { display: { collapsedDays: [day.id] } } },
     ])
+  })
+
+  test("a budget, a name and what a place costs are each sent once", async () => {
+    const { library, sent, done } = await open([blank("a", { places: OLD_TRIP.places as FullItinerary["places"] })])
+    const { actions } = await load("store")
+    const budget = { amount: 2000, currency: "USD" }
+    const cost = { amount: 20, currency: "USD", estimate: true }
+    actions.setBudget(budget)
+    actions.setTripName(" Japan ")
+    actions.updatePlace("p1", { cost })
+    expect(library.getTrip()).toMatchObject({ name: "Japan", budget, places: [{ id: "p1", cost }, { id: "p2" }] })
+    expect(library.nameOf(library.getLibrary())).toBe("Japan")
+    actions.updatePlace("p1", { cost: undefined })
+    actions.setBudget(null)
+    expect(library.getTrip().budget).toBeUndefined()
+    expect(library.getTrip().places[0]).not.toHaveProperty("cost")
+    await done(5)
+    expect(sent.map((c) => c.body)).toEqual([{ budget }, { name: "Japan" }, { cost }, { cost: null }, { budget: null }])
   })
 
   test("the language is the account's, and a new choice is saved to it", async () => {

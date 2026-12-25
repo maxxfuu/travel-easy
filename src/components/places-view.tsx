@@ -179,6 +179,7 @@ export function PlacesView({
                 <SidebarMenuItem
                   key={p.id}
                   data-place-id={p.id}
+                  data-poof={`places:${p.id}`}
                   draggable={visible.length > 1 || items.length > 1}
                   onDragStart={(e) => {
                     e.dataTransfer.effectAllowed = "move"

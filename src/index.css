@@ -316,6 +316,26 @@
   animation: te-pin-bob 1.4s var(--ease-in-out) infinite;
 }
 
+/* A removed place, dissolving in smoke: src/lib/poof.ts. */
+.poof {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  list-style: none;
+  color: var(--foreground);
+}
+.poof .te-pin {
+  animation: none;
+}
+.poof > i {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #dfe4ea, #cdd4dccc 45%, #b9c2cc00);
+}
+.dark .poof > i {
+  background: radial-gradient(closest-side, #c3ccd6, #9aa5b2b3 45%, #7d899600);
+}
+
 @keyframes te-pin-drop {
   from { transform: translateY(-8px) scale(0.95); opacity: 0; }
   to { transform: none; }

@@ -1,5 +1,6 @@
 import path from "node:path"
 import { PGlite } from "@electric-sql/pglite"
+import { isNull } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/pglite"
 import { migrate } from "drizzle-orm/pglite/migrator"
 import { Hono } from "hono"
@@ -65,7 +66,7 @@ const trip = (): Trip => ({
   ],
   display,
 })
-const inside = ({ categories, places, days, display }: FullItinerary) => ({ categories, places, days, display })
+const inside = ({ categories, places, days, budget, display }: FullItinerary) => ({ categories, places, days, ...(budget && { budget }), display })
 
 beforeAll(() => migrate(db, { migrationsFolder: path.resolve(import.meta.dirname, "../server/db/migrations") }))
 beforeEach(async () => {
@@ -166,6 +167,49 @@ test("renaming, and merging how it was left", async () => {
   expect(await ok("GET", "/one")).toMatchObject({ name: "Japan", display: { view: "stay", categoryFilter: "all", collapsedDays: ["d"] } })
 })
 
+test("a budget is set, kept and cleared, and goes when another trip takes its place", async () => {
+  const budget = { amount: 2000.5, currency: "EUR" }
+  await ok("POST", "", { id: "one", name: "One", trip: { ...trip(), budget } }, 201)
+  expect(inside(await ok("GET", "/one"))).toEqual({ ...trip(), budget })
+  for (let i = 0; i < 2; i++) await ok("PATCH", "/one", { budget: { amount: 0, currency: "JPY" } })
+  await ok("PATCH", "/one", { name: "Two" })
+  expect(await ok("GET", "/one")).toMatchObject({ name: "Two", budget: { amount: 0, currency: "JPY" } })
+  await ok("PATCH", "/one", { budget: null })
+  expect(await ok("GET", "/one")).not.toHaveProperty("budget")
+  // Really empty in the database, not a null inside the JSON.
+  expect(await db.select().from(schema.itinerary).where(isNull(schema.itinerary.budget))).toHaveLength(1)
+  expect(inside(await ok("PUT", "/one/trip", { ...trip(), budget }))).toEqual({ ...trip(), budget })
+  expect(await ok("PUT", "/one/trip", trip())).not.toHaveProperty("budget")
+})
+
+test("what a place costs", async () => {
+  await ok("POST", "", { id: "one", name: null, trip: trip() }, 201)
+  const cost = { amount: 12_000, currency: "JPY", estimate: true }
+  const x = place("x", { cost })
+  expect(await ok("POST", "/one/places", { place: x }, 201)).toEqual(x)
+  for (let i = 0; i < 2; i++) expect(await ok("PATCH", "/one/places/x", { cost: { ...cost, estimate: false } })).toEqual({ ...x, cost: { ...cost, estimate: false } })
+  expect(await ok("PATCH", "/one/places/x", { name: "X" })).toMatchObject({ cost: { estimate: false } })
+  expect(await ok("PATCH", "/one/places/x", { cost: null })).not.toHaveProperty("cost")
+  expect(await db.select().from(schema.place).where(isNull(schema.place.cost))).toHaveLength(4)
+})
+
+test("a deleted place comes back exactly when it's sent again, on its days and in its order", async () => {
+  await ok("POST", "", { id: "one", name: null, trip: trip() }, 201)
+  const full = place("b", { notes: "Hi", meal: "lunch", booking: "done", cost: { amount: 30, currency: "EUR", estimate: false }, website: "https://example.com", createdAt: 1_600_000_000_001 })
+  await ok("DELETE", "/one/places/b", undefined, 204)
+  await ok("POST", "/one/places", { place: full, dayIds: ["d2"] }, 201)
+  await ok("DELETE", "/one/places/b", undefined, 204)
+  expect((await ok("GET", "/one")).days[0]).toEqual({ id: "d2", name: "Second", date: "", placeIds: ["a", "c"], legs: [leg("a", "c")] })
+  expect(await ok("POST", "/one/places", { place: full, dayIds: ["d2"] }, 201)).toEqual(full)
+  expect(await ok("POST", "/one/places", { place: full, dayIds: ["d2"] })).toEqual(full)
+  // It comes back last. Its old order and the ways to and from it are sent after it.
+  await ok("PUT", "/one/days/d2/route", { placeIds: ["b", "a", "c"], legs: trip().days[0].legs })
+  await ok("PUT", "/one/categories/eat/places", { placeIds: ["c", "b"] })
+  const now = await ok("GET", "/one")
+  expect(now.places).toEqual([trip().places[0], trip().places[1], full])
+  expect(now.days).toEqual(trip().days)
+})
+
 test("categories, places and days", async () => {
   await ok("POST", "", { id: "one", name: null, trip: trip() }, 201)
   const museums = { id: "m", name: "Museums", color: "#a855f7" }
@@ -201,6 +245,29 @@ test("categories, places and days", async () => {
   ])
 })
 
+test("days and categories in another order", async () => {
+  await ok("POST", "", { id: "one", name: null, trip: trip() }, 201)
+  for (let i = 0; i < 2; i++) expect(await ok("PUT", "/one/days", { dayIds: ["d1", "gone", "d2"] })).toEqual({ dayIds: ["d1", "d2"] })
+  expect((await ok("GET", "/one")).days.map((d) => d.id)).toEqual(["d1", "d2"])
+  // One that another device added stays, at the end.
+  await ok("POST", "/one/days", { id: "d3", name: "Third", date: "" }, 201)
+  expect(await ok("PUT", "/one/days", { dayIds: ["d2", "d1"] })).toEqual({ dayIds: ["d2", "d1", "d3"] })
+  await ok("POST", "/one/days", { id: "d4", name: "Fourth", date: "" }, 201)
+  expect((await ok("GET", "/one")).days.map((d) => d.id)).toEqual(["d2", "d1", "d3", "d4"])
+  const ids = trip().categories.map((c) => c.id).toReversed()
+  expect(await ok("PUT", "/one/categories", { categoryIds: ids })).toEqual({ categoryIds: ids })
+  expect((await ok("GET", "/one")).categories.map((c) => c.id)).toEqual(ids)
+})
+
+test("a place only goes for another one if that one is there", async () => {
+  await ok("POST", "", { id: "one", name: null, trip: trip() }, 201)
+  await refused(404, "DELETE", "/one/places/a?instead=nope")
+  await refused(404, "DELETE", "/one/places/a?instead=a%20b")
+  expect((await ok("GET", "/one")).places.map((p) => p.id)).toContain("a")
+  for (let i = 0; i < 2; i++) await ok("DELETE", "/one/places/a?instead=b", undefined, 204)
+  expect((await ok("GET", "/one")).places.map((p) => p.id)).not.toContain("a")
+})
+
 test("stops and routes", async () => {
   await ok("POST", "", { id: "one", name: null, trip: trip() }, 201)
   await ok("DELETE", "/one/days/d2/stops/a", undefined, 204)
@@ -233,6 +300,8 @@ test("every change moves updatedAt; requests that change nothing don't", async (
   const steps: [boolean, string, string, unknown?][] = [
     [true, "PATCH", "", { name: "X" }],
     [true, "PATCH", "", { display: { view: "stay" } }],
+    [true, "PATCH", "", { budget: { amount: 1, currency: "USD" } }],
+    [true, "PATCH", "", { budget: null }],
     [false, "PATCH", "", {}],
     [true, "POST", "/categories", { id: "m", name: "M", color: "#000000" }],
     [false, "POST", "/categories", { id: "m", name: "M", color: "#000000" }],

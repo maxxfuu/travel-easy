@@ -2,7 +2,7 @@
 import { readdir, readFile } from "node:fs/promises"
 import { sql } from "drizzle-orm"
 import { beforeAll, beforeEach, describe, expect, test } from "vitest"
-import { FIRST_DISPLAY, LIMITS, type Trip } from "../shared/api.js"
+import { FIRST_DISPLAY, LIMITS, SkyEvent, type Trip } from "../shared/api.js"
 import * as schema from "../server/db/schema.js"
 import {
   aCategory, aDay, aLeg, aPlace, browser, contents, dayOf, fullTrip, getMe, gone, list, makeApp, newItinerary, ok, ORIGIN, PASSWORD, PNG, read, refused, signUp,
@@ -31,11 +31,13 @@ const inside = (id: string): Call[] => [
   ["POST", `/itineraries/${id}/categories`, aCategory()],
   ["PATCH", `/itineraries/${id}/categories/stays`, { name: "Taken" }],
   ["DELETE", `/itineraries/${id}/categories/stays`],
+  ["PUT", `/itineraries/${id}/categories`, { categoryIds: [] }],
   ["PUT", `/itineraries/${id}/categories/stays/places`, { placeIds: [] }],
   ["POST", `/itineraries/${id}/places`, { place: aPlace() }],
   ["PATCH", `/itineraries/${id}/places/z-temple`, { name: "Taken" }],
   ["DELETE", `/itineraries/${id}/places/z-temple`],
   ["POST", `/itineraries/${id}/days`, aDay()],
+  ["PUT", `/itineraries/${id}/days`, { dayIds: [] }],
   ["PATCH", `/itineraries/${id}/days/d9`, { name: "Taken" }],
   ["DELETE", `/itineraries/${id}/days/d9`],
   ["PUT", `/itineraries/${id}/days/d9/stops/k-plain`],
@@ -107,12 +109,20 @@ describe("who may use it", () => {
   })
 })
 
+/** Amounts that make no sense. */
+const BAD_MONEY = [{}, 5, "5 USD", { amount: -1, currency: "USD" }, { amount: "5", currency: "USD" }, { amount: null, currency: "USD" }, { amount: 1e13, currency: "USD" }, { amount: 5 }, { amount: 5, currency: "usd" }, { amount: 5, currency: "$" }, { amount: 5, currency: "USDT" }]
+const BAD_COSTS = [...BAD_MONEY.map((money) => (typeof money === "object" ? { ...money, estimate: true } : money)), { amount: 5, currency: "USD" }, { amount: 5, currency: "USD", estimate: "yes" }]
+
 describe("what it refuses", () => {
   let id: string
   beforeEach(async () => {
     owner = await signUp(t)
     id = (await newItinerary(owner, fullTrip())).id
   })
+
+  const asked = { name: "Shrine", address: "", lat: 1, lng: 2 }
+  const asking = (trip: object) => ({ question: "Where to?", language: "en", trip: { places: [], days: [], ...trip } })
+  const STAY = { currency: "USD", adults: 2, rooms: 1, country: "US" }
 
   /** Endpoints with a body, and bodies that are wrong. */
   const wrong: [method: string, url: string, bodies: unknown[]][] = [
@@ -131,7 +141,7 @@ describe("what it refuses", () => {
       "/itineraries",
       [{}, { name: "x" }, { id: "x" }, { id: "", name: "x" }, { id: "a/b", name: "x" }, { id: "a\0", name: "x" }, { id: "x".repeat(101), name: "x" }, { id: "ok", name: "" }, { id: "ok", name: "x".repeat(61) }, { id: "ok", name: "a\0b" }, { id: "ok", name: "x", trip: {} }, { id: "ok", name: "x", open: "yes" }],
     ],
-    ["PATCH", "/itineraries/ID", [{ name: "" }, { name: null }, { name: "\0" }, { display: { view: "nowhere" } }, { display: { categoryFilter: "\0" } }, { display: { collapsedDays: ["a b"] } }]],
+    ["PATCH", "/itineraries/ID", [{ name: "" }, { name: null }, { name: "\0" }, { display: { view: "nowhere" } }, { display: { categoryFilter: "\0" } }, { display: { collapsedDays: ["a b"] } }, ...BAD_MONEY.map((budget) => ({ budget })), { name: "Fine", budget: { amount: 1 } }]],
     ["POST", "/itineraries/ID/categories", [{}, aCategory({ color: "red" }), aCategory({ color: "#fff" }), aCategory({ name: " " }), aCategory({ name: "a\0" }), aCategory({ id: "../x" })]],
     ["PATCH", "/itineraries/ID/categories/stays", [{ name: "" }, { color: "#12345g" }, { color: null }, { name: "\0" }]],
     [
@@ -141,11 +151,25 @@ describe("what it refuses", () => {
         {}, aPlace(), { place: { ...aPlace(), lat: 90.1 } }, { place: { ...aPlace(), lng: -181 } }, { place: { ...aPlace(), lat: null } }, { place: { ...aPlace(), meal: "brunch" } },
         { place: { ...aPlace(), createdAt: 1.5 } }, { place: { ...aPlace(), createdAt: -1 } }, { place: aPlace({ notes: "a\0b" }) }, { place: aPlace({ name: "\0" }) },
         { place: aPlace({ notes: "x".repeat(20_001) }) }, { place: aPlace(), dayIds: "d9" }, { place: aPlace(), dayIds: [1] },
+        ...BAD_COSTS.map((cost) => ({ place: { ...aPlace(), cost } })), { place: { ...aPlace(), cost: null } },
       ],
     ],
-    ["PATCH", "/itineraries/ID/places/z-temple", [{ name: null }, { lat: null }, { lat: 91 }, { meal: "" }, { categoryId: null }, { website: "a\0" }, { notes: 1 }]],
+    ["PATCH", "/itineraries/ID/places/z-temple", [{ name: null }, { lat: null }, { lat: 91 }, { meal: "" }, { categoryId: null }, { website: "a\0" }, { notes: 1 }, ...BAD_COSTS.map((cost) => ({ cost }))]],
     ["POST", "/itineraries/ID/days", [{}, aDay({ date: "2027-02-29" }), aDay({ date: "2 April" }), aDay({ date: "2027-04-02T00:00:00Z" }), aDay({ name: "" }), aDay({ name: "\0" })]],
     ["PATCH", "/itineraries/ID/days/d9", [{ date: null }, { date: "2027-13-01" }, { name: "" }, { name: "x".repeat(201) }]],
+    [
+      "POST",
+      "/chat",
+      [
+        {}, asking({ places: [{ ...asked, id: "a b" }] }), asking({ places: [{ ...asked, categoryId: "" }] }), asking({ places: [{ ...asked, booking: "maybe" }] }), asking({ places: [{ ...asked, notes: "x".repeat(LIMITS.askedNotes + 1) }] }),
+        ...BAD_COSTS.map((cost) => asking({ places: [{ ...asked, cost }] })), ...BAD_MONEY.map((budget) => asking({ budget })),
+        asking({ days: [{ id: "a b", name: "Day 1", date: "", stops: [] }] }), asking({ days: [{ name: "Day 1", date: "", stops: [], stopIds: ["a b"] }] }), asking({ categories: [{ id: "eat" }] }),
+        ...[{}, { ...STAY, currency: "usd" }, { ...STAY, adults: 0 }, { ...STAY, rooms: 9 }, { ...STAY, country: "Japan" }].map((stay) => ({ ...asking({}), stay })),
+        { ...asking({}), today: "tonight" }, { ...asking({}), today: "2027-02-30" },
+      ],
+    ],
+    ["PUT", "/itineraries/ID/days", [{}, { dayIds: "d9" }, { dayIds: [null] }, { dayIds: ["a b"] }]],
+    ["PUT", "/itineraries/ID/categories", [{}, { categoryIds: "stays" }, { categoryIds: [null] }, { categoryIds: ["a b"] }]],
     ["PUT", "/itineraries/ID/days/d9/stops", [{}, { placeIds: "z-temple" }, { placeIds: [null] }, { placeIds: ["a b"] }]],
     [
       "PUT",
@@ -223,6 +247,99 @@ describe("what it refuses", () => {
       expect((await owner.del(`/itineraries/${id}/days/${odd}`)).status).toBeLessThan(500)
     }
     expect(contents(await read(owner, id))).toEqual(fullTrip())
+  })
+})
+
+describe("what Sky may answer", () => {
+  const cost = { amount: 5, currency: "USD", estimate: true }
+  const takes = (event: object) => SkyEvent.safeParse(event).success
+  const edit = (...edits: object[]) => ({ type: "edit", edits })
+
+  test("every change to a trip", () => {
+    const edits = [
+      { op: "removePlace", placeId: "p" },
+      { op: "removeStop", dayId: "d", placeId: "p" },
+      { op: "moveStop", placeId: "p", fromDayId: null, toDayId: "d", afterId: null, first: true },
+      { op: "moveStop", placeId: "p", fromDayId: "d", toDayId: "d", afterId: "q", first: false },
+      { op: "orderDay", dayId: "d", placeIds: ["p", "q"] },
+      { op: "updatePlace", placeId: "p", categoryId: "eat" },
+      { op: "updatePlace", placeId: "p", name: "New", notes: null, meal: null, booking: null, cost: null },
+      { op: "updatePlace", placeId: "p", notes: "Early", meal: "lunch", booking: "needed", cost },
+      { op: "addDay", name: "Day 2", date: "" },
+      { op: "addDay", id: "d", name: "Day 2", date: "" },
+      { op: "updateDay", dayId: "d", date: "2027-04-02" },
+      { op: "removeDay", dayId: "d" },
+      { op: "swapDays", dayId: "d", withDayId: "e" },
+      { op: "addCategory", name: "Bars" },
+      { op: "updateCategory", categoryId: "eat", color: "#ffffff" },
+      { op: "removeCategory", categoryId: "eat" },
+      { op: "renameTrip", name: "Japan" },
+      { op: "setBudget", budget: { amount: 2000, currency: "EUR" } },
+      { op: "setBudget", budget: null },
+    ]
+    expect(SkyEvent.parse(edit(...edits))).toEqual(edit(...edits))
+  })
+
+  test.each([
+    { op: "removeEverything" },
+    { op: "removePlace" },
+    { op: "removePlace", placeId: "a/b" },
+    { op: "removeStop", placeId: "p" },
+    { op: "moveStop", placeId: "p", fromDayId: "d", toDayId: null, afterId: null, first: false },
+    { op: "moveStop", placeId: "p", fromDayId: "d", toDayId: "d", afterId: "p", first: false },
+    { op: "moveStop", placeId: "p", fromDayId: "d", toDayId: "d", afterId: "q", first: true },
+    { op: "orderDay", dayId: "d", placeIds: [] },
+    { op: "updatePlace", placeId: "p" },
+    { op: "updatePlace", placeId: "p", name: null },
+    { op: "updatePlace", placeId: "p", meal: "brunch" },
+    { op: "updatePlace", placeId: "p", cost: { amount: 5, currency: "USD" } },
+    { op: "addDay", name: "Day 2", date: "tomorrow" },
+    { op: "addDay", id: "a b", name: "Day 2", date: "" },
+    { op: "updateDay", dayId: "d" },
+    { op: "swapDays", dayId: "d", withDayId: "d" },
+    { op: "addCategory", name: " " },
+    { op: "updateCategory", categoryId: "eat" },
+    { op: "updateCategory", categoryId: "eat", color: "red" },
+    { op: "renameTrip", name: "x".repeat(61) },
+    { op: "setBudget" },
+    { op: "setBudget", budget: { amount: -1, currency: "EUR" } },
+  ])("not %j", (bad) => {
+    expect(takes(edit(bad))).toBe(false)
+  })
+
+  test("from 1 to 100 changes", () => {
+    const some = (n: number) => edit(...Array.from({ length: n }, () => ({ op: "removePlace", placeId: "p" })))
+    expect([0, 1, 100, 101].map((n) => takes(some(n)))).toEqual([false, true, true, false])
+  })
+
+  const hotel = {
+    name: "Hotel", address: "Osaka", lat: 34.7, lng: 135.5, stars: 4, rating: 8.7, night: 90, total: 180, nights: 2, currency: "USD", site: "Booking.com", url: "https://www.trivago.com/x",
+    checkIn: "2027-04-02", checkOut: "2027-04-04", photo: "https://imgcy.trivago.com/x.jpg",
+  }
+  const hotels = (over: object, put: unknown = null) => ({ type: "hotels", hotels: [{ ...hotel, ...over }], put })
+
+  test("hotels with a price, only linking to trivago", () => {
+    expect(takes(hotels({}))).toBe(true)
+    expect(takes(hotels({ stars: undefined, rating: undefined, photo: undefined }, { dayIds: ["d"], replaces: "p" }))).toBe(true)
+    expect(takes(hotels({}, { dayIds: [], replaces: null }))).toBe(true)
+    const bad = [
+      { name: "" }, { lat: 91 }, { stars: 6 }, { rating: 87 }, { night: 0 }, { total: -1 }, { nights: 0 }, { currency: "usd" }, { site: "" },
+      { url: "http://www.trivago.com/x" }, { url: "javascript:alert(1)" }, { url: "https://trivago.com.evil.example/" }, { url: "https://eviltrivago.com/" }, { url: "https://trivago.com@evil.example/" },
+      { photo: "https://evil.example/x.jpg" }, { checkIn: "2027-04-04" }, { checkOut: "" },
+    ]
+    for (const over of bad) expect(takes(hotels(over)), JSON.stringify(over)).toBe(false)
+    expect(takes(hotels({}, { dayIds: ["a b"], replaces: null }))).toBe(false)
+    expect(takes({ type: "hotels", hotels: Array(11).fill(hotel), put: null })).toBe(false)
+    expect(takes({ type: "hotels", hotels: [], put: null })).toBe(true)
+    expect(takes({ type: "hotels", hotels: [], put: { dayIds: [], replaces: null } })).toBe(false)
+  })
+
+  test("a stop that takes the place of another, and one from before that was possible", () => {
+    const stop = { spot: { name: "A", kind: "food", localName: "", address: "", said: "", source: null }, day: 1, meal: null, spare: false, after: "" }
+    expect(SkyEvent.parse({ type: "stop", stop })).toMatchObject({ stop: { replaces: null } })
+    expect(takes({ type: "stop", stop: { ...stop, replaces: "p", cost } })).toBe(true)
+    expect(takes({ type: "stop", stop: { ...stop, replaces: "a b" } })).toBe(false)
+    expect(takes({ type: "stop", stop: { ...stop, cost: { ...cost, currency: "dollars" } } })).toBe(false)
   })
 })
 

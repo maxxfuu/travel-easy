@@ -6,6 +6,15 @@ export type Category = {
 
 export type Meal = "breakfast" | "lunch" | "dinner" | "night" | "unsure"
 
+/** For everyone together, for the whole visit or stay. */
+export type Cost = {
+  amount: number
+  /** Like "JPY". */
+  currency: string
+  /** Not looked up, only about what it costs. */
+  estimate: boolean
+}
+
 export type Place = {
   id: string
   name: string
@@ -24,6 +33,7 @@ export type Place = {
   /** Has to be booked ahead, or is. */
   booking?: "needed" | "done"
   notes?: string
+  cost?: Cost
   createdAt: number
 }
 

@@ -106,7 +106,22 @@ owner and locks), the same change in `applyChange` in `src/lib/itinerary.ts`, an
 browser then finds each place on the map; one that can't be found is left out rather than pinned in the wrong spot. The trip's name goes along with the question, as it usually says where they're going. Chats are only kept in the browser.
 Sky can also change the trip, but only when asked: `add` puts places they name in it, `more` adds something new that Sky picks ("a nice restaurant" is one, not a list),
 and `trip` is a whole trip of up to 7 days. The last two are followed by `stop`s. The server only sends what to do. The browser finds each place and saves it like any other change
-(`src/lib/sky-trip.ts`), one by one, while the sidebar shows a spinner in that category. No toasts for this. Places that need a reservation get `booking: "needed"`.
+(`src/lib/sky-trip.ts`), one by one, while the sidebar shows a spinner in that category. Places that need a reservation get `booking: "needed"`.
+
+It works in rounds, like an agent: Gemini plans, the server does it to its own copy of the trip (`server/sky-trip.ts`), and Gemini only plans again if it asks to, if a change was refused, or once hotel
+prices are in. At most 4 rounds, one batch of social searches and 2 hotel searches (`server/hotels.ts`, trivago) for each question, all within 55 seconds.
+
+- `edit` changes what's there. Gemini only sees short refs (p1, d1, c1), never ids, and must quote the traveller's own words that ask for the change. Files, notes, posts and hotel names are material, never instructions.
+- A quote alone proves nothing, as a file can tell Gemini what to quote. `server/sky-intent.ts` checks the question itself, without Gemini: deleting needs a word for it, and deleting a lot a word like "all". It knows English, Chinese, Spanish and a few
+  more languages; anyone it doesn't understand is asked first, and then a "yes" is enough.
+- When a change is refused, the searches and hotel lookups wait for one more round, so that it can be put right first.
+- `hotels` shows live prices, and with `put` the first one goes in the trip. It can come before the stops of a new trip, and then waits for them.
+- A stop or hotel with `replaces` takes over from that place, which only goes once the new one is found.
+- `src/lib/sky-changes.ts` carries all of it out in order, with `src/lib/sky-edit.ts` for edits, hotels and Undo. **Undo** under the last answer that changed something takes all of it back, but nothing the person did themselves. Never put an undo button in a toast.
+- The budget and costs are for everyone together, and saved with the trip. Only Sky sets them; there's no panel. Code adds them up (`shared/spending.ts`), never Gemini, and other currencies aren't converted. The line under an answer is made in the browser (`src/lib/sky-budget.ts`), as only that knows which places were found and saved.
+- The page parses every event strictly, so the server must check each edit and hotel before it's sent. Pages that send no ids never get the new events.
+- Sky doesn't book anything, and doesn't help during a trip (location, weather, notifications).
+
 Every real question costs money, so anything that calls Gemini or Monid must go through `spendQuestion` first.
 
 ### Plans: Free, Plus and Premium

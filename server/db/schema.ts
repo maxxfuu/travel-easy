@@ -16,7 +16,7 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core"
-import type { Display, StayFilters, TravelLeg } from "../../shared/api.js"
+import type { Budget, Cost, Display, StayFilters, TravelLeg } from "../../shared/api.js"
 import type { Post } from "../monid.js"
 
 const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
@@ -183,6 +183,8 @@ export const itinerary = pgTable(
     name: text("name"),
     /** The tab, filters and folded sections it was left on. */
     display: jsonb("display").$type<Display>().notNull(),
+    /** For everyone together. Null until Sky is told one. */
+    budget: jsonb("budget").$type<Budget>(),
     createdAt: createdAt(),
     /** Also moved forward by changes to anything inside it. */
     updatedAt: updatedAt(),
@@ -221,6 +223,8 @@ export const place = pgTable(
     /** Has to be booked ahead, or is. Null for neither. */
     booking: text("booking", { enum: ["needed", "done"] }),
     notes: text("notes"),
+    /** For everyone, for the whole visit or stay. Null when it isn't known. */
+    cost: jsonb("cost").$type<Cost>(),
     position: integer("position").notNull(),
     createdAt: createdAt(),
   },

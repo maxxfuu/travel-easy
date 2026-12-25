@@ -15,6 +15,7 @@ export function nameOfChange(method: string, path: string) {
   const [, list, , part, , inside] = path.split("/")
   if (list !== "itineraries") return null
   if (method === "PUT" && inside === "places") return "places sorted"
+  if (method === "PUT" && !inside && (part === "days" || part === "categories")) return `${part} sorted`
   const what = (inside && PARTS[inside]) || (inside === "stops" ? "stop" : part ? PARTS[part] : "trip")
   return what ? `${what} ${HOW[method] ?? "changed"}` : null
 }

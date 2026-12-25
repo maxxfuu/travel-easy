@@ -11,6 +11,8 @@ type Chats = {
   deleteChat(trip: string, id: string): void
   restoreChat(trip: string, chat: Chat): void
   forgetChats(trip?: string): void
+  saysMissing(turn: { missing: string[]; spots: object[] }): boolean
+  priceNow(spot: { hotel?: object }): object | undefined
 }
 
 /** Just enough of the browser's storage, with a limit. */
@@ -97,4 +99,35 @@ test("forgetting covers one itinerary or all of them", () => {
   expect([ids(), chats.listChats("other").length]).toEqual([[], 1])
   chats.forgetChats()
   expect(chats.listChats("other")).toEqual([])
+})
+
+test("a chat from before Sky could change a trip still opens, and what's new comes back too", async () => {
+  const old = { ...turn("old"), spots: [{ id: "s", name: "Osaka Castle", address: "Osaka", lat: 34, lng: 135 }] }
+  const hotel = { night: 100, total: 200, currency: "USD", at: Date.now() }
+  const later = { ...turn("new"), undone: true, kept: ["Hotel A"], spots: [{ id: "h", name: "Hotel B", address: "", lat: 34, lng: 135, hotel }] }
+  localStorage.setItem("skyhop:sky::trip", JSON.stringify({ openId: "a", chats: [{ id: "a", at: 1, turns: [old, later] }] }))
+  const [first, second] = chats.lastChat("trip").turns
+  expect(first).toMatchObject(old)
+  expect(chats.priceNow(first!.spots[0] as object)).toBeUndefined()
+  expect(second).toMatchObject(later)
+  const spot = second!.spots[0] as { resolve(): Promise<object>; hotel: object }
+  expect(await spot.resolve()).toMatchObject({ name: "Hotel B" })
+  expect(chats.priceNow(spot)).toEqual(hotel)
+})
+
+test("a hotel's price only counts on the day it was found", () => {
+  const found = (at: Date) => ({ hotel: { night: 100, at: at.getTime() } })
+  vi.useFakeTimers({ now: new Date(2026, 11, 24, 23, 59) })
+  expect(chats.priceNow(found(new Date(2026, 11, 24, 0, 1)))).toBeDefined()
+  vi.setSystemTime(new Date(2026, 11, 25, 0, 1))
+  expect(chats.priceNow(found(new Date(2026, 11, 24, 23, 59)))).toBeUndefined()
+  vi.useRealTimers()
+})
+
+test("hotels to choose from don't hide that a stop isn't on the map", () => {
+  const [hotel, stop, idea] = [{ hotel: {} }, { added: true }, {}]
+  const says = (...spots: object[]) => chats.saysMissing({ missing: ["Nowhere"], spots })
+  expect(says(stop, stop, stop, hotel, hotel, hotel)).toBe(true)
+  expect(says(idea, idea, idea)).toBe(false)
+  expect(chats.saysMissing({ missing: [], spots: [stop] })).toBe(false)
 })

@@ -20,6 +20,8 @@ export const LIMITS = {
   /** Sent with a question for Sky: how many, and all of them as base64. */
   files: 4,
   filesLength: 3.4 * MB,
+  /** Of a place's notes, how much goes along with a question. The browser cuts them. */
+  askedNotes: 300,
 } as const
 
 export const AVATAR_TYPES = ["image/webp", "image/png", "image/jpeg"] as const
@@ -39,6 +41,14 @@ export const Meal = z.enum(["breakfast", "lunch", "dinner", "night", "unsure"])
 /** Whether it has to be booked ahead, and whether that's done. */
 export const Booking = z.enum(["needed", "done"])
 
+const Currency = z.string().regex(/^[A-Z]{3}$/)
+/** The most is far above any trip, also in rupiah or dong. */
+export const Money = z.object({ amount: z.number().min(0).max(1_000_000_000_000), currency: Currency })
+/** For everyone together, for the whole trip. */
+export const Budget = Money
+/** For everyone together, for the whole visit or stay. */
+export const Cost = Money.extend({ /** Nobody looked it up: it's about what it costs. */ estimate: z.boolean() })
+
 export const Place = z.object({
   id: Id,
   name: text(500),
@@ -52,6 +62,7 @@ export const Place = z.object({
   meal: Meal.optional(),
   booking: Booking.optional(),
   notes: text(20_000).optional(),
+  cost: Cost.optional(),
   /** Milliseconds since 1970, up to the year 9999. */
   createdAt: z.number().int().min(0).max(253_402_300_799_999),
 })
@@ -93,7 +104,7 @@ export const Display = z.object({
 })
 
 export const StayFilters = z.object({
-  currency: z.string().regex(/^[A-Z]{3}$/),
+  currency: Currency,
   price: z.tuple([z.number().min(0), z.number().min(0)]),
   rating: z.number().min(0).max(100),
   stars: z.array(z.number().int().min(1).max(5)).max(5),
@@ -108,6 +119,7 @@ export const Trip = z.object({
   categories: z.array(Category).max(LIMITS.categories),
   places: z.array(Place).max(LIMITS.places),
   days: z.array(Day).max(LIMITS.days),
+  budget: Budget.optional(),
   display: Display,
 })
 
@@ -123,7 +135,7 @@ export const CreateItinerary = z.object({
   /** Open it from now on. */
   open: z.boolean().default(true),
 })
-export const UpdateItinerary = z.object({ name: ItineraryName, display: Display.partial() }).partial()
+export const UpdateItinerary = z.object({ name: ItineraryName, display: Display.partial(), /** `null` clears it. */ budget: Budget.nullable() }).partial()
 
 export const UpdateCategory = Category.omit({ id: true }).partial()
 
@@ -138,13 +150,19 @@ export const UpdatePlace = Place.omit({ id: true, createdAt: true })
     meal: Meal.nullish(),
     booking: Booking.nullish(),
     notes: Place.shape.notes.nullable(),
+    cost: Cost.nullish(),
   })
 
 /** A category's places in their new order. Any that aren't listed stay, at the end, and any that aren't in it any more are skipped. */
 export const ReorderPlaces = z.object({ placeIds: z.array(Id).max(LIMITS.places) })
 
+/** The same for all categories. */
+export const ReorderCategories = z.object({ categoryIds: z.array(Id).max(LIMITS.categories) })
+
 export const CreateDay = Day.pick({ id: true, name: true, date: true })
 export const UpdateDay = Day.pick({ name: true, date: true }).partial()
+/** All days in their new order, with the same rules as for a category's places. */
+export const ReorderDays = z.object({ dayIds: z.array(Id).max(LIMITS.days) })
 /** The day's stops in their new order. Any that aren't listed stay, at the end. */
 export const ReorderStops = z.object({ placeIds: z.array(Id).max(LIMITS.stops) })
 export const ApplyRoute = z.object({ placeIds: z.array(Id).max(LIMITS.stops), legs: z.array(TravelLeg).max(LIMITS.stops) })
@@ -171,9 +189,27 @@ export const AskSky = z.object({
   trip: z.object({
     /** What they called it, which often says where they're going. Empty until it's named. */
     name: text(60).default(""),
-    places: z.array(Place.pick({ name: true, address: true, lat: true, lng: true, meal: true })).max(LIMITS.places),
-    days: z.array(z.object({ name: Name, date: Day.shape.date, stops: z.array(text(500)).max(LIMITS.stops) })).max(LIMITS.days),
+    // Sky can only change what comes with its id. Pages from before it could don't send them.
+    places: z
+      .array(
+        Place.pick({ name: true, address: true, lat: true, lng: true, meal: true, booking: true, cost: true }).extend({
+          id: Id.optional(),
+          categoryId: Id.optional(),
+          /** Only the start of long ones. */
+          notes: text(LIMITS.askedNotes).optional(),
+        }),
+      )
+      .max(LIMITS.places),
+    days: z
+      .array(z.object({ id: Id.optional(), name: Name, date: Day.shape.date, /** Their names. */ stops: z.array(text(500)).max(LIMITS.stops), /** The same ones, by id. */ stopIds: z.array(Id).max(LIMITS.stops).optional() }))
+      .max(LIMITS.days),
+    categories: z.array(Category.pick({ id: true, name: true })).max(LIMITS.categories).optional(),
+    budget: Budget.optional(),
   }),
+  /** The date where they are, for "tonight". */
+  today: IsoDate.optional(),
+  /** For hotel prices: what they last chose under Stay, and the country they're in. */
+  stay: StayFilters.pick({ currency: true, adults: true, rooms: true }).extend({ country: z.string().regex(/^[A-Z]{2}$/) }).optional(),
 })
 
 /** Somewhere people talk about. Only its name is known: the browser finds where it is. */
@@ -219,13 +255,86 @@ export const TripStop = z.object({
   instead: text(200).default(""),
   /** The name of what it comes after on a day that has stops already. Empty for the end. */
   after: text(200),
+  /** The place it takes over from, which only goes once this one is on the map. */
+  replaces: Id.nullable().default(null),
+  cost: Cost.optional(),
 })
+
+/** Something is given besides "op" and the id: otherwise there's nothing to change. */
+const changes = (edit: object) => Object.values(edit).filter((value) => value !== undefined).length > 2
+
+/** One thing Sky changes in the trip. The browser does it with the same actions as the buttons. */
+export const SkyEdit = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("removePlace"), placeId: Id }),
+  /** Off that day only. The place stays saved. */
+  z.object({ op: z.literal("removeStop"), dayId: Id, placeId: Id }),
+  z
+    .object({
+      op: z.literal("moveStop"),
+      placeId: Id,
+      /** Null for a place that's on no day yet. The same as `toDayId` to move it within the day. */
+      fromDayId: Id.nullable(),
+      toDayId: Id,
+      /** The stop it comes after. Null for the end, or with `first` the start. */
+      afterId: Id.nullable(),
+      first: z.boolean(),
+    })
+    .refine((e) => e.afterId !== e.placeId && !(e.first && e.afterId), "It can't go there."),
+  /** Stops that aren't listed stay on the day. */
+  z.object({ op: z.literal("orderDay"), dayId: Id, placeIds: z.array(Id).min(1).max(LIMITS.stops) }),
+  /** `null` clears a field. Sky may only have read the start of the notes, and these take the place of all of them. */
+  z
+    .object({ op: z.literal("updatePlace"), placeId: Id, name: Name.optional(), categoryId: Id.optional() })
+    .extend(UpdatePlace.pick({ notes: true, meal: true, booking: true, cost: true }).shape)
+    .refine(changes, "Nothing to change."),
+  /** With an id, what comes after it can already be about this day. */
+  z.object({ op: z.literal("addDay"), id: Id.optional(), name: Name, date: Day.shape.date }),
+  z.object({ op: z.literal("updateDay"), dayId: Id, name: Name.optional(), date: Day.shape.date.optional() }).refine(changes, "Nothing to change."),
+  /** Its places stay saved. */
+  z.object({ op: z.literal("removeDay"), dayId: Id }),
+  /** They swap their stops. The names and dates stay where they are. */
+  z.object({ op: z.literal("swapDays"), dayId: Id, withDayId: Id }).refine((e) => e.dayId !== e.withDayId, "It's the same day."),
+  z.object({ op: z.literal("addCategory"), name: Name }),
+  z.object({ op: z.literal("updateCategory"), categoryId: Id, name: Name.optional(), color: Category.shape.color.optional() }).refine(changes, "Nothing to change."),
+  /** Deletes its places too. */
+  z.object({ op: z.literal("removeCategory"), categoryId: Id }),
+  z.object({ op: z.literal("renameTrip"), name: ItineraryName }),
+  z.object({ op: z.literal("setBudget"), budget: Budget.nullable() }),
+])
+
+/** trivago has a site for each country, like trivago.es, trivago.co.uk and trivago.com.tw, and links to the one people book from. */
+export const TRIVAGO_HOST = /(^|\.)trivago\.(com|[a-z]{2}|com?\.[a-z]{2})$/
+const TrivagoUrl = z.url({ protocol: /^https$/, hostname: TRIVAGO_HOST }).max(5000)
+const Price = Money.shape.amount.positive()
+/** A hotel with a price from just now, for everyone and all rooms. */
+export const SkyHotel = z
+  .object({
+    name: text(500).trim().min(1),
+    address: text(1000),
+    lat: Place.shape.lat,
+    lng: Place.shape.lng,
+    stars: z.number().int().min(1).max(5).optional(),
+    /** Out of 10. */
+    rating: z.number().min(0).max(10).optional(),
+    night: Price,
+    /** For all nights. */
+    total: Price,
+    nights: z.number().int().min(1).max(366),
+    currency: Currency,
+    /** Who sells it at this price. */
+    site: text(200).trim().min(1),
+    url: TrivagoUrl,
+    checkIn: IsoDate,
+    checkOut: IsoDate,
+    photo: TrivagoUrl.optional(),
+  })
+  .refine((h) => h.checkIn < h.checkOut, "It ends before it starts.")
 
 /** What Sky answers with, one after another. "done" comes last: without it, the answer broke off. */
 export const SkyEvent = z.discriminatedUnion("type", [
   /** `sample`: made up, while Sky can't answer yet. */
   z.object({ type: z.literal("start"), sample: z.boolean() }),
-  z.object({ type: z.literal("step"), step: z.enum(["planning", "searching", "reading"]) }),
+  z.object({ type: z.literal("step"), step: z.enum(["planning", "searching", "reading", "pricing", "changing"]) }),
   z.object({ type: z.literal("spots"), area: SkyArea, spots: z.array(Spot).max(20) }),
   /** They asked to have places put in their trip. The browser does it, as only it knows where they are. */
   z.object({
@@ -248,6 +357,17 @@ export const SkyEvent = z.discriminatedUnion("type", [
   /** They asked for a whole trip. Its stops follow, and the browser saves each one it finds. */
   z.object({ type: z.literal("trip"), area: SkyArea, /** Also of its category. */ name: text(100).trim().min(1), days: z.number().int().min(1).max(TRIP_DAYS), /** Of the first day. */ start: Day.shape.date }),
   z.object({ type: z.literal("stop"), stop: TripStop }),
+  /** They asked for a change to what's there. Done in this order. */
+  z.object({ type: z.literal("edit"), edits: z.array(SkyEdit).min(1).max(100) }),
+  /** Hotels with live prices. They come with where they are, so the browser doesn't look them up. */
+  z
+    .object({
+      type: z.literal("hotels"),
+      hotels: z.array(SkyHotel).max(10),
+      /** Null only shows them. Otherwise the first goes in the trip: on these days, and in the place of `replaces`. */
+      put: z.object({ dayIds: z.array(Id).max(LIMITS.days), replaces: Id.nullable() }).nullable(),
+    })
+    .refine((e) => !e.put || e.hotels.length > 0, "There's no hotel to add."),
   /** What the files show, to send along with later questions. */
   z.object({ type: z.literal("files"), text: z.string() }),
   z.object({ type: z.literal("answer"), text: z.string() }),
@@ -268,9 +388,14 @@ export const UpdateSettings = z
 // ---- Types and answers ----
 
 export type Category = z.infer<typeof Category>
+export type Money = z.infer<typeof Money>
+export type Budget = z.infer<typeof Budget>
+export type Cost = z.infer<typeof Cost>
 export type Place = z.infer<typeof Place>
 export type Spot = z.output<typeof Spot>
 export type TripStop = z.output<typeof TripStop>
+export type SkyEdit = z.output<typeof SkyEdit>
+export type SkyHotel = z.output<typeof SkyHotel>
 export type SkyEvent = z.output<typeof SkyEvent>
 export type TravelLeg = z.infer<typeof TravelLeg>
 export type Day = z.infer<typeof Day>

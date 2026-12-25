@@ -216,7 +216,7 @@ function DayGroup({
                   <TravelLegNote from={stops[i - 1]} to={p} leg={travel} date={day.date} />
                 </li>
               )}
-              <SidebarMenuItem className={cn(isBuilding && POP_IN)}>
+              <SidebarMenuItem data-poof={`${day.id}:${p.id}`} className={cn(isBuilding && POP_IN)}>
                 <SidebarMenuButton
                   isActive={isSelected}
                   onClick={() => {

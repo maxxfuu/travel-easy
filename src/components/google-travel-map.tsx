@@ -24,7 +24,7 @@ const MAX_FIT_ZOOM = 15
 const FOCUS_ZOOM = 15
 
 function Pin(opts: PinOptions) {
-  // pinMarkup only interpolates numbers and fixed colours, never user text.
+  // pinMarkup only interpolates numbers and fixed colours, never user text. An ID only has letters, numbers and dashes.
   return <div dangerouslySetInnerHTML={{ __html: pinMarkup(opts) }} />
 }
 
@@ -146,7 +146,7 @@ function SelectedMarker({
   return (
     <>
       <AdvancedMarker ref={ref} position={place} title={place.name} onClick={onClose} zIndex={1000}>
-        <Pin selected label={label} />
+        <Pin selected label={label} placeId={place.id} />
       </AdvancedMarker>
       {marker && (
         <InfoWindow anchor={marker} onCloseClick={onClose} headerDisabled>
@@ -335,7 +335,7 @@ export function GoogleTravelMap({
         .filter((p) => p.id !== selectedId)
         .map((p) => (
           <AdvancedMarker key={p.id} position={p} onClick={() => onSelect(p.id)} title={p.name}>
-            <Pin label={stopNumbers?.get(p.id)} />
+            <Pin label={stopNumbers?.get(p.id)} placeId={p.id} />
           </AdvancedMarker>
         ))}
 

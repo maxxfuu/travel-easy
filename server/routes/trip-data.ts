@@ -11,8 +11,8 @@ const given = <T extends object>(fields: T) =>
 export const toCategory = ({ id, name, color }: typeof category.$inferSelect): Category => ({ id, name, color })
 
 export const toPlace = (row: typeof place.$inferSelect): Place => {
-  const { id, name, address, lat, lng, categoryId, wikidata, googlePlaceId, website, meal, booking, notes } = row
-  return { id, name, address, lat, lng, categoryId, ...given({ wikidata, googlePlaceId, website, meal, booking, notes }), createdAt: row.createdAt.getTime() }
+  const { id, name, address, lat, lng, categoryId, wikidata, googlePlaceId, website, meal, booking, notes, cost } = row
+  return { id, name, address, lat, lng, categoryId, ...given({ wikidata, googlePlaceId, website, meal, booking, notes, cost }), createdAt: row.createdAt.getTime() }
 }
 
 const toLeg = ({ fromId, toId, minutes, steps, noTransit, others }: typeof travelLeg.$inferSelect): TravelLeg => ({
@@ -47,7 +47,8 @@ export async function loadDays(tx: Tx, itineraryId: string, dayId?: string): Pro
   })
 }
 
-export async function loadTrip(tx: Tx, itineraryId: string): Promise<Omit<Trip, "display">> {
+/** What's in it. How it was left and its budget are in its own row. */
+export async function loadTrip(tx: Tx, itineraryId: string): Promise<Omit<Trip, "display" | "budget">> {
   const categories = await tx.select().from(category).where(eq(category.itineraryId, itineraryId)).orderBy(asc(category.position))
   const places = await tx.select().from(place).where(eq(place.itineraryId, itineraryId)).orderBy(asc(place.position))
   return { categories: categories.map(toCategory), places: places.map(toPlace), days: await loadDays(tx, itineraryId) }
@@ -55,13 +56,14 @@ export async function loadTrip(tx: Tx, itineraryId: string): Promise<Omit<Trip, 
 
 /** About how many bytes an itinerary is as JSON. */
 const jsonBytes = (id: string) => sql`(
-  select octet_length(${itinerary.display}::text) from ${itinerary} where ${itinerary.id} = ${id}
+  select octet_length(${itinerary.display}::text) + coalesce(octet_length(${itinerary.budget}::text), 0) from ${itinerary} where ${itinerary.id} = ${id}
 ) + (
   select coalesce(sum(octet_length(to_json(${category.name})::text) + octet_length(${category.id}) + 40), 0) from ${category} where ${category.itineraryId} = ${id}
 ) + (
   select coalesce(sum(octet_length(json_strip_nulls(json_build_object(
     'id', ${place.id}, 'name', ${place.name}, 'address', ${place.address}, 'lat', ${place.lat}, 'lng', ${place.lng}, 'categoryId', ${place.categoryId},
-    'wikidata', ${place.wikidata}, 'googlePlaceId', ${place.googlePlaceId}, 'website', ${place.website}, 'meal', ${place.meal}, 'booking', ${place.booking}, 'notes', ${place.notes}
+    'wikidata', ${place.wikidata}, 'googlePlaceId', ${place.googlePlaceId}, 'website', ${place.website}, 'meal', ${place.meal}, 'booking', ${place.booking}, 'notes', ${place.notes},
+    'cost', ${place.cost}
   ))::text) + 30), 0) from ${place} where ${place.itineraryId} = ${id}
 ) + (
   select coalesce(sum(octet_length(to_json(${day.name})::text) + octet_length(${day.id}) + 60), 0) from ${day} where ${day.itineraryId} = ${id}
@@ -77,11 +79,11 @@ const stored = (...columns: AnyColumn[]) => sql.join(columns.map((column) => sql
 
 /** About how many bytes someone's itineraries take in the database. Ids count three times: they're in the indexes too. */
 const storedBytes = (userId: string) => sql`(
-  select coalesce(sum(${stored(itinerary.display)} + 400), 0) from ${itinerary} where ${itinerary.userId} = ${userId}
+  select coalesce(sum(${stored(itinerary.display, itinerary.budget)} + 400), 0) from ${itinerary} where ${itinerary.userId} = ${userId}
 ) + ${sql.join(
   [
     { table: category, ids: [category.itineraryId, category.id], values: [category.name] },
-    { table: place, ids: [place.itineraryId, place.id, place.categoryId], values: [place.name, place.address, place.website, place.googlePlaceId, place.wikidata, place.notes] },
+    { table: place, ids: [place.itineraryId, place.id, place.categoryId], values: [place.name, place.address, place.website, place.googlePlaceId, place.wikidata, place.notes, place.cost] },
     { table: day, ids: [day.itineraryId, day.id], values: [day.name] },
     { table: dayStop, ids: [dayStop.itineraryId, dayStop.dayId, dayStop.placeId], values: [] },
     { table: travelLeg, ids: [travelLeg.itineraryId, travelLeg.dayId, travelLeg.fromId, travelLeg.toId], values: [travelLeg.steps, travelLeg.others] },
@@ -119,7 +121,7 @@ export function checkTrip({ categories, places, days }: Trip) {
     throw new ApiFailure("bad_request", "A day has a place that doesn't exist.")
 }
 
-// Postgres allows 65,535 values in one statement; the widest table here has 15 columns.
+// Postgres allows 65,535 values in one statement; the widest table here has 16 columns.
 async function inChunks<T>(rows: T[], insert: (chunk: T[]) => Promise<unknown>) {
   for (let i = 0; i < rows.length; i += 2000) await insert(rows.slice(i, i + 2000))
 }
@@ -146,7 +148,7 @@ export const insertLegs = (tx: Tx, itineraryId: string, days: Pick<Day, "id" | "
   )
 
 /** Fills an empty itinerary. The trip must have passed `checkTrip`. */
-export async function insertTrip(tx: Tx, itineraryId: string, { categories, places, days }: Omit<Trip, "display">) {
+export async function insertTrip(tx: Tx, itineraryId: string, { categories, places, days }: Omit<Trip, "display" | "budget">) {
   await inChunks(categories.map((c, position) => ({ ...c, itineraryId, position })), (rows) => tx.insert(category).values(rows))
   await inChunks(places.map((p, position) => placeRow(itineraryId, p, position)), (rows) => tx.insert(place).values(rows))
   await inChunks(

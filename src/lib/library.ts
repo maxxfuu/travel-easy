@@ -77,8 +77,8 @@ const isFirst = (categories: Trip["categories"]) =>
   [FIRST_COLORS, OLD_COLORS].some((colors) => colors.every((color, i) => categories[i].color === color))
 
 /** Nothing in it yet and never named, like the one left after deleting the last itinerary. */
-export const isBlank = ({ name, categories, places, days }: Omit<Trip, "display"> & { name: string | null }) =>
-  !name && !places.length && !days.length && isFirst(categories)
+export const isBlank = ({ name, categories, places, days, budget }: Omit<Trip, "display"> & { name: string | null }) =>
+  !name && !places.length && !days.length && !budget && isFirst(categories)
 
 // ---- Loading ----
 
@@ -329,10 +329,15 @@ export function follow() {
 
 // ---- Changes ----
 
+let beforeRemoving = () => {}
+/** Runs right before a change that can take something away. */
+export const onRemoving = (run: () => void) => void (beforeRemoving = run)
+
 /** Shows a change to the open itinerary right away and queues it. `path` starts inside the itinerary. */
 export function change(method: Change["method"], path: string, body?: unknown) {
   const { trip } = data!
   const made: Change = { method, path: `/itineraries/${trip.id}${path}`, body }
+  if (method === "DELETE" || method === "PUT") beforeRemoving()
   set({ trip: applyChange(trip, made) })
   box.add(made)
 }

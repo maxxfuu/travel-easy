@@ -1,11 +1,13 @@
+import { LIMITS } from "../../shared/api"
 import type { SkyEvent, Spot, TripStop } from "@shared/api"
 import { distanceKm, nextIsoDate, plain } from "./geo"
 import { categoryName, t } from "./i18n"
 import { getSettings, getTrip } from "./library"
 import { legsInOrder } from "./route"
 import type { FoundSpot } from "./sky"
-import { actions } from "./store"
-import { CATEGORY_COLORS, type Category, type Day, type Place } from "./types"
+import type { Turn } from "./sky-chat"
+import { actions, recordSky } from "./store"
+import { CATEGORY_COLORS, type Category, type Cost, type Day, type Place } from "./types"
 
 // What Sky does to the trip when it's told to. All of it goes through the same actions as the buttons.
 
@@ -56,7 +58,7 @@ export function stopFinder(find: (spot: Spot) => Promise<FoundSpot | string>, on
       lacking.push({ stop, index, spot })
       looked[index] ??= null
     } else {
-      const found = { day: stop.day, meal: stop.meal, after: stop.after, spot: at }
+      const found = { day: stop.day, meal: stop.meal, after: stop.after, replaces: stop.replaces, cost: stop.cost, spot: at }
       // The others have gone ahead already.
       if (index < passed) onFound(found, index)
       else looked[index] = found
@@ -104,16 +106,17 @@ export function called<T extends { name: string }>(items: T[], name: string): T 
   if (!wanted) return undefined
   return items.find((x) => plain(x.name) === wanted) ?? items.find((x) => wanted.length >= 4 && plain(x.name) && (plain(x.name).includes(wanted) || wanted.includes(plain(x.name))))
 }
-const saved = (spot: FoundSpot, places: Place[]) =>
+/** The saved place that this is. */
+export const saved = (spot: Pick<FoundSpot, "name" | "lat" | "lng" | "googlePlaceId">, places: Place[]) =>
   places.find((p) => (spot.googlePlaceId && p.googlePlaceId === spot.googlePlaceId) || (distanceKm(p, spot) < SAME_KM && called([p], spot.name)))
 
-const freeColor = () => CATEGORY_COLORS.find((c) => !getTrip().categories.some((x) => x.color === c)) ?? CATEGORY_COLORS[0]
+export const freeColor = () => CATEGORY_COLORS.find((c) => !getTrip().categories.some((x) => x.color === c)) ?? CATEGORY_COLORS[0]
 const newCategory = (name: string): Category => actions.addCategory(name, freeColor())
 
-const categoryCalled = (name: string) => getTrip().categories.find((c) => [c.name, categoryName(c.name)].some((n) => plain(n) === plain(name)))
+export const categoryCalled = (name: string) => getTrip().categories.find((c) => [c.name, categoryName(c.name)].some((n) => plain(n) === plain(name)))
 
 /** Someone may have deleted or renamed the usual ones. */
-function categoryFor(kind: Spot["kind"], name: string): Category {
+export function categoryFor(kind: Spot["kind"], name: string): Category {
   const { categories } = getTrip()
   if (name) return categoryCalled(name) ?? newCategory(name)
   return categories.find((c) => c.id === BUILT_IN[kind]) ?? categories[0] ?? newCategory(t("Destinations"))
@@ -130,11 +133,41 @@ function dayAt(n: number): Day {
 
 /** With its address in the language they read. */
 export const whole = async (spot: FoundSpot): Promise<FoundSpot> => ({ ...spot, ...(await spot.resolve().catch(() => ({}))), name: spot.name, id: spot.id })
-const save = ({ name, address, lat, lng, wikidata, website, googlePlaceId, mustBook }: FoundSpot, categoryId: string, dayIds: string[], meal: TripStop["meal"] = null) =>
-  actions.addPlace({ name, address, lat, lng, wikidata, website, googlePlaceId, ...(meal && { meal }), ...(mustBook && { booking: "needed" as const }) }, categoryId, dayIds)
+const save = ({ name, address, lat, lng, wikidata, website, googlePlaceId, mustBook }: FoundSpot, categoryId: string, dayIds: string[], meal: Place["meal"] | null = null, cost?: Cost) =>
+  actions.addPlace({ name, address, lat, lng, wikidata, website, googlePlaceId, ...(meal && { meal }), ...(mustBook && { booking: "needed" as const }), ...(cost && { cost }) }, categoryId, dayIds)
+
+/** Where what takes over from a place belongs: with the plan it was in, or else where its own kind goes. */
+export const heirCategory = (old: Place, kind: Spot["kind"]) =>
+  getTrip().categories.find((c) => c.id === old.categoryId && !isBuiltIn(c.id)) ?? categoryFor(kind, "")
+
+/** With no room for one more place, the old one has to stay. */
+export const hasRoom = () => getTrip().places.length < LIMITS.places
+
+/** Puts a saved place where another one is, on all of its days, and only then deletes that one. Gives back those days. */
+export function takeOver(old: Place, placeId: string): Day[] {
+  if (old.id === placeId) return []
+  const { days, places } = getTrip()
+  const on = (days as Day[]).filter((d) => d.placeIds.includes(old.id))
+  for (const day of on) {
+    // One that's on this day already stays where it is.
+    if (day.placeIds.includes(placeId)) continue
+    // A full day only has room once the old one is off it.
+    if (day.placeIds.length >= LIMITS.stops) actions.removePlaceFromDay(day.id, old.id)
+    actions.addPlaceToDay(day.id, placeId)
+    actions.orderStops(day.id, day.placeIds.flatMap((id) => (id === old.id ? [placeId, id] : [id])))
+  }
+  if (places.find((p) => p.id === placeId)?.categoryId === old.categoryId) actions.placeBefore(placeId, old.categoryId, old.id)
+  actions.deletePlace(old.id, placeId)
+  return on
+}
+
+/** The days that `routeDays` is working on. */
+const underway = new Set<Set<string>>()
+/** It has a route, or is about to get one: that has to be worked out again when its stops change. */
+export const hasRoute = (day: Pick<Day, "id" | "legs">) => !!day.legs?.length || [...underway].some((ids) => ids.has(day.id))
 
 /** Opens the section something was put in. On the other tabs it's a day that opens, so nobody is taken away from it. */
-function reveal(categoryId: string | null, dayIds: string[], view?: "places") {
+export function reveal(categoryId: string | null, dayIds: string[], view?: "places") {
   const { display } = getTrip()
   actions.setDisplay({
     view: view ?? (display.view === "stay" ? "places" : display.view),
@@ -145,11 +178,25 @@ function reveal(categoryId: string | null, dayIds: string[], view?: "places") {
   })
 }
 
+/** Theirs may be gone by now, and then there's nothing to take over from. */
+const placeWith = (id: string | null | undefined) => (id ? (getTrip().places as Place[]).find((p) => p.id === id) : undefined)
+
+/**
+ * "Add the first one" about a hotel from an earlier answer can also be looked up on the map again, and the map doesn't
+ * know what it costs. These get the price it was shown with.
+ */
+export const withPrices = (found: FoundSpot[], earlier: FoundSpot[]): FoundSpot[] =>
+  found.map((spot) => {
+    const hotel = spot.hotel ?? earlier.find((s) => s.hotel && distanceKm(s, spot) < SAME_KM && called([s], spot.name))?.hotel
+    return hotel ? { ...spot, hotel } : spot
+  })
+
 /** What was saved, what was already there, and what wasn't found. */
 export type Added = { spots: FoundSpot[]; names: string[]; missing: string[] }
 
 /** Puts places in the trip that they name. `suggested` is everything Sky has found in this chat, newest first. */
 export async function addToTrip({ places, category }: Omit<Add, "type">, suggested: FoundSpot[], signal: AbortSignal): Promise<Added> {
+  const bySky = recordSky()
   const wanted = await Promise.all(
     places.map(async ({ name, day }) => {
       const spot = called(suggested, name)
@@ -160,13 +207,13 @@ export async function addToTrip({ places, category }: Omit<Add, "type">, suggest
   signal.throwIfAborted()
   const added: Added = { spots: [], names: [], missing: [] }
   const done = new Set<string>()
-  for (const { name, day, spot } of wanted) {
+  const add = ({ name, day, spot }: (typeof wanted)[number]) => {
     const there = spot ? saved(spot, getTrip().places) : called(getTrip().places as Place[], name)
     if (!there && !spot) {
       added.missing.push(name)
-      continue
+      return
     }
-    if (there && done.has(there.id)) continue
+    if (there && done.has(there.id)) return
     const dayId = day ? dayAt(day).id : null
     let place = there
     if (!place) place = save(spot!, categoryFor(spot!.kind, category).id, dayId ? [dayId] : [])
@@ -176,7 +223,24 @@ export async function addToTrip({ places, category }: Omit<Add, "type">, suggest
     if (spot) added.spots.push(spot)
     added.names.push(place.name)
   }
+  bySky(() => wanted.forEach(add))
   return added
+}
+
+/** The turns of a chat, with a tick at each spot that's in the trip now. `put` are the ones this answer put there. */
+export function ticked<T extends Pick<Turn, "spots">>(turns: T[], before: Place[], now: Place[], put: string[] = []): T[] {
+  const isAt = (spot: FoundSpot, p: Place) => p.lat === spot.lat && p.lng === spot.lng
+  const isIn = (spot: FoundSpot, places: Place[]) => !!saved(spot, places) || places.some((p) => isAt(spot, p))
+  // Two shops next to each other can have almost the same name, so this one has to be sure.
+  const isSurelyIn = (spot: FoundSpot, places: Place[]) => places.some((p) => (isAt(spot, p) || distanceKm(p, spot) < SAME_KM) && plain(p.name) === plain(spot.name))
+  return turns.map((turn) => {
+    const spots = turn.spots.map((s) => {
+      // They may have saved it under another name, so what never seemed to be there keeps its tick.
+      if (s.added) return (put.includes(s.id) || isIn(s, before)) && !isIn(s, now) ? { ...s, added: false } : s
+      return !isSurelyIn(s, before) && isSurelyIn(s, now) ? { ...s, added: true } : s
+    })
+    return spots.some((s, i) => s !== turn.spots[i]) ? { ...turn, spots } : turn
+  })
 }
 
 /** Which days a trip goes on: the empty ones that are there already, by date if it has one, and then new ones. */
@@ -200,7 +264,8 @@ export function daysFor(days: Pick<Day, "id" | "date" | "placeIds">[], count: nu
 
 /** What saves stops one by one, while the sidebar shows where. */
 export type Builder = {
-  put: (stop: FoundStop, index: number) => void
+  /** False if there was no room to replace what it's for. */
+  put: (stop: FoundStop, index: number) => boolean | void
   /** Puts them in Sky's order, and gives back the days that need a route. */
   finish: () => { id: string }[]
 }
@@ -217,6 +282,7 @@ function sameTrip(signal: AbortSignal) {
 /** Makes a whole trip: a category of its own, and every stop on its day. They're only made once there's something in them. */
 export function buildTrip(plan: TripPlan, signal: AbortSignal, onChange: (building: Building) => void): Builder {
   const check = sameTrip(signal)
+  const bySky = recordSky()
   const color = freeColor()
   let category: Category | undefined
   let planned: { id: string }[] = []
@@ -234,24 +300,27 @@ export function buildTrip(plan: TripPlan, signal: AbortSignal, onChange: (buildi
     return category
   }
   return {
-    put({ spot, day, meal }, index) {
+    put: ({ spot, day, meal, cost, replaces }, index) => bySky(() => {
       check()
       // They may have deleted it while it was being filled.
       if (category && !getTrip().categories.some((c) => c.id === category!.id)) return
       const { id: categoryId } = category ?? start()
       const { id } = planned[(day ?? 1) - 1]
+      const old = placeWith(replaces)
       let place = saved(spot, getTrip().places as Place[])
+      if (old && !place && !hasRoom()) return false
       if (place) actions.addPlaceToDay(id, place.id)
-      else place = save(spot, categoryId, getTrip().days.some((d) => d.id === id) ? [id] : [], meal)
+      else place = save(spot, categoryId, getTrip().days.some((d) => d.id === id) ? [id] : [], meal, cost)
       put.push({ index, day: day ?? 1, placeId: place.id })
-    },
-    finish() {
+      if (old) takeOver(old, place.id)
+    }),
+    finish: () => bySky(() => {
       check()
       put.sort((a, b) => a.day - b.day || a.index - b.index)
       planned.forEach((day, i) => actions.orderStops(day.id, put.filter((p) => p.day === i + 1).map((p) => p.placeId)))
       if (category) actions.orderPlaces(category.id, put.map((p) => p.placeId))
       return planned
-    },
+    }),
   }
 }
 
@@ -274,7 +343,9 @@ function homeFor(kind: Spot["kind"], day: number | null, name: string): Category
 /** Adds something new to the trip that's there, at its point in the day. */
 export function buildMore(plan: MorePlan, signal: AbortSignal, onChange: (building: Building) => void, isRouting: () => boolean): Builder {
   const check = sameTrip(signal)
+  const bySky = recordSky()
   const changed = new Set<string>()
+  const touch = (day: Day) => void ((hasRoute(day) || isRouting()) && changed.add(day.id))
   const show = (day: number | null) => {
     const { id, name, color } = homeFor(plan.kind, day, plan.category)
     const dayId = day && getTrip().days[day - 1]?.id
@@ -287,20 +358,42 @@ export function buildMore(plan: MorePlan, signal: AbortSignal, onChange: (buildi
   if (plan.category && !categoryCalled(plan.category)) onChange({ categoryId: null, name: plan.category, color: freeColor() })
   else if (plan.day || getTrip().days.length === 0) show(plan.day)
   return {
-    put({ spot, day, meal, after }) {
+    put: ({ spot, day, meal, after, cost, replaces }) => bySky(() => {
       check()
+      const old = placeWith(replaces)
+      if (old) {
+        // Looked at before it goes: a day's route goes with its stops.
+        const days = (getTrip().days as Day[]).filter((d) => d.placeIds.includes(old.id))
+        const there = saved(spot, getTrip().places as Place[])
+        if (there?.id === old.id) return
+        if (!there && !hasRoom()) return false
+        days.forEach(touch)
+        const category = () => (plan.category ? categoryFor(spot.kind, plan.category) : heirCategory(old, spot.kind))
+        const place = there ?? save(spot, category().id, [], meal ?? (spot.kind === "food" ? old.meal : null), cost)
+        takeOver(old, place.id)
+        // It was only saved, and they want this one on a day.
+        const on = days.length === 0 && day ? (getTrip().days as Day[])[day - 1] : undefined
+        if (on) {
+          touch(on)
+          actions.addPlaceToDay(on.id, place.id)
+        }
+        const { id, name, color } = getTrip().categories.find((c) => c.id === place.categoryId)!
+        const dayIds = on ? [on.id] : days.map((d) => d.id)
+        reveal(id, dayIds)
+        return onChange({ categoryId: id, name, color, dayId: dayIds[0] })
+      }
       const categoryId = show(day)
       const on = day ? (getTrip().days as Day[])[day - 1] : undefined
-      if (on && (on.legs?.length || isRouting())) changed.add(on.id)
+      if (on) touch(on)
       let place = saved(spot, getTrip().places as Place[])
-      if (!place) place = save(spot, categoryId, on ? [on.id] : [], meal)
+      if (!place) place = save(spot, categoryId, on ? [on.id] : [], meal, cost)
       else if (on) actions.addPlaceToDay(on.id, place.id)
       if (!on || on.placeIds.includes(place.id)) return
       const before = after && called(getTrip().places.filter((p) => on.placeIds.includes(p.id)) as Place[], after)
       if (!after && meal === "breakfast") actions.orderStops(on.id, [place.id, ...on.placeIds])
       else if (before) actions.orderStops(on.id, on.placeIds.flatMap((id) => (id === before.id ? [id, place.id] : [id])))
-    },
-    finish() {
+    }),
+    finish: () => {
       check()
       return [...changed].map((id) => ({ id }))
     },
@@ -312,21 +405,37 @@ export function buildMore(plan: MorePlan, signal: AbortSignal, onChange: (buildi
  * shorter way round would put the nightclub before brunch.
  */
 export async function routeDays(days: { id: string }[], signal: AbortSignal): Promise<boolean> {
+  const bySky = recordSky()
+  const waiting = new Set(days.map((d) => d.id))
+  underway.add(waiting)
   let all = true
-  for (const { id } of days) {
-    const { days: now, places } = getTrip()
-    const day = now.find((d) => d.id === id)
-    const stops = (day?.placeIds ?? []).flatMap((placeId) => (places as Place[]).find((p) => p.id === placeId) ?? [])
-    if (!day || stops.length < 2) continue
-    try {
-      const legs = await legsInOrder(stops, { date: day.date, bikes: getSettings()?.routeBikes ?? true, signal })
-      signal.throwIfAborted()
-      // Someone may have changed the day meanwhile, and that counts more.
-      if (getTrip().days.find((d) => d.id === id)?.placeIds.join() === day.placeIds.join()) actions.applyRoute(id, stops.map((p) => p.id), legs)
-    } catch {
-      signal.throwIfAborted()
-      all = false
+  try {
+    for (const { id } of days) {
+      all = (await routeDay(id, bySky, signal)) && all
+      waiting.delete(id)
     }
+  } finally {
+    underway.delete(waiting)
   }
   return all
+}
+
+/** The same for one day. */
+async function routeDay(id: string, bySky: ReturnType<typeof recordSky>, signal: AbortSignal): Promise<boolean> {
+  const { days, places } = getTrip()
+  const day = days.find((d) => d.id === id)
+  const stops = (day?.placeIds ?? []).flatMap((placeId) => (places as Place[]).find((p) => p.id === placeId) ?? [])
+  if (!day || stops.length < 2) return true
+  try {
+    const legs = await legsInOrder(stops, { date: day.date, bikes: getSettings()?.routeBikes ?? true, signal })
+    signal.throwIfAborted()
+    // Someone may have changed the day meanwhile, and that counts more.
+    const now = getTrip().days.find((d) => d.id === id)
+    // Trains go at other times on another date.
+    if (now?.placeIds.join() === day.placeIds.join() && now.date === day.date) bySky(() => actions.applyRoute(id, stops.map((p) => p.id), legs))
+    return true
+  } catch {
+    signal.throwIfAborted()
+    return false
+  }
 }

@@ -1,3 +1,4 @@
+import type { SkyHotel } from "@shared/api"
 import type { FoundSpot } from "./sky"
 import { inMyLanguage } from "./google-find"
 import { getAccess } from "./library"
@@ -5,6 +6,12 @@ import { CHAT_PREFIX as PREFIX, USER_KEY } from "./sync"
 import { tabStore } from "./tab-store"
 
 /** The chats with Sky about each itinerary. They're only kept in this browser, until they're deleted or someone logs out. On a plan that doesn't save, until the page is closed. */
+
+/** A hotel, and when its price was found. */
+export type DatedHotel = SkyHotel & { at: number }
+
+/** The hotel of a spot while its price still says something, which is only on the day it was found. */
+export const priceNow = ({ hotel }: Pick<FoundSpot, "hotel">) => (hotel && new Date(hotel.at).toDateString() === new Date().toDateString() ? hotel : undefined)
 
 /** One question and what came back. */
 export type Turn = {
@@ -22,12 +29,25 @@ export type Turn = {
   /** How many it found that were already in the trip. */
   planned: number
   error: string
+  // Chats from before Sky could change a trip have none of these.
+  /** Places that were to be replaced, but stayed because the new one couldn't be found. */
+  kept?: string[]
+  /** Everything it changed in the trip was taken back. */
+  undone?: boolean
+  /** Where the budget stood after it, if it changed. */
+  budget?: string
 }
 
 export type Chat = { id: string; /** When something was last asked. */ at: number; turns: Turn[] }
 
 /** Every chat about one itinerary, and which one was open. None is when a new one was started. */
 type Saved = { openId: string | null; chats: Chat[] }
+
+/** Whether to say what isn't on the map. For ideas to choose from, that doesn't matter while there are enough. Hotels don't count, as they're always found. */
+export function saysMissing({ missing, spots }: Pick<Turn, "missing" | "spots">) {
+  const places = spots.filter((s) => !s.hotel)
+  return missing.length > 0 && (places.length < 3 || places.every((s) => s.added))
+}
 
 const KEEP_TURNS = 60
 const KEEP_CHATS = 50
