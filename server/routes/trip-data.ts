@@ -11,8 +11,8 @@ const given = <T extends object>(fields: T) =>
 export const toCategory = ({ id, name, color }: typeof category.$inferSelect): Category => ({ id, name, color })
 
 export const toPlace = (row: typeof place.$inferSelect): Place => {
-  const { id, name, address, lat, lng, categoryId, wikidata, googlePlaceId, website, meal, notes } = row
-  return { id, name, address, lat, lng, categoryId, ...given({ wikidata, googlePlaceId, website, meal, notes }), createdAt: row.createdAt.getTime() }
+  const { id, name, address, lat, lng, categoryId, wikidata, googlePlaceId, website, meal, booking, notes } = row
+  return { id, name, address, lat, lng, categoryId, ...given({ wikidata, googlePlaceId, website, meal, booking, notes }), createdAt: row.createdAt.getTime() }
 }
 
 const toLeg = ({ fromId, toId, minutes, steps, noTransit, others }: typeof travelLeg.$inferSelect): TravelLeg => ({
@@ -61,7 +61,7 @@ const jsonBytes = (id: string) => sql`(
 ) + (
   select coalesce(sum(octet_length(json_strip_nulls(json_build_object(
     'id', ${place.id}, 'name', ${place.name}, 'address', ${place.address}, 'lat', ${place.lat}, 'lng', ${place.lng}, 'categoryId', ${place.categoryId},
-    'wikidata', ${place.wikidata}, 'googlePlaceId', ${place.googlePlaceId}, 'website', ${place.website}, 'meal', ${place.meal}, 'notes', ${place.notes}
+    'wikidata', ${place.wikidata}, 'googlePlaceId', ${place.googlePlaceId}, 'website', ${place.website}, 'meal', ${place.meal}, 'booking', ${place.booking}, 'notes', ${place.notes}
   ))::text) + 30), 0) from ${place} where ${place.itineraryId} = ${id}
 ) + (
   select coalesce(sum(octet_length(to_json(${day.name})::text) + octet_length(${day.id}) + 60), 0) from ${day} where ${day.itineraryId} = ${id}
@@ -119,7 +119,7 @@ export function checkTrip({ categories, places, days }: Trip) {
     throw new ApiFailure("bad_request", "A day has a place that doesn't exist.")
 }
 
-// Postgres allows 65,535 values in one statement; the widest table here has 14 columns.
+// Postgres allows 65,535 values in one statement; the widest table here has 15 columns.
 async function inChunks<T>(rows: T[], insert: (chunk: T[]) => Promise<unknown>) {
   for (let i = 0; i < rows.length; i += 2000) await insert(rows.slice(i, i + 2000))
 }

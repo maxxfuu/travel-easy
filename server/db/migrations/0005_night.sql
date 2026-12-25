@@ -1,0 +1,2 @@
+ALTER TABLE "place" DROP CONSTRAINT "place_meal_check";--> statement-breakpoint
+ALTER TABLE "place" ADD CONSTRAINT "place_meal_check" CHECK ("place"."meal" in ('breakfast', 'lunch', 'dinner', 'night', 'unsure'));

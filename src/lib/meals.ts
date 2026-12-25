@@ -5,10 +5,11 @@ export const MEALS: { id: Meal; label: Message; /** Shown beside the place, if t
   { id: "breakfast", label: "Breakfast" },
   { id: "lunch", label: "Lunch" },
   { id: "dinner", label: "Dinner" },
+  { id: "night", label: "Night out" },
   { id: "unsure", label: "Not sure", tag: "Meal not sure" },
 ]
 
-/** The built-in "Places to Eat" (even if renamed), or a category the user made for food. */
+/** The built-in "Restaurants" (even if renamed), or a category the user made for food. */
 export const isFoodCategory = (c?: Category) =>
   !!c && (c.id === "eat" || /\b(eats?|eating|food|restaurants?|restaurantes?|comidas?|comer|cafeter[ií]as?|dining|caf[eé]s?)(?!\p{L})|餐|美食|小吃|咖啡/iu.test(c.name))
 

@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { toast } from "sonner"
-import { MapPinnedIcon, MoreHorizontalIcon, PencilIcon, Trash2Icon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, MapPinnedIcon, MoreHorizontalIcon, PencilIcon, Trash2Icon } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,11 +18,14 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
 import { CollapseChevron, CollapsibleContent } from "@/components/collapsible-section"
+import { BookingTag } from "@/components/booking-tag"
+import { BuildingRow, POP_IN } from "@/components/building-row"
 import { PlaceNotes } from "@/components/place-notes"
 import { PlaceMenuItems } from "@/components/place-menu-items"
 import { COLLAPSE_TITLE, useCollapsed } from "@/lib/collapsed"
 import { distanceKm, formatDistance } from "@/lib/geo"
 import { mealLabel } from "@/lib/meals"
+import type { Building } from "@/lib/sky-trip"
 import type { TravelStore } from "@/lib/store"
 import type { Category } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -39,6 +42,7 @@ export function PlacesView({
   onEditNotes,
   onEditCategory,
   onDeleteCategory,
+  building,
 }: {
   store: TravelStore
   filter: string
@@ -48,54 +52,79 @@ export function PlacesView({
   onEditNotes: (placeId: string) => void
   onEditCategory: (c: Category) => void
   onDeleteCategory: (c: Category) => void
+  building: Building | null
 }) {
   const { categories, places } = store
   const { collapsed, toggle } = useCollapsed(OPEN_KEY, categories)
   const [draggedId, setDraggedId] = useState<string | null>(null)
   /** Category under the pointer while dragging. */
   const [overId, setOverId] = useState<string | null>(null)
+  /** Where it would go: before this place, or after it when it's the last. */
+  const [line, setLine] = useState<{ id: string; after: boolean } | null>(null)
   const dragged = places.find((p) => p.id === draggedId) ?? null
   const endDrag = () => {
     setDraggedId(null)
     setOverId(null)
+    setLine(null)
   }
   const selected = places.find((p) => p.id === selectedId) ?? null
   const visible = filter === "all" ? categories : categories.filter((c) => c.id === filter)
 
-  if (categories.length === 0) {
+  if (categories.length === 0 && !building) {
     return <p className="px-4 py-6 text-center text-sm text-muted-foreground">{t("Create a category to start saving places.")}</p>
   }
 
-  return visible.map((category) => {
+  const sections = visible.map((category) => {
+    const isBuilding = building?.categoryId === category.id
     const items = places.filter((p) => p.categoryId === category.id)
     // A category shown on its own is always open.
     const canCollapse = filter === "all"
     const isCollapsed = canCollapse && collapsed.includes(category.id)
-    const canDrop = dragged !== null && dragged.categoryId !== category.id
+    const isHome = dragged?.categoryId === category.id
+    const canDrop = dragged !== null && (!isHome || items.length > 1)
+    /** Which place the dragged one goes before. Null is the end. */
+    const beforeId = () => {
+      const i = items.findIndex((p) => p.id === line?.id)
+      return i < 0 ? null : (items[line!.after ? i + 1 : i]?.id ?? null)
+    }
     return (
       <SidebarGroup
         key={category.id}
         data-category-id={category.id}
         className={cn(
           "rounded-lg outline-2 -outline-offset-4 outline-transparent outline-dotted transition-colors",
-          canDrop && "outline-foreground/20",
-          canDrop && overId === category.id && "bg-sidebar-accent outline-foreground/80",
+          canDrop && !isHome && "outline-foreground/20",
+          canDrop && !isHome && overId === category.id && "bg-sidebar-accent outline-foreground/80",
         )}
         onDragOver={(e) => {
           if (!canDrop) return
           e.preventDefault() // allows dropping here
           e.dataTransfer.dropEffect = "move"
           if (overId !== category.id) setOverId(category.id)
+          const row = (e.target as Element).closest<HTMLElement>("[data-place-id]")
+          // Between two places the line stays where it was.
+          if (!row) return void (line && !items.some((p) => p.id === line.id) && setLine(null))
+          const { top, height } = row.getBoundingClientRect()
+          const next = { id: row.dataset.placeId!, after: e.clientY > top + height / 2 }
+          if (line?.id !== next.id || line.after !== next.after) setLine(next)
         }}
         onDragLeave={(e) => {
           // Moving between children of the section also fires this; only react to really leaving it.
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOverId((id) => (id === category.id ? null : id))
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setOverId((id) => (id === category.id ? null : id))
+            setLine(null)
+          }
         }}
         onDrop={(e) => {
           if (!canDrop || !dragged) return
           e.preventDefault()
-          onMovePlace(dragged.id, category)
-          toast.success(t("Moved “{name}” to {category}", { name: dragged.name, category: category.name }))
+          const before = beforeId()
+          if (!isHome) {
+            onMovePlace(dragged.id, category)
+            toast.success(t("Moved “{name}” to {category}", { name: dragged.name, category: category.name }))
+          }
+          // Dropped on itself, or on the title, it stays where it is.
+          if (line && line.id !== dragged.id && !(isHome && before === dragged.id)) store.placeBefore(dragged.id, category.id, before)
           endDrag()
         }}
       >
@@ -137,26 +166,34 @@ export function PlacesView({
         </DropdownMenu>
         <CollapsibleContent collapsed={isCollapsed}>
           <SidebarMenu>
-            {items.length === 0 && (
+            {items.length === 0 && !isBuilding && (
               <li className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
                 <MapPinnedIcon className="size-3.5" />
                 {t("Nothing saved yet")}
               </li>
             )}
-            {items.map((p) => {
+            {items.map((p, i) => {
               const isSelected = selected?.id === p.id
               const distance = selected && !isSelected ? formatDistance(distanceKm(selected, p)) : null
               return (
                 <SidebarMenuItem
                   key={p.id}
-                  draggable={visible.length > 1}
+                  data-place-id={p.id}
+                  draggable={visible.length > 1 || items.length > 1}
                   onDragStart={(e) => {
                     e.dataTransfer.effectAllowed = "move"
                     e.dataTransfer.setData("text/plain", p.name)
                     setDraggedId(p.id)
                   }}
                   onDragEnd={endDrag}
-                  className={cn("transition-opacity duration-150", draggedId === p.id && "opacity-50")}
+                  className={cn(
+                    "transition-opacity duration-150",
+                    isBuilding && POP_IN,
+                    draggedId === p.id && "opacity-50",
+                    // Between two rows. The menu item itself is positioned.
+                    canDrop && line?.id === p.id && draggedId !== p.id && "before:pointer-events-none before:absolute before:inset-x-2 before:z-10 before:h-0.5 before:rounded-full before:bg-primary",
+                    line?.after ? "before:-bottom-px" : "before:-top-px",
+                  )}
                 >
                   <SidebarMenuButton
                     size="lg"
@@ -182,6 +219,7 @@ export function PlacesView({
                         )}
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">{p.address}</span>
+                      <BookingTag booking={p.booking} className="mt-0.5" />
                       {p.notes && <PlaceNotes notes={p.notes} />}
                     </span>
                   </SidebarMenuButton>
@@ -190,6 +228,19 @@ export function PlacesView({
                       <MoreHorizontalIcon />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent side="right" align="start" className="w-52">
+                      {items.length > 1 && (
+                        <>
+                          <DropdownMenuItem disabled={i === 0} onClick={() => store.placeBefore(p.id, category.id, items[i - 1].id)}>
+                            <ArrowUpIcon />
+                            {t("Move up")}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem disabled={i === items.length - 1} onClick={() => store.placeBefore(p.id, category.id, items[i + 2]?.id ?? null)}>
+                            <ArrowDownIcon />
+                            {t("Move down")}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                        </>
+                      )}
                       <PlaceMenuItems place={p} store={store} onMovePlace={onMovePlace} onEditNotes={onEditNotes} />
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
@@ -207,9 +258,26 @@ export function PlacesView({
                 </SidebarMenuItem>
               )
             })}
+            {isBuilding && <BuildingRow count={items.length} />}
           </SidebarMenu>
         </CollapsibleContent>
       </SidebarGroup>
     )
   })
+  return (
+    <>
+      {sections}
+      {building?.categoryId === null && (
+        <SidebarGroup className={POP_IN}>
+          <SidebarGroupLabel className="gap-2">
+            <span className="size-2 shrink-0 rounded-full" style={{ background: building.color }} />
+            <span className="truncate">{building.name}</span>
+          </SidebarGroupLabel>
+          <SidebarMenu>
+            <BuildingRow count={0} />
+          </SidebarMenu>
+        </SidebarGroup>
+      )}
+    </>
+  )
 }

@@ -217,7 +217,9 @@ export const place = pgTable(
     wikidata: text("wikidata"),
     googlePlaceId: text("google_place_id"),
     website: text("website"),
-    meal: text("meal", { enum: ["breakfast", "lunch", "dinner", "unsure"] }),
+    meal: text("meal", { enum: ["breakfast", "lunch", "dinner", "night", "unsure"] }),
+    /** Has to be booked ahead, or is. Null for neither. */
+    booking: text("booking", { enum: ["needed", "done"] }),
     notes: text("notes"),
     position: integer("position").notNull(),
     createdAt: createdAt(),
@@ -229,7 +231,8 @@ export const place = pgTable(
     index("place_category_idx").on(t.itineraryId, t.categoryId),
     check("place_lat_check", sql`${t.lat} between -90 and 90`),
     check("place_lng_check", sql`${t.lng} between -180 and 180`),
-    check("place_meal_check", sql`${t.meal} in ('breakfast', 'lunch', 'dinner', 'unsure')`),
+    check("place_meal_check", sql`${t.meal} in ('breakfast', 'lunch', 'dinner', 'night', 'unsure')`),
+    check("place_booking_check", sql`${t.booking} in ('needed', 'done')`),
   ],
 ).enableRLS()
 

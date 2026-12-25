@@ -103,7 +103,10 @@ owner and locks), the same change in `applyChange` in `src/lib/itinerary.ts`, an
 
 `src/hooks/use-sky.ts` → `src/lib/sky.ts` → `POST /api/chat` → `server/sky.ts`. Gemini (`server/gemini.ts`) turns the question into short searches, Monid
 (`server/monid.ts`) runs them, Gemini picks the places, and the answer streams back one JSON object per line (`SkyEvent`). The
-browser then finds each place on the map; one that can't be found is left out rather than pinned in the wrong spot. Chats are only kept in the browser.
+browser then finds each place on the map; one that can't be found is left out rather than pinned in the wrong spot. The trip's name goes along with the question, as it usually says where they're going. Chats are only kept in the browser.
+Sky can also change the trip, but only when asked: `add` puts places they name in it, `more` adds something new that Sky picks ("a nice restaurant" is one, not a list),
+and `trip` is a whole trip of up to 7 days. The last two are followed by `stop`s. The server only sends what to do. The browser finds each place and saves it like any other change
+(`src/lib/sky-trip.ts`), one by one, while the sidebar shows a spinner in that category. No toasts for this. Places that need a reservation get `booking: "needed"`.
 Every real question costs money, so anything that calls Gemini or Monid must go through `spendQuestion` first.
 
 ### Plans: Free, Plus and Premium
@@ -126,6 +129,8 @@ Every real question costs money, so anything that calls Gemini or Monid must go 
 - Everyone who doesn't pay shares 200 questions a day (`UNPAID_PER_DAY`), so made-up accounts can't run up a large bill.
 - `requireSaving` refuses every change to a trip on Free, new routes under `/itineraries` included. Reading, and deleting a whole trip, always work.
 - On Free, trips and their chats are only in memory (`src/lib/tab-store.ts`), so a browser that reopens closed tabs can't bring them back. Don't write them to `localStorage` or `sessionStorage`.
+- **To consider later, to cut costs: Google ratings only for people who pay.** For now everyone sees them. They make each lookup of a place cost $20 per 1,000 after 1,000 free ones a month, instead of $17 after 5,000,
+  and opening a saved pin can add a lookup. To limit them, leave `RATING_FIELDS` out of the lookups in `src/lib/google-find.ts` and don't call `loadRating` (`src/lib/ratings.ts`) on Free. Only hiding the stars saves nothing.
 - `GET /me` tells the app what's allowed, in `access`. That's only for showing it. Hiding a button protects nothing: the server must refuse too.
 
 To try them, put `SKYHOP_PLANS=on` in `.env.local` and restart. You're then on Free. To give a local account a plan, stop the dev server and run

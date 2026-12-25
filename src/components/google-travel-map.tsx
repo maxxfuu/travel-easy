@@ -15,8 +15,10 @@ import { GOOGLE_MAPS_MAP_ID } from "@/lib/google"
 import { sidebarRoom } from "@/lib/sidebar-width"
 import { boundsOf, type Region } from "@/lib/stay"
 import type { Candidate, Category, Day, Place } from "@/lib/types"
+import { usePinCards } from "@/hooks/use-pin-cards"
 import { useDark } from "@/lib/look"
-import { chatInset } from "@/lib/map-view"
+import { useCardReady } from "@/lib/spot-ready"
+import { cardInset, chatInset } from "@/lib/map-view"
 
 const MAX_FIT_ZOOM = 15
 const FOCUS_ZOOM = 15
@@ -143,7 +145,7 @@ function SelectedMarker({
   const [ref, marker] = useAdvancedMarkerRef()
   return (
     <>
-      <AdvancedMarker ref={ref} position={place} zIndex={1000}>
+      <AdvancedMarker ref={ref} position={place} title={place.name} onClick={onClose} zIndex={1000}>
         <Pin selected label={label} />
       </AdvancedMarker>
       {marker && (
@@ -167,12 +169,29 @@ function SpotCamera({ focus }: { focus: { lat: number; lng: number }[] }) {
     }
     const bounds = new google.maps.LatLngBounds()
     focus.forEach((p) => bounds.extend(p))
-    fit(map, bounds, { top: 112, left: 60, right: 60, bottom: chatInset(map.getDiv().clientHeight) })
+    fit(map, bounds, { top: cardInset(map.getDiv().clientHeight), left: 60, right: 60, bottom: chatInset(map.getDiv().clientHeight) })
   }, [map, focus])
   return null
 }
 
-function SpotMarker({ spot, open, onSelect, onClose, children }: { spot: FoundSpot; open: boolean; onSelect: () => void; onClose: () => void; children: React.ReactNode }) {
+type SpotMarkerProps = {
+  spot: FoundSpot
+  open: boolean
+  /** Whether its card shows, which it also does while the mouse is on it. */
+  shown: boolean
+  /** Red, for a place that's on the map anyway. */
+  clicked?: boolean
+  onClick: () => void
+  onEnter?: () => void
+  onLeave?: () => void
+  /** Someone started using the card. */
+  onUse?: () => void
+  onClose: () => void
+  children: React.ReactNode
+}
+
+function SpotMarker({ spot, open, shown, clicked, onClick, onEnter, onLeave, onUse, onClose, children }: SpotMarkerProps) {
+  const ready = useCardReady(spot, shown)
   const [ref, marker] = useAdvancedMarkerRef()
   const map = useMap()
   // The card opens above the pin, and the pin has to be above the answer.
@@ -189,12 +208,12 @@ function SpotMarker({ spot, open, onSelect, onClose, children }: { spot: FoundSp
   }, [map, open, spot.lat, spot.lng])
   return (
     <>
-      <AdvancedMarker ref={ref} position={{ lat: spot.lat, lng: spot.lng }} title={spot.name} onClick={onSelect} zIndex={open ? 1000 : 500}>
-        <Pin spot selected={open} />
+      <AdvancedMarker ref={ref} position={{ lat: spot.lat, lng: spot.lng }} title={spot.name} onClick={onClick} onMouseEnter={onEnter} onMouseLeave={onLeave} zIndex={shown ? 1000 : 500}>
+        <Pin spot={!clicked} selected={open} />
       </AdvancedMarker>
-      {open && marker && (
-        <InfoWindow anchor={marker} onCloseClick={onClose} headerDisabled disableAutoPan shouldFocus={false} maxWidth={840}>
-          {children}
+      {shown && ready && marker && (
+        <InfoWindow anchor={marker} onCloseClick={onClose} headerDisabled disableAutoPan shouldFocus={false} maxWidth={840} zIndex={open ? 1 : 2}>
+          <div onPointerDown={onUse}>{children}</div>
         </InfoWindow>
       )}
     </>
@@ -222,6 +241,8 @@ export function GoogleTravelMap({
   spotFocus,
   onSelectSpot,
   spotCard,
+  clicked,
+  onClickPlace,
 }: {
   places: Place[]
   categories: Category[]
@@ -247,12 +268,16 @@ export function GoogleTravelMap({
   onSelectSpot: (id: string) => void
   /** What the open spot's card says. */
   spotCard: (spot: FoundSpot) => React.ReactNode
+  /** One of Google's own places that was clicked. Its card is the same. */
+  clicked: FoundSpot | null
+  onClickPlace: (googlePlaceId: string) => void
 }) {
   const categoryOf = useMemo(() => {
     const m = new globalThis.Map(categories.map((c) => [c.id, c]))
     return (p: Place) => m.get(p.categoryId)
   }, [categories])
   const selected = places.find((p) => p.id === selectedId) ?? null
+  const cards = usePinCards({ ids: spots.map((s) => s.id), openId: spot?.id ?? null, onOpen: onSelectSpot, onClose: () => onSelect(null) })
   const dark = useDark()
   const stay = region?.stays.find((s) => s.id === stayId) ?? null
   const path = useMemo(() => (route ?? []).map((p) => ({ lat: p.lat, lng: p.lng })), [route])
@@ -265,10 +290,16 @@ export function GoogleTravelMap({
       defaultZoom={2}
       gestureHandling="greedy"
       disableDefaultUI
-      clickableIcons={false}
       // Keep the map within the world so no grey shows past the poles or when zoomed out.
       restriction={{ latLngBounds: { north: 85, south: -85, west: -180, east: 180 }, strictBounds: true }}
-      onClick={() => onSelect(null)}
+      onClick={(e) => {
+        const { placeId } = e.detail
+        cards.reset()
+        if (!placeId) return onSelect(null)
+        // Ours opens instead of Google's own card.
+        e.stop()
+        onClickPlace(placeId)
+      }}
       className="size-full"
     >
       <CameraController
@@ -322,10 +353,26 @@ export function GoogleTravelMap({
 
       {spotFocus && <SpotCamera focus={spotFocus} />}
       {spots.map((s) => (
-        <SpotMarker key={s.id} spot={s} open={s === spot} onSelect={() => onSelectSpot(s.id)} onClose={() => onSelect(null)}>
+        <SpotMarker
+          key={s.id}
+          spot={s}
+          open={s === spot}
+          shown={s.id === cards.shownId}
+          onClick={() => cards.click(s.id)}
+          onEnter={() => cards.enter(s.id)}
+          onLeave={cards.leave}
+          onUse={() => cards.use(s.id)}
+          onClose={() => onSelect(null)}
+        >
           {spotCard(s)}
         </SpotMarker>
       ))}
+
+      {clicked && (
+        <SpotMarker key={clicked.id} spot={clicked} open shown clicked onClick={() => onSelect(null)} onClose={() => onSelect(null)}>
+          {spotCard(clicked)}
+        </SpotMarker>
+      )}
 
       {candidate && (
         <AdvancedMarker position={candidate} zIndex={2000}>

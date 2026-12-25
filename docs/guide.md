@@ -3,7 +3,7 @@
 Everything the planner does, and the optional keys that add to it. For a quick look, see the [README](../README.md).
 
 Plan a trip on a map: search or paste a location, drop a pin, and file it under a category
-(e.g. **Destinations**, **Places to Stay**, **Places to Eat**) so you can see where you're staying relative to where you're going.
+(e.g. **Destinations**, **Accommodations**, **Restaurants**) so you can see where you're staying relative to where you're going.
 
 ```bash
 npm install
@@ -17,18 +17,19 @@ delete that folder to start over. Google, Apple and password reset emails need k
 `.env.example` lists the names.
 
 - **Search / paste** — the box at the top of the map takes place names, addresses, `lat, lng` pairs, or Google Maps links (pasting searches immediately).
+- **Click the map** — with a Google key, click any place on the map to see its card, with its rating on Google Maps, and save it. Clicking a pin again closes its card, and hovering over one of Sky's pins shows it.
 - **Categories** — create, rename, recolour and delete; filter the map and list by category with the chips.
-- **Drag and drop** — drag a place onto another category in the sidebar to move it.
+- **Drag and drop** — drag a place in the sidebar to put it in another spot or another category. On a phone or with the keyboard, its ⋯ menu moves it up, down or to a category.
 - **Photos** — from Wikipedia and Wikimedia Commons, plus Google Maps photos (restaurants, shops) with a Google key.
 - **Notes** — write anything about a place from its ⋯ menu.
 - **Stays** — suggests the best areas to stay for your saved places and days, says why, and outlines each on the map (everywhere within a 12 minute walk of its station) with its
   hotels, hostels and guest houses (OpenStreetMap). Airbnb opens on the same area and dates, and Google Hotels compares prices.
 - **What to order** — food places on the day cards show a dish to try with an example photo of it. The dish comes from your notes,
   then the one most mentioned in Google reviews (with a Google key), then the restaurant's name or OpenStreetMap cuisine.
-- **Meals** — places in a food category can be marked breakfast, lunch, dinner or not sure.
+- **Meals** — places in a food category can be marked breakfast, lunch, dinner, a night out or not sure. Any other place can be marked as a night out too.
 - **Resizable sidebar** — drag its right edge; double-click to reset.
 - **Collapsible days** — while no single day is chosen, click a day's title to hide or show its stops.
-- **Best route** — a day's ⋯ menu orders its stops with breakfast first, lunch around midday and dinner last, choosing the
+- **Best route** — a day's ⋯ menu orders its stops with breakfast first, lunch around midday, dinner after the sights and bars and clubs last, choosing the
   quickest of walking, cycling and public transport for each leg (OSRM and [Transitous](https://transitous.org), no key needed).
   Food places without a meal tag get a best guess from their name, notes, cuisine, opening hours and country.
 - **Fares in Japan** — press **Compare fares** on a leg for the fastest, cheapest and best value trains (needs a free key, below).
@@ -43,7 +44,7 @@ delete that folder to start over. Google, Apple and password reset emails need k
 
 ## Hotel prices
 
-Press + on a hotel to add it to Places to Stay and to the end of each day you'd sleep there.
+Press + on a hotel to add it to Accommodations and to the end of each day you'd sleep there.
 
 Stays shows hotels with live prices for your dates, from trivago's public search service (no key). Filter by price, guest
 rating, stars, free cancellation, breakfast and more; prices follow your days' dates unless you pick others. `api/stays.ts` asks trivago:
@@ -91,7 +92,9 @@ the server (`server/fares.ts`). For the live site, add it in Vercel too: [Going 
 
 Sky finds places that people recommend on TikTok, YouTube and Instagram, and pins them on the map. Each itinerary has its
 own chats, kept in the browser until they're deleted or you log out. Ask for a place by name ("take me to Morrison Academy in Taichung") and it goes straight to the map, without searching
-what people post. **Past chats** opens an earlier one. Sky remembers the last 30 questions of a chat, and reads images, PDFs and text files.
+what people post. Tell it to add places ("add the second one to day 2") and they're saved. Ask it to plan ("plan 3 days in Osaka", up to 7 days) and it makes a category for the trip,
+fills your days with sights, lunch and dinner, and works out the routes, while the sidebar shows them come in one by one. Ask for something more ("now add a nice restaurant") and it picks one that fits the plan, on the right day.
+Places that usually need a reservation are flagged; the ⋯ menu marks them as reserved. **Past chats** opens an earlier one. Sky remembers the last 30 questions of a chat, and reads images, PDFs and text files.
 
 1. Create a key in [Google AI Studio](https://aistudio.google.com), with billing on: Google may use what's sent with a free key to improve its products.
    Set a spending limit there too.
@@ -99,7 +102,7 @@ what people post. **Past chats** opens an earlier one. Sky remembers the last 30
    When it runs out, Sky uses Monid's free searches: slower, without Instagram, and at most 50 searches an hour and 200 a day for the whole site, which is about 8 questions an hour.
 3. Add them as `GEMINI_API_KEY=...` and `MONID_API_KEY=...` to `.env.local` and restart `npm run dev`. Without them, Sky always answers with a sample.
 4. Recommended: add a Google Maps key, as above. The free map data misses many small restaurants and bars, and Sky only pins what it can find.
-   Google's [Place Details Pro](https://developers.google.com/maps/billing-and-pricing/pricing) covers this: one for each spot, with 5,000 a month free.
+   Google's [Place Details Enterprise](https://developers.google.com/maps/billing-and-pricing/pricing) covers this, as it comes with the rating: one for each spot, with 1,000 a month free.
 
 Gemini gets the question, the files, what was asked before, and the trip's places and days. Monid only gets the short searches Gemini writes. What those
 found is kept in the database for a day, so the same search is quick for the next person. Each person can ask 30 questions a day, until the plans start (`server/plans.ts`). For the live

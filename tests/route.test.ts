@@ -36,3 +36,21 @@ test("a day no timetable reaches yet uses the same weekday next week", async () 
   expect(plan.legs[0].steps[0]).toMatchObject({ mode: "train", line: "Nara Line" })
   expect(new Date(asked.at(-1)!).getUTCDay()).toBe(new Date(asked[0]).getUTCDay())
 }, 15_000)
+
+test("a night out comes after dinner, even when it's next to the brunch", async () => {
+  const { bestOrder, arrivalTimes, canBeAdjacent } = await load("route")
+  // On a line: the club, the brunch, a sight, and dinner furthest away.
+  const kinds = ["night", "lunch", "sight", "dinner"]
+  const at = [0, 1, 10, 20]
+  const order = bestOrder(at.map((a) => at.map((b) => Math.abs(a - b))), kinds, false, false) as number[]
+  expect(order.slice(-2).map((i) => kinds[i])).toEqual(["dinner", "night"])
+  expect(arrivalTimes(order.map((i) => kinds[i]), [10, 10, 20]).at(-1)).toBeGreaterThanOrEqual(20 * 60 + 30)
+  expect(canBeAdjacent(kinds, 0, 1)).toBe(false)
+  expect(canBeAdjacent(kinds, 0, 3)).toBe(true)
+})
+
+test("a place is for the night as marked, or by a name that leaves no doubt", async () => {
+  const { isNight } = await load("meal-guess")
+  const named = (name: string, meal?: string) => isNight({ ...stop("a", 22.28, 114.15), name, meal })
+  expect([named("The Iron Fairies", "night"), named("Volar Nightclub"), named("Brunch Club"), named("Karaoke Kan", "dinner")]).toEqual([true, true, false, false])
+})

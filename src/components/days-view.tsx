@@ -28,6 +28,8 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
+import { BookingTag } from "@/components/booking-tag"
+import { BuildingRow, POP_IN } from "@/components/building-row"
 import { CollapseChevron, CollapsibleContent } from "@/components/collapsible-section"
 import { PlaceNotes } from "@/components/place-notes"
 import { PlaceMenuItems } from "@/components/place-menu-items"
@@ -54,6 +56,7 @@ export function DaysView({
   onEditNotes,
   onEditDay,
   onDeleteDay,
+  buildingDayId,
 }: {
   store: TravelStore
   filter: string
@@ -64,6 +67,8 @@ export function DaysView({
   onEditNotes: (placeId: string) => void
   onEditDay: (d: Day) => void
   onDeleteDay: (d: Day) => void
+  /** Sky is putting something on this one. */
+  buildingDayId?: string
 }) {
   const { days } = store
   const { collapsed, toggle } = useCollapsed(OPEN_KEY, days)
@@ -94,6 +99,7 @@ export function DaysView({
       onEditNotes={onEditNotes}
       onEdit={() => onEditDay(day)}
       onDelete={() => onDeleteDay(day)}
+      isBuilding={day.id === buildingDayId}
     />
   ))
 }
@@ -111,6 +117,7 @@ function DayGroup({
   onEditNotes,
   onEdit,
   onDelete,
+  isBuilding,
 }: {
   day: Day
   store: TravelStore
@@ -125,6 +132,7 @@ function DayGroup({
   onEditNotes: (placeId: string) => void
   onEdit: () => void
   onDelete: () => void
+  isBuilding: boolean
 }) {
   const [routing, setRouting] = useState(false)
   const byId = new Map(store.places.map((p) => [p.id, p]))
@@ -208,7 +216,7 @@ function DayGroup({
                   <TravelLegNote from={stops[i - 1]} to={p} leg={travel} date={day.date} />
                 </li>
               )}
-              <SidebarMenuItem>
+              <SidebarMenuItem className={cn(isBuilding && POP_IN)}>
                 <SidebarMenuButton
                   isActive={isSelected}
                   onClick={() => {
@@ -238,6 +246,7 @@ function DayGroup({
                         <span className="truncate">{[category.name, mealLabel(p, category)].filter(Boolean).join(" · ")}</span>
                       </span>
                     )}
+                    <BookingTag booking={p.booking} className="mt-0.5" />
                     {p.notes && <PlaceNotes notes={p.notes} />}
                   </span>
                 </SidebarMenuButton>
@@ -273,6 +282,7 @@ function DayGroup({
               </Fragment>
             )
           })}
+          {isBuilding && <BuildingRow count={stops.length} />}
 
           <SidebarMenuItem>
             <DropdownMenu>

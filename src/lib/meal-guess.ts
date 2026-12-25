@@ -3,7 +3,13 @@ import { msg, t, type Message } from "./i18n"
 
 /** Works out which meal an untagged food place suits, from its name, notes, cuisine, opening hours and country. */
 export type MealTime = "breakfast" | "lunch" | "dinner"
-export type PlannedMeal = { meal: MealTime; /** Why, when it wasn't the user's own choice. */ reason?: string }
+export type PlannedMeal = { meal: MealTime | "night"; /** Why, when it wasn't the user's own choice. */ reason?: string }
+/** Only what can't be anything else: a brunch club isn't one, and a bar may well be for dinner. */
+const NIGHT = /\b(night ?clubs?|disco(th[eè]que)?|cocktail (bar|lounge)|speakeasy|karaoke|(jazz|dance) club)\b|夜店|酒吧|ナイトクラブ|カラオケ/i
+
+/** Whether it's for after dinner: as they or Sky marked it, or else by its name. */
+export const isNight = (place: Place) => (place.meal && place.meal !== "unsure" ? place.meal === "night" : NIGHT.test(place.name))
+
 type Facts = { text: string; hours: string }
 type Scores = Record<MealTime, number>
 
@@ -57,7 +63,7 @@ function scoreHours(hours: string): { score: Scores; reason: string } | null {
   return { score, reason: t("it's open {hours}", { hours: hours.length > 40 ? `${hours.slice(0, 40)}…` : hours }) }
 }
 
-export function guessMeal(place: Place, facts: Facts, taken: MealTime[] = []): Required<PlannedMeal> & { confidence: number } {
+export function guessMeal(place: Place, facts: Facts, taken: MealTime[] = []): { meal: MealTime; reason: string; confidence: number } {
   const text = [place.name, place.notes, facts.text].filter(Boolean).join(" ").replace(/[_;]/g, " ")
   const country = inJapan(place) ? "japan" : "elsewhere"
   const total: Scores = { breakfast: 0, lunch: 0, dinner: 0 }
@@ -148,6 +154,10 @@ export async function planMeals(foodPlaces: Place[], signal: AbortSignal): Promi
       meals.set(place.id, { meal: place.meal })
       continue
     }
+    if (isNight(place)) {
+      meals.set(place.id, { meal: "night", reason: msg("it's a place for the night") })
+      continue
+    }
     const facts = await lookUpFacts(place, signal).catch(() => {
       signal.throwIfAborted()
       return { text: "", hours: "" } // the name and notes still help
@@ -157,7 +167,11 @@ export async function planMeals(foodPlaces: Place[], signal: AbortSignal): Promi
   // Settle the clearest ones first, so vague ones fill the meals left over.
   untagged.sort((a, b) => guessMeal(b.place, b.facts).confidence - guessMeal(a.place, a.facts).confidence)
   for (const { place, facts } of untagged) {
-    const { meal, reason } = guessMeal(place, facts, [...meals.values()].map((m) => m.meal))
+    if (NIGHT.test(facts.text.replace(/_/g, " "))) {
+      meals.set(place.id, { meal: "night", reason: msg("it's a place for the night") })
+      continue
+    }
+    const { meal, reason } = guessMeal(place, facts, [...meals.values()].flatMap((m) => (m.meal === "night" ? [] : m.meal)))
     meals.set(place.id, { meal, reason })
   }
   return meals

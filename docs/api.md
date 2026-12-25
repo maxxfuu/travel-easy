@@ -45,6 +45,7 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 | `POST /itineraries/:id/categories` | `Category` | 201 `Category` | |
 | `PATCH /itineraries/:id/categories/:categoryId` | `UpdateCategory` | `Category` | |
 | `DELETE /itineraries/:id/categories/:categoryId` | | 204 | Also deletes its places |
+| `PUT /itineraries/:id/categories/:categoryId/places` | `ReorderPlaces` | `{ placeIds }` | Any that aren't listed stay, at the end. Any that aren't in it are skipped |
 | `POST /itineraries/:id/places` | `CreatePlace` | 201 `Place` | `dayIds` that no longer exist are skipped |
 | `PATCH /itineraries/:id/places/:placeId` | `UpdatePlace` | `Place` | `null` clears a field |
 | `DELETE /itineraries/:id/places/:placeId` | | 204 | Also off every day |

@@ -12,6 +12,10 @@ export async function placesLibrary(signal: AbortSignal) {
   throw new Error("Google Maps didn't load")
 }
 
+/** Photos that came along when a place was found, which saves asking again. */
+const photosOf = new Map<string, google.maps.places.Photo[]>()
+export const keepPhotos = ({ id, photos }: google.maps.places.Place) => void (photos && photosOf.set(id, photos))
+
 async function findGooglePlace(place: Candidate, field: "photos" | "reviews", signal: AbortSignal) {
   const { Place } = await placesLibrary(signal)
   let found: google.maps.places.Place | undefined
@@ -38,9 +42,16 @@ export async function findGoogleReviews(place: Candidate, signal: AbortSignal): 
   return (found?.reviews ?? []).flatMap((r) => (r.text ? [r.text] : []))
 }
 
+/**
+ * What to tell a photo's site about ours. Google only gives its photos to the sites our key is for, so it has to know.
+ * Others don't, and some refuse photos that are shown on another site.
+ */
+export const referrerFor = (image: string) => (image.startsWith("https://places.googleapis.com/") ? "strict-origin-when-cross-origin" : "no-referrer")
+
 /** The top Google Maps photo of a place, which covers restaurants and shops that Wikipedia doesn't. */
 export async function findGooglePhoto(place: Candidate, signal: AbortSignal): Promise<{ image: string; credit: string } | null> {
-  const photo = (await findGooglePlace(place, "photos", signal))?.photos?.[0]
+  const kept = place.googlePlaceId ? photosOf.get(place.googlePlaceId) : undefined
+  const photo = (kept ?? (await findGooglePlace(place, "photos", signal))?.photos)?.[0]
   if (!photo) return null
   const authors = photo.authorAttributions.map((a) => a.displayName).join(", ")
   return { image: photo.getURI({ maxWidth: 576 }), credit: [authors, "Google"].filter(Boolean).join(" · ") }

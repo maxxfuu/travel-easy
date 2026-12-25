@@ -1,3 +1,4 @@
+import { useEffect } from "react"
 import { BedDoubleIcon, CalendarDaysIcon, MapPinIcon, PlusIcon } from "lucide-react"
 import {
   Sidebar,
@@ -22,6 +23,7 @@ import { StayFilters } from "@/components/stay-filters"
 import { focusOther } from "@/components/map-sidebar-trigger"
 import type { StayState } from "@/hooks/use-stay"
 import type { Stay } from "@/lib/stay"
+import type { Building } from "@/lib/sky-trip"
 import type { TravelStore } from "@/lib/store"
 import type { Category, Day } from "@/lib/types"
 import { t } from "@/lib/i18n"
@@ -56,6 +58,7 @@ export function AppSidebar({
   onEditDay,
   onDeleteDay,
   itineraries,
+  building,
 }: {
   store: TravelStore
   stay: StayState
@@ -77,11 +80,19 @@ export function AppSidebar({
   onEditDay: (d: Day) => void
   onDeleteDay: (d: Day) => void
   itineraries: Itineraries
+  building: Building | null
 }) {
   const { categories, places, days } = store
   const access = useAccess()
   // On phones the sidebar covers the map, so step aside once there's something to see there.
-  const { isMobile, setOpenMobile } = useSidebar()
+  const { isMobile, setOpenMobile, setOpen } = useSidebar()
+  // Sky is putting something in it, which is nice to see. On a phone it would cover the chat.
+  const isBuilding = building !== null
+  useEffect(() => {
+    if (isBuilding && !isMobile) setOpen(true)
+    // Closing it meanwhile keeps it closed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isBuilding])
   const showMap = () => isMobile && setOpenMobile(false)
   const select = (id: string | null) => {
     onSelect(id)
@@ -131,14 +142,11 @@ export function AppSidebar({
 
       {view === "places" ? (
         <FilterChips label={t("Filter by category")}>
-          <FilterChip active={categoryFilter === "all"} onClick={() => onCategoryFilterChange("all")} count={places.length}>
-            {t("All")}
-          </FilterChip>
           {categories.map((c) => (
             <FilterChip
               key={c.id}
               active={categoryFilter === c.id}
-              onClick={() => onCategoryFilterChange(c.id)}
+              onClick={() => onCategoryFilterChange(categoryFilter === c.id ? "all" : c.id)}
               count={places.filter((p) => p.categoryId === c.id).length}
               color={c.color}
             >
@@ -175,6 +183,7 @@ export function AppSidebar({
             onEditNotes={onEditNotes}
             onEditCategory={onEditCategory}
             onDeleteCategory={onDeleteCategory}
+            building={building}
           />
         ) : view === "stay" ? (
           <StayView places={places} stay={stayOnMap} onSave={onSaveStay} />
@@ -189,6 +198,7 @@ export function AppSidebar({
             onEditNotes={onEditNotes}
             onEditDay={onEditDay}
             onDeleteDay={onDeleteDay}
+            buildingDayId={building?.dayId}
           />
         )}
       </SidebarContent>

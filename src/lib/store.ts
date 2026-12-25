@@ -11,6 +11,9 @@ function fold(field: "collapsedCategories" | "collapsedDays", sections: { id: st
   setDisplay({ [field]: sections.map((s) => s.id).filter((x) => x === id || folded.includes(x)) })
 }
 
+/** `now`, with the listed ones at the end in their order. Any that are gone stay gone. */
+const inOrder = (now: readonly string[], listed: string[]) => [...now.filter((id) => !listed.includes(id)), ...new Set(listed.filter((id) => now.includes(id)))]
+
 // Each of these shows its change at once and queues one request, see `change`.
 export const actions = {
   // ---- Categories ----
@@ -43,6 +46,21 @@ export const actions = {
   updatePlace(id: string, patch: Partial<Omit<Place, "id" | "createdAt">>) {
     const clean = "notes" in patch ? { ...patch, notes: cleanNotes(patch.notes) } : patch
     change("PATCH", `/places/${id}`, Object.fromEntries(Object.entries(clean).map(([k, v]) => [k, v ?? null])))
+  },
+
+  /** Puts a place in a category before another one there, or at the end. It may come from another category. */
+  placeBefore(id: string, categoryId: string, beforeId: string | null) {
+    const placeIds = getTrip().places.flatMap((p) => (p.categoryId === categoryId && p.id !== id ? [p.id] : []))
+    const at = beforeId === null ? -1 : placeIds.indexOf(beforeId)
+    placeIds.splice(at < 0 ? placeIds.length : at, 0, id)
+    change("PUT", `/categories/${categoryId}/places`, { placeIds })
+  },
+
+  /** Puts these in this order, after what else is in the category. Does nothing if they are already. */
+  orderPlaces(categoryId: string, listed: string[]) {
+    const now = getTrip().places.flatMap((p) => (p.categoryId === categoryId ? [p.id] : []))
+    const placeIds = inOrder(now, listed)
+    if (placeIds.join() !== now.join()) change("PUT", `/categories/${categoryId}/places`, { placeIds })
   },
 
   /** Deletes a place everywhere, including from any days it was planned on. */
@@ -83,6 +101,13 @@ export const actions = {
     const { places } = getTrip()
     const known = new Set(places.map((p) => p.id))
     change("PUT", `/days/${dayId}/route`, { placeIds: placeIds.filter((id) => known.has(id)), legs: legs.filter((l) => known.has(l.fromId) && known.has(l.toId)) })
+  },
+
+  /** The same for the stops of a day. */
+  orderStops(dayId: string, listed: string[]) {
+    const now = getTrip().days.find((d) => d.id === dayId)?.placeIds ?? []
+    const placeIds = inOrder(now, listed)
+    if (placeIds.join() !== now.join()) change("PUT", `/days/${dayId}/stops`, { placeIds })
   },
 
   /** Moves a stop within a day by `delta` positions (−1 = earlier, +1 = later). */

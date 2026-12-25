@@ -29,6 +29,7 @@ import { useSidebarArrival } from "@/hooks/use-sidebar-arrival"
 import { useSky } from "@/hooks/use-sky"
 import { useStay } from "@/hooks/use-stay"
 import { nextIsoDate } from "@/lib/geo"
+import { placeOnGoogle } from "@/lib/google-find"
 import {
   createItinerary,
   deleteItinerary,
@@ -184,7 +185,7 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
   const days = useMemo(() => saved.days.map((d) => ({ ...d, name: dayName(d.name) })), [saved.days, lang])
   const store = { ...saved, categories, days }
   const stay = useStay(store)
-  const sky = useSky(itineraries.library.currentId, store.places, store.days)
+  const sky = useSky(itineraries.library.currentId, itineraries.library.items.find((i) => i.id === itineraries.library.currentId)?.name ?? "", store.places, store.days)
   const { view, categoryFilter, dayFilter } = store.display
   const setView = (view: View) => store.setDisplay({ view })
   const setCategoryFilter = (categoryFilter: string) => store.setDisplay({ categoryFilter })
@@ -192,6 +193,10 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [candidate, setCandidate] = useState<Candidate | null>(null)
   const [searchKey, setSearchKey] = useState(0)
+  /** One of the map's own places that was clicked, once it's known what it is. */
+  const [clicked, setClicked] = useState<{ spot: FoundSpot | null } | null>(null)
+  // Only one card at a time: whatever else opens closes it.
+  if (clicked && (selectedId || sky.selected || stay.stayId || candidate)) setClicked(null)
   // SidebarResizer takes over the width from here; this only sets where it starts.
   const [sidebarStyle] = useState(() => ({ "--sidebar-width": `${loadSidebarWidth()}px` }) as React.CSSProperties)
   const [mapReady, setMapReady] = useState(false)
@@ -276,7 +281,7 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
   }
 
   const defaultDayIds = view === "days" && activeDay ? [activeDay.id] : []
-  /** The card of a spot Sky found, for saving it like any search result. */
+  /** The card of a spot Sky found or someone clicked, for saving it like any search result. */
   const spotCard = (spot: FoundSpot) => (
     <SpotPopup
       spot={spot}
@@ -285,11 +290,12 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
       defaultDayIds={defaultDayIds}
       onSave={(place, categoryId, dayIds) => {
         savePlace(place, categoryId, dayIds)
+        if (spot === clicked?.spot) return
         sky.markAdded(spot.id)
         sky.select(null)
       }}
       onNewCategory={(candidate, dayIds) =>
-        setCategoryDialog((d) => ({ open: true, editing: null, pending: { candidate, dayIds, spotId: spot.id }, session: d.session + 1 }))
+        setCategoryDialog((d) => ({ open: true, editing: null, pending: { candidate, dayIds, spotId: spot === clicked?.spot ? undefined : spot.id }, session: d.session + 1 }))
       }
     />
   )
@@ -300,7 +306,7 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
     const nights = stay.region ? nightsOf(stay.region, store.places, store.days) : []
     const dayIds = nights.map((d) => d.id)
     const category = store.categories.find((c) => c.id === "stays")
-    // The built-in "Places to Stay" can be deleted; then ask for a category instead.
+    // The built-in "Accommodations" can be deleted; then ask for a category instead.
     if (!category) {
       setCategoryDialog((d) => ({ open: true, editing: null, pending: { candidate: found, dayIds }, session: d.session + 1 }))
       return
@@ -316,6 +322,43 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
     setSelectedId(null)
     stay.selectStay(null)
     sky.select(id)
+  }
+
+  const closeAll = () => {
+    setSelectedId(null)
+    stay.selectStay(null)
+    sky.select(null)
+    setClicked(null)
+  }
+
+  const clickPlace = async (googlePlaceId: string) => {
+    closeAll()
+    // Already in the trip, and maybe hidden by a filter: then the card for saving it would add it twice.
+    const mine = store.places.find((p) => p.googlePlaceId === googlePlaceId)
+    if (mine) {
+      if (!mapPlaces.includes(mine)) {
+        setCategoryFilter("all")
+        setDayFilter("all")
+      }
+      setSelectedId(mine.id)
+      return
+    }
+    if (candidate) {
+      setCandidate(null)
+      setSearchKey((k) => k + 1)
+    }
+    const waiting = { spot: null }
+    setClicked(waiting)
+    // Unless something else was opened or clicked meanwhile.
+    const finish = (next: { spot: FoundSpot } | null) => setClicked((now) => (now === waiting ? next : now))
+    try {
+      const found = await placeOnGoogle(googlePlaceId)
+      finish({ spot: { ...found, id: googlePlaceId, localName: "", kind: "sight", said: "", mustBook: false, source: null, resolve: () => Promise.resolve(found) } })
+    } catch (e) {
+      console.warn("Google couldn't open a place:", e)
+      finish(null)
+      toast.error(t("Couldn't open this place"), { id: "clicked" })
+    }
   }
 
   const lastDay = store.days.at(-1)
@@ -360,6 +403,7 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
           onNewDay={() => setDayDialog((d) => ({ open: true, editing: null, session: d.session + 1 }))}
           onEditDay={(day) => setDayDialog((d) => ({ open: true, editing: day, session: d.session + 1 }))}
           onDeleteDay={setDeletingDay}
+          building={sky.building}
           itineraries={itineraries}
         />
         <SidebarInset className="relative min-w-0 isolate h-svh overflow-hidden">
@@ -384,10 +428,11 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
                 stay.selectStay(id)
               }}
               onSelect={(id) => {
+                closeAll()
                 setSelectedId(id)
-                sky.select(null)
-                stay.selectStay(null)
               }}
+              clicked={clicked?.spot ?? null}
+              onClickPlace={(id) => void clickPlace(id)}
               spots={sky.spots}
               spot={sky.selected}
               spotFocus={sky.focus}

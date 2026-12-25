@@ -98,7 +98,7 @@ export const count = (n: number, what: keyof typeof COUNTED) => t(COUNTED[what][
 export const defaultName = (name: string, given: Message) => (isAny(name, given) ? t(given) : name)
 
 const CATEGORIES = [
-  "Destinations", "Places to Stay", "Places to Eat", "Restaurants", "Food", "Cafes", "Bars", "Hotels", "Shopping", "Shops", "Attractions",
+  "Destinations", "Accommodations", "Restaurants", "Places to Stay", "Places to Eat", "Food", "Cafes", "Bars", "Hotels", "Shopping", "Shops", "Attractions",
   "Sights", "Sightseeing", "Museums", "Parks", "Temples", "Beaches", "Activities", "Things to Do", "Nightlife", "Transport", "Other",
 ] as const satisfies Message[]
 

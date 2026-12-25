@@ -67,10 +67,13 @@ export function titleOf(library: Library, isEmpty: boolean) {
 const FIRST_COLORS = FIRST_CATEGORIES.map((c) => c.color)
 /** What they were at first. Trips from then keep them. */
 const OLD_COLORS = ["#3b82f6", "#f59e0b", "#10b981"]
+const FIRST_NAMES = FIRST_CATEGORIES.map((c) => c.name)
+const OLD_NAMES = ["Destinations", "Places to Stay", "Places to Eat"]
 
 const isFirst = (categories: Trip["categories"]) =>
   categories.length === FIRST_CATEGORIES.length &&
-  FIRST_CATEGORIES.every((f, i) => categories[i].id === f.id && categories[i].name === f.name) &&
+  FIRST_CATEGORIES.every((f, i) => categories[i].id === f.id) &&
+  [FIRST_NAMES, OLD_NAMES].some((names) => names.every((name, i) => categories[i].name === name)) &&
   [FIRST_COLORS, OLD_COLORS].some((colors) => colors.every((color, i) => categories[i].color === color))
 
 /** Nothing in it yet and never named, like the one left after deleting the last itinerary. */
@@ -481,13 +484,13 @@ function readOld(key: string): unknown {
   }
 }
 
-/** Data from before "Places to Eat" existed gets it, in a colour that isn't taken. */
+/** Data from before there was a category for food gets it, in a colour that isn't taken. */
 function withEat(raw: unknown, version: unknown) {
   const trip = raw as { categories?: { id: string; name: string; color: string }[] } | null | undefined
   if ((Number(version) || 1) >= 2 || !Array.isArray(trip?.categories)) return raw
   const { categories } = trip
   const eat = FIRST_CATEGORIES[2]
-  if (categories.some((c) => c?.id === eat.id || String(c?.name).trim().toLowerCase() === "places to eat")) return raw
+  if (categories.some((c) => c?.id === eat.id || ["places to eat", "restaurants"].includes(String(c?.name).trim().toLowerCase()))) return raw
   const colors = [eat.color, "#10b981", "#ef4444", "#a855f7", "#ec4899", "#14b8a6", "#f97316"]
   const color = colors.find((free) => !categories.some((c) => c?.color === free)) ?? eat.color
   return { ...trip, categories: [...categories, { ...eat, color }] }

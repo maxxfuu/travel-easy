@@ -14,6 +14,7 @@ const HOW: Record<string, string> = { POST: "added", PUT: "added", PATCH: "chang
 export function nameOfChange(method: string, path: string) {
   const [, list, , part, , inside] = path.split("/")
   if (list !== "itineraries") return null
+  if (method === "PUT" && inside === "places") return "places sorted"
   const what = (inside && PARTS[inside]) || (inside === "stops" ? "stop" : part ? PARTS[part] : "trip")
   return what ? `${what} ${HOW[method] ?? "changed"}` : null
 }
