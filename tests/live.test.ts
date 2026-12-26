@@ -124,14 +124,48 @@ test("nothing is told when nobody else has it open, or when nothing changed for 
   expect(await sent()).toEqual([])
 })
 
+test("the others hear at once that sharing stopped, that the trip is gone, or that someone left or declined", async () => {
+  const topic = (await liveOf(host))!.topic
+  const heard = async (times: number) => {
+    await vi.waitFor(async () => expect(await sent()).toHaveLength(times))
+    expect((await sent()).every((s) => s.topic === topic)).toBe(true)
+  }
+  const invited = await signUp(t)
+  await give(invited, "plus")
+  await gone(host.post("/invitations", { itineraryId: id, email: invited.email }))
+  await here(host)
+  await gone(invited.del(`/invitations/${id}`))
+  await heard(1)
+  await gone(invited.del(`/invitations/${id}`)) // again: nothing to say
+  await ok(guest.del(`/itineraries/${id}`)) // leaves
+  await heard(2)
+
+  await gone(host.post("/invitations", { itineraryId: id, email: guest.email }))
+  await gone(guest.post(`/invitations/${id}/accept`, {}))
+  await here(guest)
+  await t.db.execute(sql`delete from realtime.sent`)
+  await gone(host.del(`/itineraries/${id}/people`))
+  await heard(1)
+  await refused(guest.get(`/itineraries/${id}/version`), 404)
+  await gone(host.del(`/itineraries/${id}/people`)) // nobody is left to tell
+  await new Promise((done) => setTimeout(done, 50))
+  await heard(1)
+
+  await gone(host.post("/invitations", { itineraryId: id, email: guest.email }))
+  await gone(guest.post(`/invitations/${id}/accept`, {}))
+  await here(guest)
+  await ok(host.del(`/itineraries/${id}`))
+  await heard(2)
+})
+
 test("right after the hour, the last hour's name is told too", async () => {
   const { signal } = await import("../server/live.js")
   await here(guest)
   const at = (Math.floor(Date.now() / HOUR_MS) + 1) * HOUR_MS
-  await signal(t.db, id, host.id, at + 1000)
+  await signal(t.db, id, host.id, { now: at + 1000 })
   expect((await sent()).map((s) => s.topic)).toEqual([ticketFor(id, at)!.topic, ticketFor(id, at - 1)!.topic])
   await t.db.execute(sql`delete from realtime.sent`)
-  await signal(t.db, id, host.id, at + 10 * 60_000)
+  await signal(t.db, id, host.id, { now: at + 10 * 60_000 })
   expect((await sent()).map((s) => s.topic)).toEqual([ticketFor(id, at)!.topic])
 })
 

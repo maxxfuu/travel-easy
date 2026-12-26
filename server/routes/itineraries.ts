@@ -30,7 +30,7 @@ import {
 import type { Tx } from "../db/client.js"
 import { category, day, dayStop, itinerary, joinCode, member, place, presence, travelLeg, userSettings } from "../db/schema.js"
 import { afterwards, ApiFailure, body, notFound, type Env } from "../http.js"
-import { signal, ticketFor } from "../live.js"
+import { signal, ticketFor, watched } from "../live.js"
 import { peopleIn, theirs } from "../members.js"
 import { hearsAtOnce } from "../plans.js"
 import { lockUser } from "../session.js"
@@ -285,6 +285,7 @@ itineraries.put("/:id/trip", async (c) => {
 itineraries.delete("/:id", async (c) => {
   const id = c.req.param("id")
   const userId = c.var.user.id
+  let others = false
   const currentId = await c.var.db.transaction(async (tx) => {
     await lockUser(tx, userId)
     const mine = await tx
@@ -298,6 +299,8 @@ itineraries.delete("/:id", async (c) => {
     const neighbour = mine[at + 1] ?? mine[at - 1]
     // With none left, deleting the row leaves nothing open.
     if (neighbour && (await currentIdOf(tx, userId)) === id) await setCurrent(tx, userId, neighbour.id)
+    // Asked now: who has it open goes with the trip.
+    others = await watched(tx, id, userId)
     // A guest only leaves it. It goes for everyone when its host deletes it.
     if (mine[at].hostId !== userId) {
       // The host may be alone in it now, and then it isn't a group any more.
@@ -306,6 +309,8 @@ itineraries.delete("/:id", async (c) => {
     } else await tx.delete(itinerary).where(and(eq(itinerary.id, id), eq(itinerary.userId, userId)))
     return currentIdOf(tx, userId)
   })
+  // The others see at once that it's gone, or that someone left.
+  if (others) afterwards(signal(c.var.db, id, userId, { sure: true }))
   return c.json({ currentId })
 })
 
@@ -313,10 +318,13 @@ itineraries.delete("/:id", async (c) => {
 itineraries.delete("/:id/people", async (c) => {
   const id = param(c, "id")
   const hostId = c.var.user.id
+  let others = false
   await c.var.db.transaction(async (tx) => {
     // Joining locks it too, so nobody gets in meanwhile.
     const [row] = await tx.select({ id: itinerary.id }).from(itinerary).where(and(eq(itinerary.id, id), eq(itinerary.userId, hostId))).for("update")
     if (!row) throw notFound("itinerary")
+    // Asked now, as who has it open is forgotten below.
+    others = await watched(tx, id, hostId)
     // For the host's other windows.
     await touch(tx, id)
     await tx.delete(joinCode).where(eq(joinCode.itineraryId, id))
@@ -324,6 +332,8 @@ itineraries.delete("/:id/people", async (c) => {
     await tx.delete(presence).where(eq(presence.itineraryId, id))
     await tx.update(userSettings).set({ currentItineraryId: null }).where(and(eq(userSettings.currentItineraryId, id), ne(userSettings.userId, hostId)))
   })
+  // Their screens show at once that it's closed to them.
+  if (others) afterwards(signal(c.var.db, id, hostId, { sure: true }))
   return c.body(null, 204)
 })
 

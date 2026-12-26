@@ -5,7 +5,8 @@ import type { z } from "zod"
 import { CODE_CHARACTERS, CODE_LENGTH, FindPerson, Id, LIMITS, MakeCode, SendInvitation, UseCode, type FoundPerson, type Invitation, type JoinCode } from "../../shared/api.js"
 import type { Db, Tx } from "../db/client.js"
 import { category, itinerary, joinCode, member, user } from "../db/schema.js"
-import { ApiFailure, body, ipOf, notFound, type Env } from "../http.js"
+import { afterwards, ApiFailure, body, ipOf, notFound, type Env } from "../http.js"
+import { signal } from "../live.js"
 import { theirs, toPerson } from "../members.js"
 import { networkCounter } from "../plans.js"
 import { lockUser } from "../session.js"
@@ -138,15 +139,18 @@ invitations.post("/:id/accept", async (c) => {
 /** Declines it. One they already joined stays, and declining again changes nothing. */
 invitations.delete("/:id", async (c) => {
   const id = Id.safeParse(c.req.param("id"))
-  if (id.success)
-    await c.var.db.transaction(async (tx) => {
+  if (id.success) {
+    const declined = await c.var.db.transaction(async (tx) => {
       const waiting = and(eq(member.itineraryId, id.data), eq(member.userId, c.var.user.id), isNull(member.joinedAt))
       const [found] = await tx.select({ id: member.itineraryId }).from(member).where(waiting)
-      if (!found) return
+      if (!found) return false
       // So the host's app sees that it may not be a group any more.
       await touch(tx, id.data)
       await tx.delete(member).where(waiting)
+      return true
     })
+    if (declined) afterwards(signal(c.var.db, id.data, c.var.user.id))
+  }
   return c.body(null, 204)
 })
 

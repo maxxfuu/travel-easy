@@ -1,6 +1,7 @@
-import { sql } from "drizzle-orm"
+import { and, eq, gt, ne, sql } from "drizzle-orm"
 import type { Live } from "../shared/api.js"
-import type { Db } from "./db/client.js"
+import type { Db, Tx } from "./db/client.js"
+import { presence } from "./db/schema.js"
 import { forLog } from "./http.js"
 import { scrambled } from "./usage.js"
 
@@ -34,21 +35,28 @@ export function ticketFor(itineraryId: string, now = Date.now()): Live | null {
 }
 
 /**
- * Says that the trip changed, to those who listen. Only when someone else has it open: most trips are one person's.
- * It never fails: whoever misses it still asks for the version now and then.
+ * Whether someone else has the trip open now. For a change that takes away who has it open, like the trip itself:
+ * ask before it, and tell them with `sure` once it's saved.
  */
-export async function signal(db: Db, itineraryId: string, byUserId: string, now = Date.now()) {
+export async function watched(tx: Tx | Db, itineraryId: string, byUserId: string) {
+  if (!where()) return false
+  const others = and(eq(presence.itineraryId, itineraryId), ne(presence.userId, byUserId), gt(presence.seenAt, sql`now() - interval '35 seconds'`))
+  const [found] = await tx.select({ userId: presence.userId }).from(presence).where(others).limit(1)
+  return found !== undefined
+}
+
+/**
+ * Says that the trip changed, to those who listen. Only when someone else has it open: most trips are one person's.
+ * Call it once the change is saved, or they'd load what was there before. It never fails: whoever misses it still
+ * asks for the version now and then.
+ */
+export async function signal(db: Db, itineraryId: string, byUserId: string, { sure = false, now = Date.now() } = {}) {
   if (!where()) return
   const hour = Math.floor(now / HOUR_MS)
   const topics = [topicOf(itineraryId, hour), ...(now % HOUR_MS < OVERLAP_MS ? [topicOf(itineraryId, hour - 1)] : [])]
   try {
-    for (const topic of topics)
-      await db.execute(sql`
-        select realtime.send('{}'::jsonb, 'changed', ${topic}, false)
-        where exists (
-          select 1 from presence
-          where itinerary_id = ${itineraryId} and user_id <> ${byUserId} and seen_at > now() - interval '35 seconds'
-        )`)
+    if (!sure && !(await watched(db, itineraryId, byUserId))) return
+    for (const topic of topics) await db.execute(sql`select realtime.send('{}'::jsonb, 'changed', ${topic}, false)`)
   } catch (e) {
     console.error(`live: couldn't say that a trip changed. ${forLog(e)}`)
   }
