@@ -107,6 +107,10 @@ The person who made a trip is its **host** (`itinerary.user_id`). The host invit
 - A trip takes the host's room, whoever changes it. Each guest has their own tab and filters, in `member.display`.
 - A guest who deletes the trip only leaves it. *Stop Sharing* (`DELETE /itineraries/:id/people`, only the host) gets everyone else out and ends the invitations and the code, so it's a normal trip again.
 - Others' changes show within about 3 seconds. `src/lib/live.ts` asks for the trip's version (`GET /itineraries/:id/version`) every 2.5 seconds, and the trip is only loaded again when that moved (`catchUp` in `src/lib/library.ts`). It only asks while a shared trip is in view, and every 15 seconds after 5 minutes without anyone touching the page. That's up to 24 small requests a minute for each person, which Vercel counts.
+- **On Premium, changes are pushed** (`server/live.ts`, `src/lib/push.ts`). After a change is saved, the server tells Supabase's Realtime that the trip changed, and browsers listen there directly: those of people on Premium, in any trip, and of everyone with a paid plan in a Premium host's trip (`hearsAtOnce` in `server/plans.ts`). In a Plus host's trip, someone on Premium hears at once and the others don't. Then they ask for the version only every 30 seconds, for what went unheard.
+  - Only "it changed" goes through Supabase, never anything of a trip. The browser then loads it from our API as before. Keep it so: then no table needs a policy.
+  - The channel's name is the only key. Only the server can make it, `GET /itineraries/:id/live` gives it to those people, and it's new every hour. Never put it in a log or an event.
+  - Without `SKYHOP_SUPABASE_URL` and `SKYHOP_SUPABASE_KEY`, as in development, everyone asks every 2.5 seconds.
 - When two people change the same thing at once, the last one wins. So a dialog should only send what was changed in it: anything else may be newer on the server.
 - The trip's objects are new each time it's loaded. An effect that moves the map or saves something must depend on ids or values, not on a whole place.
 - Invitations are looked for every 30 seconds (`src/lib/invitations.ts`).
@@ -224,6 +228,7 @@ A week's plan counts as **one question**, like "do I need cash?", though it cost
 | Questions for Sky | 1, ever | 100 a month | No set number |
 | Saves trips | No, gone when the page closes | Yes | Yes |
 | Plans together | No, can only decline an invitation | Yes | Yes |
+| Others' changes to a shared trip | | Within about 3 seconds, or at once when the host is on Premium | At once |
 
 - What each plan allows is in `server/plans.ts`. Prices and promises are in `src/landing/pricing.tsx`. Keep the two the same.
 - **They're off until `SKYHOP_PLANS` is `on`.** Without payments set up too, that would leave everyone on Free and unable to save.
@@ -326,6 +331,7 @@ Update this part when it changes.
 - **PostHog is live** since December 23, 2026. Its dashboard "SkyHop - Growth" has the path to paying, who comes back, where people come from and what Gemini costs.
 - **The Mac app doesn't know about plans yet**, so saving there fails for people on Free.
 - **Every download button says "Coming Soon!"**, also the Mac's: its installer is in a private repo and Apple hasn't checked it yet. The old link and install steps are in the git history of `src/landing/download.tsx`.
+- **Pushing changes to Premium isn't on yet**: it needs the two `SKYHOP_SUPABASE_…` settings in Vercel, and hasn't been tried against the real Supabase project. The pricing page doesn't mention it.
 - Signing up doesn't confirm the email address.
 
 ## For AI agents

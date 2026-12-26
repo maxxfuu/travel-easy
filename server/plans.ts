@@ -13,14 +13,14 @@ import { countOf, countOne, inbox, scrambled, today, uncountOne } from "./usage.
  * What each plan allows. The server decides it for every request from its own tables: nothing the browser sends has a say,
  * and what the app hides or shows is only a courtesy. Prices and promises are in src/landing/pricing.tsx.
  */
-const PLANS: Record<Plan, { saves: boolean; /** Questions for Sky. Null: as many as they like. */ sky: { max: number; per: "once" | "month" } | null }> = {
-  free: { saves: false, sky: { max: 1, per: "once" } },
-  plus: { saves: true, sky: { max: 100, per: "month" } },
-  premium: { saves: true, sky: null },
+const PLANS: Record<Plan, { saves: boolean; /** Hears about others' changes at once, not by asking. A host's also counts for those in their trip. */ live: boolean; /** Questions for Sky. Null: as many as they like. */ sky: { max: number; per: "once" | "month" } | null }> = {
+  free: { saves: false, live: false, sky: { max: 1, per: "once" } },
+  plus: { saves: true, live: false, sky: { max: 100, per: "month" } },
+  premium: { saves: true, live: true, sky: null },
 }
 
 /** Until the plans start, everyone can save and ask this much. */
-const BEFORE = { saves: true, sky: { max: 30, per: "day" } } as const
+const BEFORE = { saves: true, live: false, sky: { max: 30, per: "day" } } as const
 /** For every plan, also Premium. Nobody types this fast: it stops programs, which would cost a lot very quickly. */
 const PER_HOUR = 60
 /** The same for a whole day, far more than planning a trip takes. */
@@ -152,6 +152,16 @@ export async function accessOf(db: Db, who: Person): Promise<Access> {
     saves,
     sky: sky && { max: sky.max, per: sky.per, left: Math.max(0, sky.max - (await countOf(db, skyCounter(who, sky.per)))) },
   }
+}
+
+/**
+ * Whether they hear about others' changes to this host's trip at once. On Premium they do, in any trip. A Premium host
+ * also gives it to everyone in the trip who pays for a plan, but not to someone whose plan ended.
+ */
+export async function hearsAtOnce(db: Db, userId: string, hostId: string) {
+  const own = await rulesFor(db, userId)
+  if (own.live || userId === hostId) return own.live
+  return own.saves && (await rulesFor(db, hostId)).live
 }
 
 /**

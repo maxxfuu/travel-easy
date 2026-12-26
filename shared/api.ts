@@ -524,6 +524,9 @@ export type Person = Pick<User, "name" | "image">
 export type Member = Person & { isActive: boolean; /** Hasn't accepted yet. Only the host is told. */ isInvited?: true }
 /** Moves whenever something in the itinerary changes. */
 export type ItineraryVersion = { updatedAt: string }
+/** Where a browser hears at once that an itinerary changed, until the name changes. Null: ask for the version, as before. */
+export type Live = { url: string; key: string; topic: string; until: string }
+export type LiveTicket = { live: Live | null }
 export type MemberList = { people: Member[] }
 export type FoundPerson = { person: Person | null }
 /** What someone sees of an itinerary before they join it. The host is the first of `people`. */

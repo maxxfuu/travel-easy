@@ -36,6 +36,20 @@ If the two ways are mixed, the `DATABASE_…` names win.
 The app never uses Supabase's Data API. In Supabase, open **Integrations**, **Data API**, and turn **Enable Data API** off.
 Even left on it shows nothing: every table has row level security with no policies, so only the server can read them.
 
+### Push changes to Premium at once (optional)
+
+People on Premium hear about others' changes to a shared trip at once, instead of asking every few seconds. So does everyone on Plus in a trip whose host is on Premium. Their browsers
+then listen to Supabase's Realtime directly. Only "this trip changed" goes through it, never anything of a trip, so no table
+gets a policy and the Data API can stay off.
+
+1. In Supabase, open **Realtime**, **Settings**, and leave **Allow public access** on. The channels' names can't be guessed, change every hour, and only the server gives them out.
+2. In **Project Settings**, **API Keys**, copy the **Project URL** (`https://….supabase.co`) and the **Publishable key** (`sb_publishable_…`, or the older `anon` key). Never the secret one: browsers get this key.
+3. In Vercel, add them for **Production** as `SKYHOP_SUPABASE_URL` and `SKYHOP_SUPABASE_KEY`, and redeploy.
+4. Try it: open a shared trip in two browsers, the host on Premium. What one changes should show in the other in well under a second.
+   If it takes a few seconds, look for `live:` in Vercel's logs. In Supabase's **SQL Editor**, `select realtime.send('{}'::jsonb, 'changed', 'test', false)` should run without an error.
+
+Without the two settings nothing changes: everyone asks every 2.5 seconds. Supabase's free plan allows 200 browsers listening at once and 100 messages a second; more are refused, and those browsers go back to asking.
+
 ## 2. Two settings
 
 In the project's **Environment Variables**, add these for **Production**:
