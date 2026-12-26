@@ -101,11 +101,11 @@ owner and locks), the same change in `applyChange` in `src/lib/itinerary.ts`, an
 
 ### Planning together
 
-The person who made a trip is its **host** (`itinerary.user_id`). The host invites others by email (`server/routes/invitations.ts`), and they're **guests** once they accept: a row in `member` with `joined_at`. Up to 5 people (`LIMITS.people`).
+The person who made a trip is its **host** (`itinerary.user_id`). The host invites others by user ID (`user.public_id`, 8 random characters that the database makes, shown in the settings) or by email (`server/routes/invitations.ts`), and they're **guests** once they accept: a row in `member` with `joined_at`. Up to 5 people (`LIMITS.people`).
 
 - `theirs` (`server/members.ts`) decides who may open a trip. Use it, never `itinerary.user_id` alone, unless only the host may do it. An invitation that isn't accepted gives no access.
 - A trip takes the host's room, whoever changes it. Each guest has their own tab and filters, in `member.display`.
-- A guest who deletes the trip only leaves it.
+- A guest who deletes the trip only leaves it. *Stop Sharing* (`DELETE /itineraries/:id/people`, only the host) gets everyone else out and ends the invitations and the code, so it's a normal trip again.
 - Others' changes show within about 3 seconds. `src/lib/live.ts` asks for the trip's version (`GET /itineraries/:id/version`) every 2.5 seconds, and the trip is only loaded again when that moved (`catchUp` in `src/lib/library.ts`). It only asks while a shared trip is in view, and every 15 seconds after 5 minutes without anyone touching the page. That's up to 24 small requests a minute for each person, which Vercel counts.
 - When two people change the same thing at once, the last one wins. So a dialog should only send what was changed in it: anything else may be newer on the server.
 - The trip's objects are new each time it's loaded. An effect that moves the map or saves something must depend on ids or values, not on a whole place.
@@ -292,6 +292,8 @@ await db.close()
 
 - Text people see goes through `t("…")`, or `msg("…")` where it's defined outside a component. The English sentence is the key.
 - Each one needs a translation in both `src/lib/zh.ts` (Traditional Chinese, as used in Taiwan) and `src/lib/es.ts`. TypeScript fails without it.
+- Labels (buttons, menu items, titles, fields) Start Every Word With A Capital. Sentences don't.
+- Never put an undo button in a toast.
 - Write short and plain. In titles use "-", not a long dash.
 - If what we store, or who gets it, changes, update `privacy.html` and its date.
 

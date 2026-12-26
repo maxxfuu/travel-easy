@@ -85,7 +85,7 @@ export function SpotPopup({
                 value={name}
                 size={Math.max(spot.name.length, 12)}
                 onChange={(e) => setName(e.target.value)}
-                aria-label={t("Place name")}
+                aria-label={t("Place Name")}
                 className="w-full rounded bg-transparent pr-5 text-sm font-medium text-foreground outline-none focus:ring-1 focus:ring-ring"
               />
             )}
@@ -111,7 +111,7 @@ export function SpotPopup({
           {hotel ? (
             <Button size="sm" className="w-fit pointer-coarse:h-10" disabled={busy} focusableWhenDisabled onClick={onAddHotel}>
               <PlusIcon />
-              {t("Add to itinerary")}
+              {t("Add To Itinerary")}
             </Button>
           ) : (
             <SaveOptions
@@ -156,7 +156,7 @@ function HotelPrice({ hotel }: { hotel: DatedHotel }) {
         rel="noreferrer"
         aria-label={t("View the deal for {name} on trivago", { name })}
       >
-        {t(now ? "View deal" : "Prices")}
+        {t(now ? "View Deal" : "Prices")}
         <ExternalLinkIcon className="size-3 text-[#1a73e8]" />
       </a>
     </div>

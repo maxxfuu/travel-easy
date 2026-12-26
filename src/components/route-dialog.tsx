@@ -120,7 +120,7 @@ export function RouteDialog({
                         <option value="breakfast">{t("Breakfast")}</option>
                         <option value="lunch">{t("Lunch")}</option>
                         <option value="dinner">{t("Dinner")}</option>
-                        <option value="night">{t("Night out")}</option>
+                        <option value="night">{t("Night Out")}</option>
                       </select>
                       {meals.get(p.id)!.reason && <p>{t("Best guess: {reason}.", { reason: tr(meals.get(p.id)!.reason!) })}</p>}
                     </div>
@@ -136,7 +136,7 @@ export function RouteDialog({
 
         <div className="flex items-center justify-between gap-4">
           <Label htmlFor="route-bikes" className="grid gap-1 leading-tight">
-            {t("Include cycling")}
+            {t("Include Cycling")}
             <span className="text-xs font-normal text-muted-foreground">{t("Rental or shared bikes")}</span>
           </Label>
           <Switch
@@ -162,7 +162,7 @@ export function RouteDialog({
               setOpen(false)
             }}
           >
-            {t(plan?.unchanged ? "Save travel notes" : "Use this route")}
+            {t(plan?.unchanged ? "Save Travel Notes" : "Use This Route")}
           </Button>
         </DialogFooter>
       </DialogContent>

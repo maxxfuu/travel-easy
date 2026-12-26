@@ -20,7 +20,7 @@ const PLANS = [
     name: msg("Free"),
     text: msg("Try it out and plan a trip."),
     price: 0,
-    action: msg("Start for free"),
+    action: msg("Start For Free"),
     included: [
       { title: msg("Plan on the map"), text: msg("Sort places into days and get the best route.") },
       { title: msg("One try with Sky, the AI"), text: msg("Ask once and see what locals recommend.") },
@@ -105,7 +105,7 @@ export function Pricing({ className }: { className?: string }) {
     <section ref={seen} data-part="pricing" className={cn("outline-none", className)}>
       <Tabs value={billing} onValueChange={(v) => setBilling(v as Billing)} className="gap-8">
         <Reveal className="flex flex-wrap items-center justify-between gap-4">
-          <h2 className="text-lg font-semibold tracking-tight">{t("Choose your plan")}</h2>
+          <h2 className="text-lg font-semibold tracking-tight">{t("Choose Your Plan")}</h2>
           <TabsList aria-label={t("Billing")} className="rounded-full p-1 group-data-horizontal/tabs:h-10 *:data-[slot=tabs-indicator]:rounded-full">
             <TabsTrigger value="monthly" className="rounded-full px-4">
               {t("Monthly")}

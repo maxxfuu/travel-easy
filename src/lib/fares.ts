@@ -14,7 +14,7 @@ const MAX_WALK_MIN = 45
 /** Trains that cost more than the basic fare. */
 const EXTRA_FARE = /^(superexpress_train|sleeper_ultraexpress|ultraexpress_train|express_train|semiexpress_train)$/
 
-export type FareLabel = "Fastest" | "Cheapest" | "Best value"
+export type FareLabel = "Fastest" | "Cheapest" | "Best Value"
 
 export type FareOption = {
   minutes: number
@@ -64,7 +64,7 @@ export function pickBest(options: FareOption[]): { option: FareOption; labels: F
   const minutes = (o: FareOption) => o.minutes
   const yen = (o: FareOption) => o.yen ?? Infinity
   const picks: [FareLabel, FareOption | undefined][] = [
-    ["Best value", lowest(priced, (o) => yen(o) + o.minutes * YEN_PER_MINUTE, minutes)],
+    ["Best Value", lowest(priced, (o) => yen(o) + o.minutes * YEN_PER_MINUTE, minutes)],
     ["Fastest", lowest(options, minutes, yen)],
     ["Cheapest", lowest(priced, yen, minutes)],
   ]

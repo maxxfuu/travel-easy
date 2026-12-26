@@ -12,17 +12,17 @@ import { t } from "@/lib/i18n"
 
 const TEXT = {
   login: {
-    title: "Welcome back",
+    title: "Welcome Back",
     intro: "Log in to pick up your trip.",
     question: "Don't have an account?",
-    other: "Sign up",
+    other: "Sign Up",
     href: "#signup",
   },
   signup: {
-    title: "Create your account",
+    title: "Create Your Account",
     intro: "Plan your trip with AI",
     question: "Already have an account?",
-    other: "Log in",
+    other: "Log In",
     href: "#login",
   },
 } as const
@@ -114,7 +114,7 @@ export function FormTitle({ id, title, intro }: { id: string; title: string; int
 
 const loginInstead = () => (
   <>
-    {t("This email already has an account.")} <a href="#login">{t("Log in")}</a>
+    {t("This email already has an account.")} <a href="#login">{t("Log In")}</a>
   </>
 )
 
@@ -207,7 +207,7 @@ export function LoginForm({
         )}
         {signup && (
           <TextField
-            label={t("Your name")}
+            label={t("Your Name")}
             name="name"
             autoComplete="name"
             maxLength={100}
@@ -243,7 +243,7 @@ export function LoginForm({
             !signup &&
             config?.passwordReset && (
               <a href="#forgot" className="text-sm leading-snug text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-                {t("Forgot password?")}
+                {t("Forgot Password?")}
               </a>
             )
           }
@@ -260,11 +260,11 @@ export function LoginForm({
         <Field>
           <SubmitButton type="button" variant="outline" busy={social.busy === "google"} onClick={() => void continueWith("google")}>
             {social.busy !== "google" && <GoogleLogo />}
-            {t("Continue with Google")}
+            {t("Continue With Google")}
           </SubmitButton>
           <SubmitButton type="button" variant="outline" busy={social.busy === "apple"} onClick={() => void continueWith("apple")}>
             {social.busy !== "apple" && <AppleLogo className="-mt-0.5" />}
-            {t("Continue with Apple")}
+            {t("Continue With Apple")}
           </SubmitButton>
           <FieldError className="text-center">{social.error}</FieldError>
         </Field>

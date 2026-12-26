@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { UserAvatar } from "@/components/user-avatar"
-import type { Person } from "@shared/api"
+import { CODE_LENGTH, PublicId } from "../../shared/api"
+import type { Person, Whom } from "@shared/api"
 import { errorText, findPerson } from "@/lib/api"
 import { t } from "@/lib/i18n"
 import { getCode, inviteTo } from "@/lib/library"
@@ -13,33 +14,42 @@ import { getCode, inviteTo } from "@/lib/library"
 /** Wait until they pause, so "ana@example.co" isn't looked up on the way to ".com". */
 const PAUSE_MS = 300
 
-/** Find someone by their email address and invite them to the open itinerary. The parent remounts it (via key) each time it opens. */
+/** Who they mean, once it's a whole ID or email address. */
+function whomIn(typed: string): Whom | null {
+  const id = PublicId.safeParse(typed)
+  if (id.success) return { publicId: id.data }
+  return /^\S+@\S+\.\S{2,}$/.test(typed) ? { email: typed } : null
+}
+
+/** Find someone by their user ID, or their email address, and invite them to the open itinerary. The parent remounts it (via key) each time it opens. */
 export function SendDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  /** Undefined until a whole address is there, null when it's nobody's. */
+  /** Undefined until a whole ID or address is there, null when it's nobody's. */
   const [person, setPerson] = useState<Person | null>()
-  /** An answer about an address that was changed meanwhile is ignored. */
+  /** An answer about someone that was changed meanwhile is ignored. */
   const latest = useRef("")
 
   const search = async (typed: string) => {
-    const email = typed.trim()
-    latest.current = email
+    const text = typed.trim()
+    latest.current = text
     setPerson(undefined)
-    if (!/^\S+@\S+\.\S{2,}$/.test(email)) return
+    const whom = whomIn(text)
+    if (!whom) return
     await new Promise((done) => setTimeout(done, PAUSE_MS))
-    if (latest.current !== email) return
+    if (latest.current !== text) return
     try {
-      const found = await findPerson(email)
-      if (latest.current === email) setPerson(found.person)
+      const found = await findPerson(whom)
+      if (latest.current === text) setPerson(found.person)
     } catch (e) {
-      if (latest.current === email) toast.error(t("Search failed"), { description: errorText(e) })
+      if (latest.current === text) toast.error(t("Search failed"), { description: errorText(e) })
     }
   }
 
   const send = async () => {
-    if (!person) return
+    const whom = whomIn(latest.current)
+    if (!person || !whom) return
     onOpenChange(false)
     try {
-      await inviteTo(latest.current)
+      await inviteTo(whom)
       toast.success(t("Invitation sent"))
     } catch (e) {
       toast.error(t("Couldn't send the invitation"), { description: errorText(e) })
@@ -58,9 +68,9 @@ export function SendDialog({ open, onOpenChange }: { open: boolean; onOpenChange
           }}
         >
           <DialogHeader>
-            <DialogTitle>{t("Send itinerary")}</DialogTitle>
+            <DialogTitle>{t("Send Itinerary")}</DialogTitle>
           </DialogHeader>
-          <Input autoFocus type="email" autoComplete="off" maxLength={254} aria-label={t("Search by email")} placeholder={t("Search by email")} onChange={(e) => void search(e.target.value)} />
+          <Input autoFocus autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={254} aria-label={t("Search by User ID")} placeholder={t("Search by User ID")} onChange={(e) => void search(e.target.value)} />
           <div role="status" className="flex h-9 min-w-0 items-center gap-3 text-sm">
             {person && (
               <>
@@ -104,18 +114,22 @@ function Code() {
   }
 
   return (
-    <div className="flex h-9 items-center justify-between gap-3 border-t pt-4 box-content">
-      <p className="text-sm font-medium">{t("Invite code")}</p>
+    <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2 border-t pt-4 box-content">
+      <p className="text-sm font-medium">{t("Invite Code")}</p>
+      <div role="status" className="flex items-center gap-1.5 font-mono text-lg font-semibold tracking-[0.2em]">
+        {code ? (
+          <span title={t("Works for 24 hours")} className="select-all">{code}</span>
+        ) : (
+          <span aria-hidden className="text-muted-foreground">{"_".repeat(CODE_LENGTH)}</span>
+        )}
+      </div>
       {code ? (
-        <div role="status" className="flex items-center gap-1.5">
-          <span title={t("Works for 24 hours")} className="font-mono text-lg font-semibold tracking-[0.2em] select-all">{code}</span>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={t(state === "copied" ? "Copied" : "Copy code")} title={t(state === "copied" ? "Copied" : "Copy code")} onClick={() => void copy(code)}>
-            {state === "copied" ? <CheckIcon /> : <CopyIcon />}
-          </Button>
-        </div>
+        <Button type="button" variant="ghost" size="icon-sm" className="-ml-2" aria-label={t(state === "copied" ? "Copied" : "Copy Code")} title={t(state === "copied" ? "Copied" : "Copy Code")} onClick={() => void copy(code)}>
+          {state === "copied" ? <CheckIcon /> : <CopyIcon />}
+        </Button>
       ) : (
-        <Button type="button" variant="outline" aria-disabled={state === "making"} onClick={() => void make()}>
-          {t("Create code")}
+        <Button type="button" variant="outline" className="ml-auto" aria-disabled={state === "making"} onClick={() => void make()}>
+          {t("Create Code")}
         </Button>
       )}
     </div>

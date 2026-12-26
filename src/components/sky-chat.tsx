@@ -44,7 +44,7 @@ export function SkyChat({ sky }: { sky: SkyState }) {
         {last?.sample && <span className="rounded-full bg-muted px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">{t("Sample")}</span>}
         <Button variant="ghost" size="sm" className="-mr-2 text-muted-foreground pointer-coarse:h-10" onClick={sky.startOver}>
           <SquarePenIcon />
-          {t("New chat")}
+          {t("New Chat")}
         </Button>
       </div>
       <div
@@ -141,7 +141,7 @@ function TurnView({ turn, step, sky }: { turn: Turn; step: Message | null; sky: 
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted px-3 py-2">
           <span className="min-w-0 flex-1 basis-48">{error ? tr(error) : t(access.plan === "free" ? "That was your free try with Sky." : "That was this month's last question for Sky.")}</span>
           <Button size="sm" className="pointer-coarse:h-10" onClick={seePlans}>
-            {t("See plans")}
+            {t("See Plans")}
           </Button>
         </div>
       )}

@@ -10,7 +10,7 @@ import { enterApp, keepPurchase, readPurchase } from "@/lib/purchase"
 import { DaySky, SunsetSky } from "./skies"
 import { msg, t, useLang } from "@/lib/i18n"
 
-const TITLES = { login: "Log in", signup: "Sign up", forgot: "Forgot password", reset: "New password" } as const
+const TITLES = { login: "Log In", signup: "Sign Up", forgot: "Forgot Password", reset: "New Password" } as const
 type Mode = keyof typeof TITLES
 
 const params = new URLSearchParams(location.search)

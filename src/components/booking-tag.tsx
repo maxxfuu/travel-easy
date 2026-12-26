@@ -18,7 +18,7 @@ export function BookingTag({ booking, className }: { booking: Place["booking"]; 
       )}
     >
       <Icon className={cn("size-3! shrink-0", isDone ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400")} />
-      <span className="truncate">{t(isDone ? "Reserved" : "Reservation needed")}</span>
+      <span className="truncate">{t(isDone ? "Reserved" : "Reservation Needed")}</span>
     </span>
   )
 }

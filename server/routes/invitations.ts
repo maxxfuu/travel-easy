@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto"
 import { and, asc, count, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm"
 import { Hono, type Context } from "hono"
+import type { z } from "zod"
 import { CODE_CHARACTERS, CODE_LENGTH, FindPerson, Id, LIMITS, MakeCode, SendInvitation, UseCode, type FoundPerson, type Invitation, type JoinCode } from "../../shared/api.js"
 import type { Db, Tx } from "../db/client.js"
 import { category, itinerary, joinCode, member, user } from "../db/schema.js"
@@ -10,13 +11,14 @@ import { networkCounter } from "../plans.js"
 import { lockUser } from "../session.js"
 import { countOne, dailyLimit, DAY_MS, today, uncountOne } from "../usage.js"
 
-/** An address says whose account it is, so nobody may try out long lists of them. */
+/** An address or ID says whose account it is, so nobody may try out long lists of them. */
 const search = dailyLimit("find-person", 100, "That's a lot of searches for one day. Try again tomorrow.")
 const invite = dailyLimit("invite", 50, "That's a lot of invitations for one day. Try again tomorrow.")
 
 /** Better Auth keeps addresses in small letters. */
-async function byEmail(db: Db, email: string) {
-  const [found] = await db.select({ id: user.id, name: user.name, image: user.image }).from(user).where(eq(user.email, email))
+const isWhom = (whom: z.output<typeof FindPerson>) => ("publicId" in whom ? eq(user.publicId, whom.publicId) : eq(user.email, whom.email))
+async function byWhom(db: Db, whom: z.output<typeof FindPerson>) {
+  const [found] = await db.select({ id: user.id, name: user.name, image: user.image }).from(user).where(isWhom(whom))
   return found
 }
 
@@ -93,22 +95,22 @@ invitations.get("/", async (c) => {
 
 /** A POST, so that the address doesn't end up in a log. */
 invitations.post("/find", async (c) => {
-  const { email } = await body(c, FindPerson)
+  const whom = await body(c, FindPerson)
   await search(c.var.db, c.var.user.id)
-  const found = await byEmail(c.var.db, email)
+  const found = await byWhom(c.var.db, whom)
   return c.json({ person: found && found.id !== c.var.user.id ? toPerson(found) : null } satisfies FoundPerson)
 })
 
 /** Only the host can invite. Inviting someone again changes nothing. */
 invitations.post("/", async (c) => {
-  const { itineraryId, email } = await body(c, SendInvitation)
+  const { itineraryId, ...whom } = await body(c, SendInvitation)
   const { db, user: host } = c.var
   await invite(db, host.id)
   await db.transaction(async (tx) => {
     await lockUser(tx, host.id)
     const [trip] = await tx.select({ id: itinerary.id }).from(itinerary).where(and(eq(itinerary.id, itineraryId), eq(itinerary.userId, host.id))).for("update")
     if (!trip) throw notFound("itinerary")
-    const [guest] = await tx.select({ id: user.id }).from(user).where(eq(user.email, email))
+    const [guest] = await tx.select({ id: user.id }).from(user).where(isWhom(whom))
     if (!guest || guest.id === host.id) throw notFound("person")
     const [there] = await tx.select({ id: member.userId }).from(member).where(and(eq(member.itineraryId, itineraryId), eq(member.userId, guest.id)))
     if (there) return

@@ -37,9 +37,9 @@ export function DayStopsCarousel({
       date={day.date && formatDayDate(day.date)}
       status={index < 0 ? count(stops.length, "stop") : t("Stop {i} of {n}", { i: index + 1, n: stops.length })}
       activeIndex={index}
-      previous={{ label: t("Previous stop"), onClick: index === 0 ? undefined : () => go(-1) }}
+      previous={{ label: t("Previous Stop"), onClick: index === 0 ? undefined : () => go(-1) }}
       next={{
-        label: t(index < 0 ? "Start the day" : "Next stop"),
+        label: t(index < 0 ? "Start the day" : "Next Stop"),
         text: index < 0 ? t("Start") : undefined,
         onClick: index === stops.length - 1 ? undefined : () => go(1),
       }}

@@ -34,7 +34,7 @@ export function ItineraryDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle>{t(renaming ? "Rename itinerary" : "New itinerary")}</DialogTitle>
+            <DialogTitle>{t(renaming ? "Rename Itinerary" : "New Itinerary")}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-2">
             <Label htmlFor="itinerary-name">{t("Name")}</Label>

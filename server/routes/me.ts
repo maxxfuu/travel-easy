@@ -97,7 +97,7 @@ me.delete("/avatar", async (c) => {
   return c.body(null, 204)
 })
 
-const userColumns = { id: user.id, name: user.name, email: user.email, image: user.image } satisfies Record<keyof User, unknown>
+const userColumns = { id: user.id, name: user.name, email: user.email, image: user.image, publicId: user.publicId } satisfies Record<keyof User, unknown>
 
 const settingsColumns = {
   currentItineraryId: userSettings.currentItineraryId,

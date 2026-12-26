@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { DownloadIcon, LogOutIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, SendIcon, Trash2Icon, UploadIcon, UsersIcon } from "lucide-react"
+import { DownloadIcon, LogOutIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, SendIcon, Trash2Icon, UploadIcon, UserIcon, UsersIcon } from "lucide-react"
 import { toast } from "sonner"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { ItineraryDialog } from "@/components/itinerary-dialog"
@@ -16,10 +16,12 @@ import {
 import { UserAvatar } from "@/components/user-avatar"
 import { readItinerary, type Itinerary } from "@/lib/itinerary"
 import { errorText } from "@/lib/api"
-import { exportTrip, getTrip, isBlank, isGuest, nameOf, useAccess, type Library } from "@/lib/library"
+import { exportTrip, getTrip, isBlank, isGuest, isHost, nameOf, stopSharing, useAccess, type Library } from "@/lib/library"
 import { loadSidebarWidth } from "@/lib/sidebar-width"
 import type { Invitation } from "@shared/api"
 import { decline, useInvitations } from "@/lib/invitations"
+import { sayPaid } from "@/lib/plans"
+import { usePeople } from "@/lib/presence"
 import type { TravelStore } from "@/lib/store"
 import { count, t } from "@/lib/i18n"
 
@@ -44,7 +46,7 @@ export function AdvancedMenu({ store, itineraries }: { store: TravelStore; itine
   const invitations = useInvitations()
   /** Planning together is for plans that save. The server refuses it too. */
   const canShare = useAccess()?.saves ?? false
-  const paid = canShare ? undefined : t("You need Plus or Premium for this.")
+  const ifPaid = (run: () => void) => () => (canShare ? run() : sayPaid())
   const label = [t("{name} options", { name: currentName }), invitations.length > 0 && count(invitations.length, "invitation")].filter(Boolean).join(", ")
   /** Everything has been deleted, or nothing started yet. */
   const none = items.length === 1 && isBlank(getTrip())
@@ -52,6 +54,10 @@ export function AdvancedMenu({ store, itineraries }: { store: TravelStore; itine
   const [joining, setJoining] = useState({ open: false, session: 0 })
   const [sending, setSending] = useState({ open: false, session: 0 })
   const [deleting, setDeleting] = useState(false)
+  const [stopping, setStopping] = useState(false)
+  const people = usePeople()
+  /** Someone would lose it. Also when it isn't known yet. */
+  const othersIn = people.length === 0 || people.slice(1).some((p) => !p.isInvited)
   const fileRef = useRef<HTMLInputElement>(null)
   const [pending, setPending] = useState<Itinerary | null>(null)
   const isEmpty = store.places.length === 0 && store.days.length === 0
@@ -74,6 +80,15 @@ export function AdvancedMenu({ store, itineraries }: { store: TravelStore; itine
     }
   }
 
+  const stop = async () => {
+    try {
+      await stopSharing()
+      toast.success(t("Only you have this itinerary now"))
+    } catch (e) {
+      toast.error(t("Couldn't stop sharing"), { description: errorText(e) })
+    }
+  }
+
   return (
     <>
       <DropdownMenu>
@@ -86,16 +101,14 @@ export function AdvancedMenu({ store, itineraries }: { store: TravelStore; itine
         <DropdownMenuContent align="end" className={invitations.length > 0 ? "min-w-62" : "min-w-52"}>
           {invitations.map((invite) => (
             <div key={invite.id} className="mb-1 rounded-lg border p-1">
-              <div title={paid}>
-                <DropdownMenuItem disabled={!canShare} onClick={() => onAccept(invite)} className="gap-3 p-2">
-                  <UserAvatar user={invite.people[0]} className="size-10 text-sm" />
-                  <div className="grid min-w-0 gap-0.5">
-                    <p className="text-base leading-tight font-semibold">{t("Accept invitation")}</p>
-                    <p className="max-w-52 truncate text-muted-foreground">{t("Host: {name}", { name: invite.people[0].name })}</p>
-                    <p className="text-muted-foreground">{t("Participants: {n}", { n: invite.people.length })}</p>
-                  </div>
-                </DropdownMenuItem>
-              </div>
+              <DropdownMenuItem onClick={ifPaid(() => onAccept(invite))} className="gap-3 p-2">
+                <UserAvatar user={invite.people[0]} className="size-10 text-sm" />
+                <div className="grid min-w-0 gap-0.5">
+                  <p className="text-base leading-tight font-semibold">{t("Accept Invitation")}</p>
+                  <p className="max-w-52 truncate text-muted-foreground">{t("Host: {name}", { name: invite.people[0].name })}</p>
+                  <p className="text-muted-foreground">{t("Participants: {n}", { n: invite.people.length })}</p>
+                </div>
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => void refuse(invite)} aria-label={t("Decline the invitation from {name}", { name: invite.people[0].name })} className="justify-center text-muted-foreground">
                 {t("Decline")}
               </DropdownMenuItem>
@@ -103,31 +116,27 @@ export function AdvancedMenu({ store, itineraries }: { store: TravelStore; itine
           ))}
           <DropdownMenuItem onClick={() => setNaming((n) => ({ open: true, rename: false, session: n.session + 1 }))}>
             <PlusIcon />
-            {t("New itinerary")}
+            {t("New Itinerary")}
           </DropdownMenuItem>
-          <div title={paid}>
-            <DropdownMenuItem disabled={!canShare} onClick={() => setJoining((j) => ({ open: true, session: j.session + 1 }))}>
-              <UsersIcon />
-              {t("Join itinerary")}
-            </DropdownMenuItem>
-          </div>
+          <DropdownMenuItem onClick={ifPaid(() => setJoining((j) => ({ open: true, session: j.session + 1 })))}>
+            <UsersIcon />
+            {t("Join Itinerary")}
+          </DropdownMenuItem>
           {/* Only the host can invite. */}
           {!guest && (
-            <div title={paid}>
-              <DropdownMenuItem disabled={!canShare} onClick={() => setSending((s) => ({ open: true, session: s.session + 1 }))}>
-                <SendIcon />
-                {t("Send itinerary")}
-              </DropdownMenuItem>
-            </div>
+            <DropdownMenuItem onClick={ifPaid(() => setSending((s) => ({ open: true, session: s.session + 1 })))}>
+              <SendIcon />
+              {t("Send Itinerary")}
+            </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setNaming((n) => ({ open: true, rename: true, session: n.session + 1 }))}>
             <PencilIcon />
-            {t("Rename itinerary")}
+            {t("Rename Itinerary")}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => fileRef.current?.click()}>
             <UploadIcon />
-            {t("Import itinerary")}
+            {t("Import Itinerary")}
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={isEmpty}
@@ -137,11 +146,17 @@ export function AdvancedMenu({ store, itineraries }: { store: TravelStore; itine
             }}
           >
             <DownloadIcon />
-            {t("Export itinerary")}
+            {t("Export Itinerary")}
           </DropdownMenuItem>
+          {isHost(library) && (
+            <DropdownMenuItem onClick={() => (othersIn ? setStopping(true) : void stop())}>
+              <UserIcon />
+              {t("Stop Sharing")}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem variant="destructive" disabled={none && !guest} onClick={() => setDeleting(true)}>
             {guest ? <LogOutIcon /> : <Trash2Icon />}
-            {t(guest ? "Leave itinerary" : "Delete itinerary")}
+            {t(guest ? "Leave Itinerary" : "Delete Itinerary")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -175,6 +190,15 @@ export function AdvancedMenu({ store, itineraries }: { store: TravelStore; itine
         description={t(guest ? "The others keep it. You need a new invitation to come back." : "It's permanent!")}
         {...(guest && { confirmLabel: t("Leave") })}
         onConfirm={() => onDelete()}
+      />
+
+      <ConfirmDialog
+        open={stopping}
+        onOpenChange={setStopping}
+        title={t("Stop sharing “{name}”?", { name: currentName })}
+        description={t("Everyone else loses it. You keep it with all changes.")}
+        confirmLabel={t("Stop Sharing")}
+        onConfirm={() => void stop()}
       />
 
       <JoinDialog key={`join-${joining.session}`} open={joining.open} onOpenChange={(open) => setJoining((j) => ({ ...j, open }))} onJoin={onJoin} />
