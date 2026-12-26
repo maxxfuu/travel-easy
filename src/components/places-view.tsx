@@ -135,7 +135,7 @@ export function PlacesView({
                 type="button"
                 onClick={() => toggle(category.id)}
                 aria-expanded={!isCollapsed}
-                title={t(isCollapsed ? "Show places" : "Hide places")}
+                title={t(isCollapsed ? "Show Places" : "Hide Places")}
               />
             ) : (
               <div />
@@ -160,7 +160,7 @@ export function PlacesView({
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onClick={() => onDeleteCategory(category)}>
               <Trash2Icon />
-              {t("Delete category")}
+              {t("Delete Category")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -233,11 +233,11 @@ export function PlacesView({
                         <>
                           <DropdownMenuItem disabled={i === 0} onClick={() => store.placeBefore(p.id, category.id, items[i - 1].id)}>
                             <ArrowUpIcon />
-                            {t("Move up")}
+                            {t("Move Up")}
                           </DropdownMenuItem>
                           <DropdownMenuItem disabled={i === items.length - 1} onClick={() => store.placeBefore(p.id, category.id, items[i + 2]?.id ?? null)}>
                             <ArrowDownIcon />
-                            {t("Move down")}
+                            {t("Move Down")}
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                         </>
@@ -252,7 +252,7 @@ export function PlacesView({
                         }}
                       >
                         <Trash2Icon />
-                        {t("Delete place")}
+                        {t("Delete Place")}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>

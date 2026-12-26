@@ -1,4 +1,4 @@
-import type { Access, ApiError, Config, CreateItinerary, ErrorCode, FoundPerson, FullItinerary, Invitation, InvitationList, ItineraryList, ItineraryVersion, JoinCode, Me, MemberList, PageLink, StartCheckout, UpdateMe, UpdateSettings } from "@shared/api"
+import type { Access, ApiError, Config, CreateItinerary, ErrorCode, FoundPerson, FullItinerary, Invitation, InvitationList, ItineraryList, ItineraryVersion, JoinCode, Me, MemberList, PageLink, StartCheckout, UpdateMe, UpdateSettings, Whom } from "@shared/api"
 import type { z } from "zod"
 import { getLang, msg, t, tr, type Message } from "./i18n"
 
@@ -95,8 +95,8 @@ export const deleteAvatar = () => request("DELETE", "/me/avatar")
 
 export const getInvitations = () => request<InvitationList>("GET", "/invitations")
 /** Whose account has this email address, if anyone's. */
-export const findPerson = (email: string) => request<FoundPerson>("POST", "/invitations/find", { email })
-export const sendInvitation = (itineraryId: string, email: string) => request("POST", "/invitations", { itineraryId, email })
+export const findPerson = (whom: Whom) => request<FoundPerson>("POST", "/invitations/find", whom)
+export const sendInvitation = (itineraryId: string, whom: Whom) => request("POST", "/invitations", { itineraryId, ...whom })
 /** The open code for an itinerary, or a new one. */
 export const makeCode = (itineraryId: string) => request<JoinCode>("POST", "/invitations/code", { itineraryId })
 export const lookAtCode = (code: string) => request<Invitation>("POST", "/invitations/code/look", { code })
@@ -106,6 +106,7 @@ export const acceptInvitation = (id: string) => request("POST", `/invitations/${
 
 /** Says that they have this itinerary open, and answers with everyone in it. */
 export const getVersion = (id: string) => request<ItineraryVersion>("GET", `/itineraries/${id}/version`)
+export const removePeople = (id: string) => request("DELETE", `/itineraries/${id}/people`)
 export const sayHere = (id: string) => request<MemberList>("POST", `/itineraries/${id}/here`)
 
 export const getItineraries = () => request<ItineraryList>("GET", "/itineraries")

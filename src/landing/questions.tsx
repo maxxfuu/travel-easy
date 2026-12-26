@@ -22,7 +22,7 @@ const QUESTIONS = [
   { ask: msg("What's the difference between Plus and Premium?"), answer: msg("Both save your trips. Plus has a limit on how much you can ask Sky, and Premium has no limits.") },
   { ask: msg("What happens when I reach the limit on Plus?"), answer: msg("Sky takes a break until your limit resets. Your trip stays saved, and you can keep planning on the map.") },
   { ask: msg("How does annual billing work?"), answer: msg("You pay once a year, for the price of ten months instead of twelve.") },
-  { ask: msg("How do I cancel?"), answer: msg("Open your profile and press Manage subscription. You keep your plan until the end of the time you paid for.") },
+  { ask: msg("How do I cancel?"), answer: msg("Open your profile and press Manage Subscription. You keep your plan until the end of the time you paid for.") },
   { ask: msg("Where can I use SkyHop?"), answer: msg("In your browser, on a computer or a phone. An app for Mac is coming soon.") },
 ]
 
@@ -35,7 +35,7 @@ export function Questions({ className }: { className?: string }) {
     <section data-part="questions" className={cn("outline-none", className)}>
       <Cascade className="grid gap-8 md:grid-cols-[1fr_1.7fr] md:gap-12">
         <div>
-          <motion.h2 variants={step} className="text-3xl font-bold tracking-tighter text-balance sm:text-4xl">{t("Frequently asked questions")}</motion.h2>
+          <motion.h2 variants={step} className="text-3xl font-bold tracking-tighter text-balance sm:text-4xl">{t("Frequently Asked Questions")}</motion.h2>
           <motion.a variants={step} href="mailto:support@skyhop.now" className="mt-5 inline-flex items-center gap-1.5 rounded-sm text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
             {t("Ask something else")} <ArrowUpRightIcon className="size-4" />
           </motion.a>

@@ -35,7 +35,7 @@ export function SearchPanel({
 }: {
   categories: Category[]
   days: Day[]
-  /** Days pre-ticked in "Add to day" (the day currently shown, if any). */
+  /** Days pre-ticked in "Add To Day" (the day currently shown, if any). */
   defaultDayIds: string[]
   candidate: Candidate | null
   onCandidateChange: (c: Candidate | null) => void
@@ -198,7 +198,7 @@ export function SearchPanel({
             <button
               type="button"
               onClick={reset}
-              aria-label={t("Clear search")}
+              aria-label={t("Clear Search")}
               className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-0.5 after:absolute after:-inset-2 text-muted-foreground hover:text-foreground"
             >
               <XIcon className="size-5" />
@@ -224,7 +224,7 @@ export function SearchPanel({
                 variant="ghost"
                 size="icon-xs"
                 className="-ml-1 shrink-0"
-                aria-label={t("Back to results")}
+                aria-label={t("Back To Results")}
                 onClick={() => onCandidateChange(null)}
               >
                 <ArrowLeftIcon />
@@ -234,7 +234,7 @@ export function SearchPanel({
               <input
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
-                aria-label={t("Place name")}
+                aria-label={t("Place Name")}
                 className="w-full rounded bg-transparent text-sm font-medium outline-none focus:ring-1 focus:ring-ring"
               />
               <p className="line-clamp-2 text-xs text-muted-foreground">{candidate.address}</p>

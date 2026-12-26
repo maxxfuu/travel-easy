@@ -21,8 +21,8 @@ const LOCAL: Record<string, string> = { GB: "GBP", JP: "JPY", CA: "CAD", AU: "AU
 const country = /-([A-Z]{2})\b/.exec(navigator.language)?.[1] ?? "US"
 
 export const PERKS = [
-  ["freeCancellation", "Free cancellation"],
-  ["breakfastIncluded", "Breakfast included"],
+  ["freeCancellation", "Free Cancellation"],
+  ["breakfastIncluded", "Breakfast Included"],
   ["freeWiFi", "Free Wi-Fi"],
   ["kitchen", "Kitchen"],
   ["parking", "Parking"],
@@ -38,7 +38,7 @@ export const RATINGS = [
   [85, "8.5+"],
 ] as const
 
-export const SORTS = { best: "Best match", price: "Lowest price", rating: "Highest rated", near: "Nearest" }
+export const SORTS = { best: "Best Match", price: "Lowest Price", rating: "Highest Rated", near: "Nearest" }
 
 export type StayFilters = {
   currency: string

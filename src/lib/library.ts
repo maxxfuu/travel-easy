@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react"
 import { toast } from "sonner"
 import { FIRST_CATEGORIES, Language, LIMITS, StayFilters, UpdateSettings } from "../../shared/api"
-import type { Access, Display, FullItinerary, ItinerarySummary, Settings, Trip } from "@shared/api"
+import type { Access, Display, FullItinerary, ItinerarySummary, Settings, Trip, Whom } from "@shared/api"
 import type { z } from "zod"
-import { acceptInvitation, ApiRequestError, createItinerary as sendItinerary, errorText, getItineraries, getItinerary, getMe, getVersion, joinWithCode, makeCode, sendInvitation, updateMe, updateSettings, uploadAvatar } from "./api"
+import { acceptInvitation, ApiRequestError, createItinerary as sendItinerary, errorText, getItineraries, getItinerary, getMe, getVersion, joinWithCode, makeCode, removePeople, sendInvitation, updateMe, updateSettings, uploadAvatar } from "./api"
 import { applyChange, cleanItineraryName, downloadItinerary, newItinerary, toTrip, type Itinerary } from "./itinerary"
 import { defaultName, getLang, msg, setLang, t, type Lang } from "./i18n"
 import { lookAgain } from "./presence"
@@ -60,6 +60,7 @@ export const nameOr = (name: string | null) => name ?? t("My itinerary")
 export const nameOf = ({ currentId, items }: Library) => nameOr(items.find((i) => i.id === currentId)?.name ?? null)
 
 /** Someone else's, which they joined. */
+export const isHost = ({ currentId, items }: Library) => items.find((i) => i.id === currentId)?.role === "host"
 export const isGuest = ({ currentId, items }: Library) => items.find((i) => i.id === currentId)?.role === "guest"
 
 /** What the sidebar is headed: the open itinerary's name, or an invitation when starting fresh. */
@@ -294,7 +295,7 @@ export async function refresh() {
     if (changes.length || data.trip.id !== id) return
     const found = list.itineraries.find((i) => i.id === id)
     if (!found) {
-      toast.warning(t("This itinerary was deleted somewhere else"))
+      toast.warning(t(isGuest(data.library) ? "The host stopped sharing this itinerary" : "This itinerary was deleted somewhere else"))
       return await load(data.settings, data.access)
     }
     const fresh = found.updatedAt === updatedAt ? null : await fetchTrip(id)
@@ -406,10 +407,10 @@ export async function joinItinerary(id: string, code?: string) {
 }
 
 /** Invites someone to the open itinerary. It has to be saved first: it may have been made just now. */
-export async function inviteTo(email: string) {
+export async function inviteTo(whom: Whom) {
   const { id } = data!.trip
   if (box === prefs) await box.settle(4000)
-  await sendInvitation(id, email)
+  await sendInvitation(id, whom)
   becomeGroup(id)
 }
 
@@ -424,9 +425,20 @@ export async function getCode() {
 
 /** From the first invitation or code on, before anyone joins. */
 function becomeGroup(id: string) {
-  const { library } = data!
-  set({ library: { ...library, items: library.items.map((i) => (i.id === id ? { ...i, role: "host" } : i)) } })
+  setRole(id, "host")
   lookAgain()
+}
+
+function setRole(id: string, role?: "host") {
+  const { library } = data!
+  set({ library: { ...library, items: library.items.map((i) => (i.id === id ? { ...i, role } : i)) } })
+}
+
+/** Makes the open itinerary only theirs again: everyone else is out. */
+export async function stopSharing() {
+  const { id } = data!.trip
+  await removePeople(id)
+  setRole(id)
 }
 
 /** Opens a new itinerary. A blank one it leaves behind is deleted. */

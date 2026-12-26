@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, max, sql } from "drizzle-orm"
+import { and, asc, count, eq, inArray, max, ne, sql } from "drizzle-orm"
 import { Hono, type Context } from "hono"
 import {
   ApplyRoute,
@@ -27,7 +27,7 @@ import {
   type MemberList,
 } from "../../shared/api.js"
 import type { Tx } from "../db/client.js"
-import { category, day, dayStop, itinerary, member, place, presence, travelLeg, userSettings } from "../db/schema.js"
+import { category, day, dayStop, itinerary, joinCode, member, place, presence, travelLeg, userSettings } from "../db/schema.js"
 import { ApiFailure, body, notFound, type Env } from "../http.js"
 import { peopleIn, theirs } from "../members.js"
 import { lockUser } from "../session.js"
@@ -292,6 +292,22 @@ itineraries.delete("/:id", async (c) => {
     return currentIdOf(tx, userId)
   })
   return c.json({ currentId })
+})
+
+/** Makes it only the host's again: everyone else is out, with those invited and the code. Doing it again changes nothing. */
+itineraries.delete("/:id/people", async (c) => {
+  const id = param(c, "id")
+  const hostId = c.var.user.id
+  await c.var.db.transaction(async (tx) => {
+    // Joining locks it too, so nobody gets in meanwhile.
+    const [row] = await tx.select({ id: itinerary.id }).from(itinerary).where(and(eq(itinerary.id, id), eq(itinerary.userId, hostId))).for("update")
+    if (!row) throw notFound("itinerary")
+    await tx.delete(joinCode).where(eq(joinCode.itineraryId, id))
+    await tx.delete(member).where(eq(member.itineraryId, id))
+    await tx.delete(presence).where(eq(presence.itineraryId, id))
+    await tx.update(userSettings).set({ currentItineraryId: null }).where(and(eq(userSettings.currentItineraryId, id), ne(userSettings.userId, hostId)))
+  })
+  return c.body(null, 204)
 })
 
 /** Asked every few seconds by everyone who has a shared one open, so it reads as little as possible. */

@@ -9,7 +9,7 @@ export function MetricsNotice() {
   if (!asking) return null
   return (
     <section
-      aria-label={t("Privacy choices")}
+      aria-label={t("Privacy Choices")}
       className="fixed inset-x-3 bottom-3 z-50 grid gap-3 rounded-2xl border border-border bg-popover p-4 text-popover-foreground shadow-lg transition-[opacity,translate] duration-300 ease-out sm:right-auto sm:left-4 sm:bottom-4 sm:w-90 starting:translate-y-3 starting:opacity-0 motion-reduce:starting:translate-y-0"
     >
       <p className="text-sm text-pretty">

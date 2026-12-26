@@ -156,11 +156,11 @@ export async function accessOf(db: Db, who: Person): Promise<Access> {
 
 /**
  * Lets only plans that save change trips. Reading and deleting whole ones always works, so nobody loses what they saved
- * before their plan ended. So does declining an invitation, which would otherwise stay for good. Everything else is refused, also what's added here later.
+ * before their plan ended. So does declining an invitation, which would otherwise stay for good, and a host who stops sharing. Everything else is refused, also what's added here later.
  */
 export const requireSaving = createMiddleware<Env>(async (c, next) => {
   const { method, path } = c.req
-  const isAllowed = method === "GET" || method === "HEAD" || (method === "DELETE" && /^\/api\/(itineraries|invitations)\/[^/]+$/.test(path))
+  const isAllowed = method === "GET" || method === "HEAD" || (method === "DELETE" && /^\/api\/(itineraries\/[^/]+(\/people)?|invitations\/[^/]+)$/.test(path))
   if (!isAllowed && !(await rulesFor(c.var.db, c.var.user.id)).saves) throw new ApiFailure("plan_required", NO_SAVING)
   await next()
 })

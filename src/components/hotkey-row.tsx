@@ -7,9 +7,9 @@ import { msg, t, type Message } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 export const HOTKEY_NAMES: Record<Action, Message> = {
-  sidebar: msg("Show or hide the sidebar"),
-  previous: msg("Previous stop"),
-  next: msg("Next stop"),
+  sidebar: msg("Show Or Hide The Sidebar"),
+  previous: msg("Previous Stop"),
+  next: msg("Next Stop"),
 }
 
 /** A shortcut, and a button that takes the next keys pressed as the new one. */

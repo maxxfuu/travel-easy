@@ -28,13 +28,13 @@ export function ChatHistory({ sky, onOpenChange, onPick }: { sky: SkyState; onOp
   }
   return (
     <Popover open={open} onOpenChange={change}>
-      <PromptInputAction tooltip={t("Past chats")}>
-        <PopoverTrigger render={<Button variant="outline" size="icon" className="chat-past rounded-full pointer-coarse:size-10" aria-label={t("Past chats")} />}>
+      <PromptInputAction tooltip={t("Past Chats")}>
+        <PopoverTrigger render={<Button variant="outline" size="icon" className="chat-past rounded-full pointer-coarse:size-10" aria-label={t("Past Chats")} />}>
           <HistoryIcon />
         </PopoverTrigger>
       </PromptInputAction>
       {/* A press in here isn't one on the box, which would start writing. */}
-      <PopoverContent side="top" sideOffset={8} className="max-h-[min(22rem,var(--available-height))] w-80 p-1" aria-label={t("Past chats")} finalFocus={() => !picked.current} onClick={(e) => e.stopPropagation()}>
+      <PopoverContent side="top" sideOffset={8} className="max-h-[min(22rem,var(--available-height))] w-80 p-1" aria-label={t("Past Chats")} finalFocus={() => !picked.current} onClick={(e) => e.stopPropagation()}>
         <ChatList
           sky={sky}
           onPick={(id) => {
@@ -52,9 +52,9 @@ export function ChatHistory({ sky, onOpenChange, onPick }: { sky: SkyState; onOp
 function ChatList({ sky, onPick }: { sky: SkyState; onPick: (id: string) => void }) {
   const [chats, setChats] = useState(sky.pastChats)
   const remove = (chat: Chat) => {
-    const undo = sky.deleteChat(chat.id)
+    sky.deleteChat(chat.id)
     setChats(sky.pastChats())
-    toast.success(t("Chat deleted"), { id: "chat-deleted", action: { label: t("Undo"), onClick: undo } })
+    toast.success(t("Chat deleted"), { id: "chat-deleted" })
   }
   if (chats.length === 0) return <p className="px-2 py-3 text-center text-xs text-muted-foreground">{t("No past chats yet")}</p>
   return (

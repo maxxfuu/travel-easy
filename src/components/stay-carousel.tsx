@@ -53,8 +53,8 @@ export function StayCarousel({
       date={region.checkIn && region.checkOut ? `${formatDayDate(region.checkIn)} – ${formatDayDate(region.checkOut)}` : undefined}
       status={t("Area {i} of {n}", { i: at + 1, n: regions.length })}
       activeIndex={index}
-      previous={{ label: t("Previous area"), onClick: regionStep(-1) }}
-      next={{ label: t("Next area"), onClick: regionStep(1) }}
+      previous={{ label: t("Previous Area"), onClick: regionStep(-1) }}
+      next={{ label: t("Next Area"), onClick: regionStep(1) }}
       onArrow={goStay}
     >
       <HomesCard region={region} />
@@ -107,8 +107,8 @@ function describe({ rating, reviews, amenities, deals }: Stay) {
   const perks = deals?.[0]?.perks ?? []
   return [
     rating && (reviews ? t("{rating}/10 from {n} reviews", { rating: rating.toFixed(1), n: reviews.toLocaleString(locale()) }) : t("{rating}/10", { rating: rating.toFixed(1) })),
-    perks.includes("freeCancellation") && t("Free cancellation"),
-    perks.includes("breakfastIncluded") && t("Breakfast included"),
+    perks.includes("freeCancellation") && t("Free Cancellation"),
+    perks.includes("breakfastIncluded") && t("Breakfast Included"),
     amenities,
   ]
     .filter(Boolean)
@@ -182,7 +182,7 @@ function StayCard({
               aria-label={t(deal ? "View the deal for {name} on trivago" : "Prices for {name} on Google Hotels", { name: stay.name })}
               className={CHIP_BUTTON}
             >
-              {t(deal ? "View deal" : "Prices")}
+              {t(deal ? "View Deal" : "Prices")}
               <ExternalLinkIcon />
             </a>
             <button type="button" disabled={saved} onClick={onSave} aria-label={t(saved ? "{name} is saved" : "Save {name}", { name: stay.name })} className={CHIP_BUTTON}>

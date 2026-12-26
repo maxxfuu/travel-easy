@@ -73,7 +73,7 @@ export function Demo() {
           variant="ghost"
           size="icon"
           className="rounded-full"
-          aria-label={say("Restart demo")}
+          aria-label={say("Restart Demo")}
           onClick={() => {
             seek(0)
             play()
@@ -295,7 +295,7 @@ function Export({ s }: { s: number }) {
     <>
       <div data-show={(s > 700 && s < 1900) || undefined} className={cn("absolute bottom-[52px] left-3 z-20 w-[200px] rounded-xl p-1.5", PANEL, FADE)}>
         <span className={cn("flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors", s > 1300 && PICKED)}>
-          <DownloadIcon className="size-4 text-primary" /> {say("Export itinerary")}
+          <DownloadIcon className="size-4 text-primary" /> {say("Export Itinerary")}
         </span>
       </div>
       {s < 2200 && <Cursor x={s < 200 ? 330 : 120} y={s < 200 ? 440 : s < 900 ? 572 : 528} />}

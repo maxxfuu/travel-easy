@@ -12,7 +12,7 @@ import type { TravelStore } from "@/lib/store"
 import type { Category, Place } from "@/lib/types"
 import { getLang, t } from "@/lib/i18n"
 
-/** "Add to day", "Move to category", "Meal" (food places), "Notes" and "Open in Google Maps" — shared by the Places and Days views. */
+/** "Add To Day", "Move To Category", "Meal" (food places), "Notes" and "Open In Google Maps" — shared by the Places and Days views. */
 export function PlaceMenuItems({
   place,
   store,
@@ -29,7 +29,7 @@ export function PlaceMenuItems({
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
           <CalendarPlusIcon />
-          {t("Add to day")}
+          {t("Add To Day")}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="w-48">
           {store.days.length === 0 && (
@@ -52,7 +52,7 @@ export function PlaceMenuItems({
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
           <FolderInputIcon />
-          {t("Move to category")}
+          {t("Move To Category")}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="w-44">
           {store.categories
@@ -87,13 +87,13 @@ export function PlaceMenuItems({
         place.categoryId !== "stays" && (
           <DropdownMenuItem onClick={() => store.updatePlace(place.id, { meal: place.meal === "night" ? undefined : "night" })}>
             <MartiniIcon />
-            {t(place.meal === "night" ? "Not a night out" : "Mark as a night out")}
+            {t(place.meal === "night" ? "Not A Night Out" : "Mark As A Night Out")}
           </DropdownMenuItem>
         )
       )}
       <DropdownMenuItem onClick={() => store.updatePlace(place.id, { booking: place.booking === "needed" ? "done" : place.booking === "done" ? undefined : "needed" })}>
         {place.booking === "needed" ? <CalendarCheckIcon /> : <CalendarClockIcon />}
-        {t(place.booking === "needed" ? "Mark as reserved" : place.booking === "done" ? "No reservation" : "Needs a reservation")}
+        {t(place.booking === "needed" ? "Mark As Reserved" : place.booking === "done" ? "No Reservation" : "Needs A Reservation")}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={() => onEditNotes(place.id)}>
         <NotebookPenIcon />
@@ -105,7 +105,7 @@ export function PlaceMenuItems({
         }
       >
         <GoogleMapsLogo />
-        {t("Open in Google Maps")}
+        {t("Open In Google Maps")}
       </DropdownMenuItem>
       {isFoodCategory(store.categories.find((c) => c.id === place.categoryId)) && (
         <DropdownMenuItem

@@ -33,7 +33,7 @@ export function StayChips({ stay }: { stay: StayState }) {
   const cities = citiesOf(stay.regions)
   if (cities.length < 2) return null
   return (
-    <FilterChips label={t("Show city on map")}>
+    <FilterChips label={t("Show City On Map")}>
       {cities.map((c) => (
         <FilterChip key={c.id} active={stay.region?.base === c.id} onClick={() => stay.selectRegion(c.regions[0].id)} count={c.regions.length}>
           {c.name}
@@ -166,7 +166,7 @@ export function StayView({ places, stay, onSave }: { places: Place[]; stay: Stay
       <SidebarGroup key={city.id}>
         <SidebarGroupLabel
           render={
-            <button type="button" onClick={() => toggle(city.id)} aria-expanded={!isCollapsed} title={t(isCollapsed ? "Show areas" : "Hide areas")} />
+            <button type="button" onClick={() => toggle(city.id)} aria-expanded={!isCollapsed} title={t(isCollapsed ? "Show Areas" : "Hide Areas")} />
           }
           className={cn("h-auto gap-2 py-1 text-left", COLLAPSE_TITLE)}
         >
@@ -296,7 +296,7 @@ function AddStay({ stay, saved, onSave }: { stay: Stay; saved: boolean; onSave: 
       // Not `disabled`, which would drop the keyboard's place in the list.
       aria-disabled={saved}
       aria-label={t(saved ? "{name} is in your itinerary" : "Add {name} to your itinerary", { name: stay.name })}
-      title={t(saved ? "In your itinerary" : "Add to itinerary")}
+      title={t(saved ? "In your itinerary" : "Add To Itinerary")}
       onClick={() => !saved && onSave(stay)}
       className={cn(
         "absolute top-1/2 right-1.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border outline-none transition-[color,background-color,border-color,scale] duration-150 after:absolute after:-inset-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4",
@@ -365,7 +365,7 @@ export function StayFooter({ places, stay }: { places: Place[]; stay: StayState 
       onClick={suggest}
     >
       {busy ? <Loader2Icon className="animate-spin" /> : <HouseIcon />}
-      {t(regions && !busy ? "Suggest again" : "Suggest where to stay")}
+      {t(regions && !busy ? "Suggest Again" : "Suggest Where To Stay")}
     </Button>
   )
 }

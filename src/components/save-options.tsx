@@ -29,7 +29,7 @@ export function SaveOptions({
       {days.length > 0 && (
         <div className="grid gap-1.5">
           <span className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase">
-            {t("Add to day")} <span className="normal-case">{t("(optional)")}</span>
+            {t("Add To Day")} <span className="normal-case">{t("(optional)")}</span>
           </span>
           <div className="flex flex-wrap gap-1.5">
             {days.map((d) => {
@@ -53,7 +53,7 @@ export function SaveOptions({
         </div>
       )}
       <div className="grid gap-1.5">
-        <span className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase">{t("Save to category")}</span>
+        <span className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase">{t("Save To Category")}</span>
         <div className="flex flex-wrap gap-1.5">
           {categories.map((c) => (
             <Button key={c.id} size="sm" variant="outline" disabled={disabled} focusableWhenDisabled onClick={() => onSave(c.id, dayIds)}>

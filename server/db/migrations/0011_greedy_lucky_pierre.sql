@@ -1,0 +1,2 @@
+ALTER TABLE "user" ADD COLUMN "public_id" text DEFAULT upper(left(gen_random_uuid()::text, 8)) NOT NULL;--> statement-breakpoint
+ALTER TABLE "user" ADD CONSTRAINT "user_public_id_unique" UNIQUE("public_id");
