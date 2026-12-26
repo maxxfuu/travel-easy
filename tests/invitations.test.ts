@@ -173,6 +173,27 @@ test("only the host can stop sharing, and then everyone else is out", async () =
   expect(contents(await read(host, id))).toEqual(before)
 })
 
+test("the host's app hears that it's alone again, however the others went", async () => {
+  const version = async () => (await ok<ItineraryVersion>(host.get(`/itineraries/${id}/version`))).updatedAt
+  const alone = async (how: () => Promise<unknown>) => {
+    const before = await version()
+    await how()
+    expect((await version()) > before).toBe(true)
+    expect((await list(host)).itineraries[0].role).toBeUndefined()
+  }
+  await gone(invite(guest))
+  await alone(() => gone(guest.del(`/invitations/${id}`)))
+  await gone(invite(guest))
+  await gone(accept(guest))
+  await alone(() => ok(guest.del(`/itineraries/${id}`)))
+  await gone(invite(guest))
+  await alone(() => gone(host.del(`/itineraries/${id}/people`)))
+  // One that isn't theirs, or that they already declined, moves nothing.
+  const before = await version()
+  await gone(guest.del(`/invitations/${id}`))
+  expect(await version()).toBe(before)
+})
+
 test("an invitation can be declined, but not one that was accepted or is someone else's", async () => {
   const other = await signUp(t)
   await gone(invite(guest))

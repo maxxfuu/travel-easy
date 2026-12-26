@@ -119,7 +119,7 @@ export const zh = {
   "Everyone else loses it. You keep it with all changes.": "其他人將無法再使用，你會保留行程和所有變更。",
   "Only you have this itinerary now": "現在只有你能使用這個行程",
   "Couldn't stop sharing": "無法停止共享",
-  "The host stopped sharing this itinerary": "主辦人已停止共享這個行程",
+  "You're not in this itinerary anymore": "你已不在這個行程中",
   "Leave Itinerary": "離開行程",
   "Are you sure you want to leave “{name}”?": "確定要離開「{name}」嗎？",
   "The others keep it. You need a new invitation to come back.": "其他人仍會保留這個行程。要再加入，需要新的邀請。",

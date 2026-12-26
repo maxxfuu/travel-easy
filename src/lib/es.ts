@@ -120,7 +120,7 @@ export const es: Record<keyof typeof zh, string> = {
   "Everyone else loses it. You keep it with all changes.": "Los demás lo pierden. Tú lo conservas con todos los cambios.",
   "Only you have this itinerary now": "Ahora solo tú tienes este itinerario",
   "Couldn't stop sharing": "No se pudo dejar de compartir",
-  "The host stopped sharing this itinerary": "El anfitrión dejó de compartir este itinerario",
+  "You're not in this itinerary anymore": "Ya no estás en este itinerario",
   "Leave Itinerary": "Salir del itinerario",
   "Are you sure you want to leave “{name}”?": "¿Seguro que quieres salir de «{name}»?",
   "The others keep it. You need a new invitation to come back.": "Los demás lo conservan. Necesitas otra invitación para volver.",
