@@ -11,7 +11,8 @@ import { PromptInput, PromptInputAction, PromptInputActions, PromptInputTextarea
 import type { SkyState } from "@/hooks/use-sky"
 import { errorText } from "@/lib/api"
 import { ACCEPT } from "@/lib/chat-files"
-import { t, tr, useLang } from "@/lib/i18n"
+import { msg, t, tr, useLang } from "@/lib/i18n"
+import { onTouch } from "@/lib/keyboard"
 import { stillness } from "@/lib/look"
 import { isWelcome, setWelcome } from "@/lib/starter"
 
@@ -25,6 +26,8 @@ const CLOSE_MS = 250
 const WELCOME_MS = 1200
 /** The card of a spot on the map, which belongs to the answer. */
 const CARD = "[data-spot-card], .leaflet-popup, .gm-style-iw-c"
+/** Asked with one press, as writing on a phone hides half the map. */
+const IDEAS = [msg("Where do the locals eat?"), msg("What's popular right now?"), msg("What shouldn't I miss?")]
 
 /**
  * A half circle rising from the bottom edge of the map, that grows into a box for writing to Sky, the AI.
@@ -75,6 +78,8 @@ export function ChatButton({ sky }: { sky: SkyState }) {
   }, [open])
 
   const write = () => content.current?.querySelector("textarea")?.focus({ preventScroll: true })
+  /** Stays in the box without bringing up a phone's keyboard. */
+  const rest = () => content.current?.focus({ preventScroll: true })
   // Someone who came for a place on the landing page finds it open, as if they had pressed it.
   useEffect(() => {
     if (!isWelcome()) return
@@ -82,7 +87,7 @@ export function ChatButton({ sky }: { sky: SkyState }) {
       setWelcome(false)
       flushSync(() => setOpen(true))
       // A phone's keyboard would cover the trip.
-      if (matchMedia("(pointer: fine)").matches) write()
+      if (!onTouch()) write()
     }, WELCOME_MS)
     return () => clearTimeout(timer)
   }, [])
@@ -119,12 +124,16 @@ export function ChatButton({ sky }: { sky: SkyState }) {
     )
     setText("")
     files.forEach(remove)
+    // On a phone the keyboard goes, so the answer and the map show.
+    if (onTouch()) rest()
   }
+  const idle = sky.turns.length === 0 && !text && files.length === 0 && !working
 
   return (
     <div
       ref={root}
       data-open={open || undefined}
+      data-rides-keyboard
       className="map-chat"
       onPointerEnter={(e) => e.pointerType === "mouse" && later(true, OPEN_MS)}
       onPointerLeave={(e) => e.pointerType === "mouse" && later(false, CLOSE_MS)}
@@ -141,7 +150,7 @@ export function ChatButton({ sky }: { sky: SkyState }) {
     >
       <div className="chat-shape">
         <div className="chat-clip">
-          <div ref={content} inert={!open} className="chat-content">
+          <div ref={content} tabIndex={-1} inert={!open} className="chat-content outline-none">
             <SkyChat
               sky={{
                 ...sky,
@@ -155,7 +164,25 @@ export function ChatButton({ sky }: { sky: SkyState }) {
                 },
               }}
             />
-            <PromptInput value={text} onValueChange={setText} onSubmit={() => void send()} maxHeight={160} className="rounded-none border-0 bg-transparent shadow-none">
+            {idle && (
+              <ul aria-label={t("Ideas to ask")} className="chat-ideas hidden gap-1.5 overflow-x-auto px-3 pt-3 pointer-coarse:flex">
+                {IDEAS.map((idea) => (
+                  <li key={idea} className="shrink-0">
+                    <button
+                      type="button"
+                      className="rounded-full border border-border px-3 py-2 text-xs whitespace-nowrap outline-none transition-colors duration-150 active:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+                      onClick={() => {
+                        void sky.ask(t(idea), [], [])
+                        rest()
+                      }}
+                    >
+                      {t(idea)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <PromptInput value={text} onValueChange={setText} onSubmit={() => void send()} maxHeight={160} className="chat-row rounded-none border-0 bg-transparent shadow-none">
               <ChatFiles
                 files={files}
                 onRemove={(gone) => {
@@ -163,12 +190,18 @@ export function ChatButton({ sky }: { sky: SkyState }) {
                   write()
                 }}
               />
-              <div className="relative">
+              <div className="chat-field relative">
                 <PromptInputTextarea aria-label={t("Message Sky")} className="px-2 py-2 max-sm:min-h-14 md:text-sm dark:bg-transparent" />
                 {open && !text && <TypedHints key={lang} />}
+                {/* A phone's one row has no room for those. */}
+                {!text && (
+                  <span aria-hidden className="chat-ask pointer-events-none absolute inset-x-2 top-2 truncate text-muted-foreground">
+                    {t("Ask Sky")}
+                  </span>
+                )}
               </div>
-              <PromptInputActions className="justify-between pt-1">
-                <div className="flex gap-1">
+              <PromptInputActions className="chat-actions justify-between pt-1">
+                <div className="chat-tools flex gap-1">
                   <input
                     ref={picker}
                     type="file"
@@ -185,7 +218,7 @@ export function ChatButton({ sky }: { sky: SkyState }) {
                     <Button
                       variant="outline"
                       size="icon"
-                      className="rounded-full pointer-coarse:size-10"
+                      className="chat-plus rounded-full pointer-coarse:size-10"
                       aria-label={t("Add images and files")}
                       onClick={() => {
                         // Keeps the box open while choosing, and ready for writing after.
@@ -205,7 +238,7 @@ export function ChatButton({ sky }: { sky: SkyState }) {
                     onPick={() => {
                       clearTimeout(timer.current)
                       // On phones that would bring up the keyboard, over what they came to read.
-                      if (matchMedia("(pointer: fine)").matches) write()
+                      if (!onTouch()) write()
                     }}
                   />
                 </div>
@@ -226,9 +259,10 @@ export function ChatButton({ sky }: { sky: SkyState }) {
             className="chat-button"
             onClick={() => {
               clearTimeout(timer.current)
-              // Right away, or phones don't bring up the keyboard.
               flushSync(() => setOpen(true))
-              write()
+              // A phone's keyboard only comes when they press where the text goes. Until then the map shows.
+              if (onTouch()) rest()
+              else write()
             }}
           >
             {working ? <Loader2Icon className="size-4.5 animate-spin motion-reduce:animate-none" /> : <SparklesIcon className="size-4.5" />}
@@ -296,7 +330,7 @@ function TypedHints() {
     return () => clearTimeout(timer)
   }, [])
   return (
-    <span aria-hidden className="pointer-events-none absolute inset-x-2 top-2 text-sm text-muted-foreground">
+    <span aria-hidden className="chat-hint pointer-events-none absolute inset-x-2 top-2 text-sm text-muted-foreground">
       {shown}
     </span>
   )

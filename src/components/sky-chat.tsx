@@ -24,10 +24,21 @@ export function SkyChat({ sky }: { sky: SkyState }) {
     asked.current = last?.id
     if (following.current && list.current) list.current.scrollTop = list.current.scrollHeight
   }, [last, step])
+  // A phone's keyboard takes room away. The end should still show.
+  const empty = turns.length === 0
+  useLayoutEffect(() => {
+    const el = list.current
+    if (!el) return
+    const observer = new ResizeObserver(() => {
+      if (following.current) el.scrollTop = el.scrollHeight
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [empty])
 
   if (turns.length === 0) return null
   return (
-    <section aria-label={t("Conversation with Sky")} className="border-b border-border text-sm">
+    <section aria-label={t("Conversation with Sky")} className="chat-talk border-b border-border text-sm">
       <div className="flex items-center justify-end gap-2 px-4 pt-2.5 pb-1">
         <h2 className="sr-only">Sky</h2>
         {last?.sample && <span className="rounded-full bg-muted px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">{t("Sample")}</span>}
@@ -41,7 +52,7 @@ export function SkyChat({ sky }: { sky: SkyState }) {
         role="log"
         tabIndex={0}
         aria-label={t("Messages")}
-        className="grid max-h-[min(19rem,36dvh)] gap-4 overflow-y-auto overscroll-contain px-4 pt-1 pb-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        className="chat-log grid gap-4 overflow-y-auto overscroll-contain px-4 pt-1 pb-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
         onScroll={({ currentTarget: el }) => {
           following.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END
         }}
