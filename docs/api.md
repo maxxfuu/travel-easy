@@ -53,6 +53,7 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 | `PUT /itineraries/:id/trip` | `Trip` | `FullItinerary` | Replaces everything inside (import), also the budget: without one there, it has none |
 | `DELETE /itineraries/:id` | | `{ currentId }` | A guest only leaves it; the host deletes it for everyone. If it was open, its neighbour opens. Deleting the last one is allowed: `currentId` is then null and the browser makes a fresh unnamed one. One that is missing or someone else's gives the same 200 with the unchanged `currentId`, and nothing happens |
 | `GET /itineraries/:id/version` | | `ItineraryVersion` | When it last changed. The app asks every 2.5 seconds while a shared one is in view, and loads the itinerary when it moved |
+| `GET /itineraries/:id/live` | | `LiveTicket` | On Premium, or on Plus in a Premium host's trip: where the browser hears at once that it changed, on Supabase's Realtime, and until when. It then asks for the version only every 30 seconds. `live` is null for everyone else, and where that isn't set up |
 | `POST /itineraries/:id/here` | | `MemberList` | They have it open now. Answers with everyone in it, the host first (who also gets those invited, with `isInvited`), and who is active: heard from in the last 35 seconds |
 | `POST /itineraries/:id/categories` | `Category` | 201 `Category` | |
 | `PUT /itineraries/:id/categories` | `ReorderCategories` | `{ categoryIds }` | Any that aren't listed stay, at the end. Any that are gone are skipped |

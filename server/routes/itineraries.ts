@@ -24,12 +24,15 @@ import {
   type ItineraryList,
   type ItinerarySummary,
   type ItineraryVersion,
+  type LiveTicket,
   type MemberList,
 } from "../../shared/api.js"
 import type { Tx } from "../db/client.js"
 import { category, day, dayStop, itinerary, member, place, presence, travelLeg, userSettings } from "../db/schema.js"
-import { ApiFailure, body, notFound, type Env } from "../http.js"
+import { afterwards, ApiFailure, body, notFound, type Env } from "../http.js"
+import { signal, ticketFor } from "../live.js"
 import { peopleIn, theirs } from "../members.js"
+import { hearsAtOnce } from "../plans.js"
 import { lockUser } from "../session.js"
 import { checkRoom, checkTrip, insertLegs, insertStops, insertTrip, loadDays, loadTrip, placeRow, toCategory, toPlace } from "./trip-data.js"
 
@@ -51,11 +54,15 @@ const limitReached = (max: number, what: string) => new ApiFailure("limit_reache
 const reading = <T>(c: Context<Env>, read: (tx: Tx) => Promise<T>) =>
   c.var.db.transaction(read, { isolationLevel: "repeatable read", accessMode: "read only" })
 
+/** The changes that moved the itinerary's version, which the others should hear about. */
+const touched = new WeakSet<Tx>()
+
 /** Runs a change to the itinerary in the address, one at a time, and undoes it if there's no room for it. */
-function changing<T>(c: Context<Env>, change: (tx: Tx, row: Row) => Promise<T>) {
+async function changing<T>(c: Context<Env>, change: (tx: Tx, row: Row) => Promise<T>) {
   const id = param(c, "id")
   const userId = c.var.user.id
-  return c.var.db.transaction(async (tx) => {
+  let moved = false
+  const answer = await c.var.db.transaction(async (tx) => {
     const mine = and(eq(itinerary.id, id), theirs(tx, userId))
     // It takes the host's room, whoever changes it, so everyone waits for the host's other changes.
     const [found] = await tx.select({ hostId: itinerary.userId }).from(itinerary).where(mine)
@@ -65,14 +72,19 @@ function changing<T>(c: Context<Env>, change: (tx: Tx, row: Row) => Promise<T>) 
     if (!row) throw notFound("itinerary")
     const answer = await change(tx, row)
     if (c.req.method !== "DELETE") await checkRoom(tx, row.userId, id)
+    moved = touched.has(tx)
     return answer
   })
+  // Only once it's saved, or they'd load what was there before.
+  if (moved) afterwards(signal(c.var.db, id, userId))
+  return answer
 }
 
 /** Saves that the itinerary changed. Always moves forward, even for two changes in the same millisecond. */
 async function touch(tx: Tx, id: string, fields: Partial<Pick<Row, "name" | "budget">> = {}) {
   const updatedAt = sql`greatest(clock_timestamp(), ${itinerary.updatedAt} + interval '1 millisecond')`
   const [row] = await tx.update(itinerary).set({ ...fields, updatedAt }).where(eq(itinerary.id, id)).returning()
+  touched.add(tx)
   return row
 }
 
@@ -299,6 +311,15 @@ itineraries.get("/:id/version", async (c) => {
   const [row] = await c.var.db.select({ updatedAt: itinerary.updatedAt }).from(itinerary).where(and(eq(itinerary.id, param(c, "id")), theirs(c.var.db, c.var.user.id)))
   if (!row) throw notFound("itinerary")
   return c.json({ updatedAt: row.updatedAt.toISOString() } satisfies ItineraryVersion)
+})
+
+/** How to hear at once that it changed, on Premium or in a Premium host's trip. Everyone else gets null, and goes on asking for the version. */
+itineraries.get("/:id/live", async (c) => {
+  const id = param(c, "id")
+  const [row] = await c.var.db.select({ hostId: itinerary.userId }).from(itinerary).where(and(eq(itinerary.id, id), theirs(c.var.db, c.var.user.id)))
+  if (!row) throw notFound("itinerary")
+  const live = (await hearsAtOnce(c.var.db, c.var.user.id, row.hostId)) ? ticketFor(id) : null
+  return c.json({ live } satisfies LiveTicket)
 })
 
 /** They have it open. Nothing in the trip changes, so `updatedAt` stays. */

@@ -16,6 +16,7 @@
     "@base-ui/react": "^1.10.0",
     "@fontsource-variable/geist": "^5.3.1",
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",
+    "@supabase/realtime-js": "^2.121.0",
     "@tailwindcss/vite": "^4.3.5",
     "@vercel/functions": "^4.0.7",
     "@vis.gl/react-google-maps": "^1.10.2",

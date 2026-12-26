@@ -1,4 +1,4 @@
-import type { Access, ApiError, Config, CreateItinerary, ErrorCode, FoundPerson, FullItinerary, Invitation, InvitationList, ItineraryList, ItineraryVersion, JoinCode, Me, MemberList, PageLink, StartCheckout, UpdateMe, UpdateSettings } from "@shared/api"
+import type { Access, ApiError, Config, CreateItinerary, ErrorCode, FoundPerson, FullItinerary, Invitation, InvitationList, ItineraryList, ItineraryVersion, JoinCode, LiveTicket, Me, MemberList, PageLink, StartCheckout, UpdateMe, UpdateSettings } from "@shared/api"
 import type { z } from "zod"
 import { getLang, msg, t, tr, type Message } from "./i18n"
 
@@ -106,6 +106,7 @@ export const acceptInvitation = (id: string) => request("POST", `/invitations/${
 
 /** Says that they have this itinerary open, and answers with everyone in it. */
 export const getVersion = (id: string) => request<ItineraryVersion>("GET", `/itineraries/${id}/version`)
+export const getLive = (id: string) => request<LiveTicket>("GET", `/itineraries/${id}/live`)
 export const sayHere = (id: string) => request<MemberList>("POST", `/itineraries/${id}/here`)
 
 export const getItineraries = () => request<ItineraryList>("GET", "/itineraries")
