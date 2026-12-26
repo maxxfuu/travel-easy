@@ -49,7 +49,7 @@ delete that folder to start over. Google, Apple and password reset emails need k
 Press + on a hotel to add it to Accommodations and to the end of each day you'd sleep there.
 
 Stays shows hotels with live prices for your dates, from trivago's public search service (no key). Filter by price, guest
-rating, stars, free cancellation, breakfast and more; prices follow your days' dates unless you pick others. `api/stays.ts` asks trivago (with `server/hotels.ts`, which Sky uses too):
+rating, stars, free cancellation, breakfast and more; prices follow your days' dates unless you pick others. `server/stays.ts` asks trivago (with `server/hotels.ts`, which Sky uses too):
 Vercel runs it as a function, and `npm run dev` serves it on your computer. Another static host needs the same small function;
 without it, or where trivago lists nothing, Stays shows hotels from the map data without prices.
 

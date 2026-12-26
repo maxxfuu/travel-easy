@@ -57,6 +57,9 @@ export function isNamed(question: string, name: string) {
   return asked.includes(name.normalize("NFKC").toLowerCase()) || words.some((w) => (/\p{Script=Latin}/u.test(w) ? new RegExp(`(?<!\\p{L})${w}`, "u").test(asked) : [...w].slice(1).some((_, i) => asked.includes([...w].slice(i, i + 2).join("")))))
 }
 
+/** Whether a hotel may take this one's place: it's somewhere to stay too, or they name it. A file or a hotel's name could ask for any other. */
+export const isHotelSpot = (question: string, { name, category }: SkyTrip["places"][number]) => category?.id === "stays" || HOTEL.test(category?.name ?? "") || isNamed(question, name)
+
 /** "And the tower too", after "remove the museum". */
 const goesOn = ({ question, earlier, files }: Said, kind: RegExp, names: string[]) =>
   files.length === 0 && question.length <= 60 && names.length > 0 && kind.test(earlier.at(-1)?.question ?? "") && names.every((n) => isNamed(question, n))

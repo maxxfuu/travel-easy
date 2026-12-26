@@ -49,6 +49,13 @@ export function inbox(email: string) {
   return host === "gmail.com" || host === "googlemail.com" ? `${plain.replaceAll(".", "")}@gmail.com` : `${plain}@${host}`
 }
 
+/** For what everyone shares: accounts are easy to make, so a limit for each doesn't add up to one. */
+export function sharedLimit(what: string, perDay: number, message: string) {
+  return async (db: Db) => {
+    if (!(await countOne(db, { key: `${what}-everyone`, period: today() }, perDay))) throw new ApiFailure("limit_reached", message)
+  }
+}
+
 /** So nobody spends what everyone shares. */
 export function dailyLimit(what: string, perDay: number, message: string) {
   return async (db: Db, userId: string) => {

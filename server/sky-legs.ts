@@ -3,7 +3,7 @@ import { z } from "zod"
 import type { AskSky } from "../shared/api.js"
 import type { Db } from "./db/client.js"
 import { ApiFailure } from "./http.js"
-import { countOne, today } from "./usage.js"
+import { countOne } from "./usage.js"
 
 /**
  * When Sky has the app do something, the same question comes back with the result. That isn't another question, so it
@@ -32,6 +32,7 @@ export async function takePass(db: Db, userId: string, { question, went }: Pick<
   if (given.length !== right.length || !timingSafeEqual(given, right)) throw refused
   const leg = Leg.parse(JSON.parse(Buffer.from(body, "base64url").toString()))
   if (leg.user !== userId || leg.question !== hash("sky-question", question) || leg.until < Date.now()) throw refused
-  if (!(await countOne(db, { key: `sky-leg:${leg.id}:${leg.leg}`, period: today(), userId }, 1))) throw refused
+  // By when the pass ends, not today: it would be good for once more after midnight.
+  if (!(await countOne(db, { key: `sky-leg:${leg.id}:${leg.leg}`, period: new Date(leg.until).toISOString().slice(0, 10), userId }, 1))) throw refused
   return leg
 }

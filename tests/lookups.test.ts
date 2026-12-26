@@ -36,6 +36,21 @@ test("one account can't use up the photo lookups everyone shares", async () => {
   await refused(who.get("/site-photo?url=http://localhost/"), 422)
 })
 
+test("many accounts together can't use up what everyone shares", async () => {
+  vi.stubEnv("NAVITIME_API_KEY", "secret")
+  vi.stubEnv("YELP_API_KEY", "secret")
+  const fetch = vi.fn()
+  vi.stubGlobal("fetch", fetch)
+  const full = [["fares", 100], ["yelp-photos", 3000], ["site-photos", 20_000]] as const
+  for (const [what, count] of full) {
+    const row = { key: `${what}-everyone`, period: new Date().toISOString().slice(0, 10), count }
+    await t.db.insert(usage).values(row).onConflictDoUpdate({ target: [usage.key, usage.period], set: { count } })
+  }
+  for (const path of [TRIP, "/yelp-photo?name=Ramen&lat=35&lng=135", "/site-photo?url=https://example.com"]) await refused(who.get(path), 422)
+  expect(fetch).not.toHaveBeenCalled()
+  await t.db.delete(usage)
+})
+
 describe("GET /fares", () => {
   test("asks for the quickest and the cheapest", async () => {
     vi.stubEnv("NAVITIME_API_KEY", "secret")

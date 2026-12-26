@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { PERKS, SkyTool, type AskSky } from "../shared/api.js"
+import { isHotelSpot } from "./sky-intent.js"
 import { find, type SkyTrip } from "./sky-trip.js"
 
 /**
@@ -56,7 +57,7 @@ const areaIn = (s = "") => /^\s*(a\d+)\b/i.exec(s)?.[1]!.toLowerCase()
 const hotelIn = (s = "") => /^\s*(h\d+)\b/i.exec(s)?.[1]!.toLowerCase()
 
 /** `may`: they asked for a change, so a better route is kept. `mayPut`: they asked for a hotel in the trip. */
-export function toolFor(trip: SkyTrip, use: Use, { may, mayPut }: { may: boolean; mayPut: boolean }): SkyTool | string {
+export function toolFor(trip: SkyTrip, use: Use, { may, mayPut, question }: { may: boolean; mayPut: boolean; question: string }): SkyTool | string {
   const day = use.ref.trim().toLowerCase() === "new" ? trip.days.findLast((d) => d.isNew) : find(trip.days, use.ref)
   const areas = [...new Set((use.areas ?? []).flatMap((a) => areaIn(a) ?? []))].slice(0, 6)
   const checked = (tool: object) => SkyTool.safeParse(tool).data ?? `${use.tool}: Something in it is missing or isn't right.`
@@ -77,6 +78,7 @@ export function toolFor(trip: SkyTrip, use: Use, { may, mayPut }: { may: boolean
       if (!mayPut) return "saveStay: Not done. \"asked\" has to be their own words from \"question\" that ask for it. If they didn't, offer it instead."
       const old = find(trip.places, use.replaces)
       if (use.replaces?.trim() && !old?.id) return "saveStay: The place it should take over from isn't in the trip."
+      if (old && !isHotelSpot(question, old)) return `saveStay: Not done. "${old.ref}" isn't somewhere to stay, and "question" doesn't name it. Leave "replaces" empty, or ask them first.`
       return checked({ tool: "saveStay", hotel: hotelIn(use.ref), replaces: old?.id ?? null })
     }
     case "show": {

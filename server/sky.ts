@@ -7,7 +7,7 @@ import { CURRENCIES, findHotels, MAX_IN_ROOM, MAX_ROOMS, nightsBetween } from ".
 import { ApiFailure, forLog } from "./http.js"
 import { inTurn } from "./in-turn.js"
 import { handleOnYouTube, PLATFORMS, searchPosts, UsedUp, type Post } from "./monid.js"
-import { asksForChange, isNamed, takesAway, talksOfHotels, talksOfMoney, whyKept } from "./sky-intent.js"
+import { asksForChange, isHotelSpot, isNamed, takesAway, talksOfHotels, talksOfMoney, whyKept } from "./sky-intent.js"
 import type { Leg } from "./sky-legs.js"
 import { screenFor, TOOL_RULES, toolFor, Use } from "./sky-tools.js"
 import { askedFor, canChange, categoryNamed, Change, dayNumbered, find, fitting, hotelFacts, makeChanges, makeEdit, MOST_EDITS, numberOf, putHotel, putIn, refIn, SAID, Sum, totalOf, tripOf, withNames, withRefs, type TripDay, type TripPlace } from "./sky-trip.js"
@@ -473,6 +473,7 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
     if (!near) return "Hotels: it isn't clear where to look."
     const old = put ? find(trip.places, search.replaces) : undefined
     if (put && search.replaces?.trim() && !old?.id) return `Hotels: there's no "${search.replaces.slice(0, 20)}" in the trip to take the place of.`
+    if (old && !isHotelSpot(asked.question, old)) return `Hotels: Not done. "${old.ref}" isn't somewhere to stay, and "question" doesn't name it. Leave "replaces" empty, or ask them first.`
     const own = search.currency?.trim().toUpperCase() ?? ""
     const wanted = /^[A-Z]{3}$/.test(own) ? own : currencyOf()
     const currency = [wanted, currencyOf(), asked.stay?.currency ?? "", "USD"].find((c) => CURRENCIES.has(c))!
@@ -714,7 +715,7 @@ async function* answer(db: Db, asked: Question, signal: AbortSignal, onUsed?: (u
     // ---- What the app does ----
     using = []
     for (const use of (screen && !held && plan.use) || []) {
-      const tool = toolFor(trip, use, { may: canOrder, mayPut })
+      const tool = toolFor(trip, use, { may: canOrder, mayPut, question: asked.question })
       if (typeof tool === "string") problems.push(tool)
       else if (using.length >= MOST_TOOLS) problems.push(`${use.tool}: At most ${MOST_TOOLS} tools at once.`)
       // The last leg can only finish.

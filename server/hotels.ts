@@ -3,7 +3,7 @@ import { SkyHotel, TRIVAGO_HOST, type Language } from "../shared/api.js"
 
 /**
  * Hotels with live prices, from trivago's public search service (https://mcp.trivago.com/docs, free, no key).
- * api/stays.ts passes them on to Stay, and Sky picks from them with `findHotels`.
+ * stays.ts passes them on to Stay, and Sky picks from them with `findHotels`.
  */
 const TRIVAGO = "https://mcp.trivago.com/mcp"
 

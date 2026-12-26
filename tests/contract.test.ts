@@ -1,4 +1,5 @@
 /** What holds for every endpoint: who may use it, what it refuses, its limits, odd text, overlapping requests, and the tables. */
+import { createHash } from "node:crypto"
 import { readdir, readFile } from "node:fs/promises"
 import { sql } from "drizzle-orm"
 import { beforeAll, beforeEach, describe, expect, test } from "vitest"
@@ -56,6 +57,7 @@ const outside: Call[] = [
   ["GET", "/me/avatar"],
   ["DELETE", "/me/avatar"],
   ["GET", "/itineraries"],
+  ["GET", "/stays?lat=1&lng=1&in=2099-01-01&out=2099-01-02"],
   ["POST", "/itineraries", { id: "new", name: null }],
 ]
 const label = ([method, url]: Call) => `${method} ${url}`
@@ -624,4 +626,15 @@ describe("the tables", () => {
     const snapshot = JSON.parse(await readFile(new URL(latest, folder), "utf8"))
     expect(await generateMigration(snapshot, generateDrizzleJson({ ...schema }))).toEqual([])
   })
+})
+
+test("scripts in the pages are the ones that vercel.json lets run", async () => {
+  const { headers } = JSON.parse(await readFile("vercel.json", "utf8")) as { headers: { headers: { key: string; value: string }[] }[] }
+  const policy = headers[0]!.headers.find((h) => h.key === "Content-Security-Policy")!.value
+  expect(policy).not.toMatch(/'unsafe-(inline|eval)'/)
+  const pages = (await readdir(".")).filter((name) => name.endsWith(".html"))
+  const wanted = new Set<string>()
+  for (const page of pages)
+    for (const [, script] of (await readFile(page, "utf8")).matchAll(/<script>([^]*?)<\/script>/g)) wanted.add(`'sha256-${createHash("sha256").update(script!).digest("base64")}'`)
+  expect([...policy.matchAll(/'sha256-[^']+'/g)].map(([hash]) => hash).sort()).toEqual([...wanted].sort())
 })

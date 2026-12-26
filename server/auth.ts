@@ -1,5 +1,6 @@
 import { createPrivateKey, sign } from "node:crypto"
 import { betterAuth } from "better-auth"
+import { APIError, createAuthMiddleware } from "better-auth/api"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { and, eq, isNotNull, like } from "drizzle-orm"
 import type { Config } from "../shared/api.js"
@@ -10,11 +11,16 @@ import { afterwards, forLog } from "./http.js"
 import { macSignIn } from "./mac.js"
 import { count } from "./metrics.js"
 import { canPay, forgetCustomer } from "./polar.js"
-import { countOne, inbox, scrambled, today } from "./usage.js"
+import { countOne, inbox, scrambled, today, uncountOne } from "./usage.js"
 
 const DAY = 60 * 60 * 24
 /** Password emails to one inbox in a day. Anyone can ask for them, from as many networks as they like. */
 const RESETS_PER_DAY = 5
+
+/** Wrong passwords for one account in a day. Each network has its own limit, but someone can have many. A reset starts it again. */
+const WRONG_PER_DAY = 50
+const triesOf = (email: string) => ({ key: `sign-in:${scrambled("sign-in", email.trim().toLowerCase())}`, period: today() })
+const signsIn = (ctx: { path?: string; body?: { email?: unknown } }) => (ctx.path === "/sign-in/email" && typeof ctx.body?.email === "string" ? ctx.body.email : null)
 
 const google = () => {
   const { GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret } = process.env
@@ -128,8 +134,20 @@ export function createAuth(db: Db, { production = process.env.NODE_ENV === "prod
         // The link went to their inbox, so the address is theirs. Google and Apple can now join this account.
         await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, user.id))
         // Links from earlier emails stop working too.
+        await db.delete(schema.usage).where(eq(schema.usage.key, triesOf(user.email).key))
         await db.delete(schema.verification).where(and(eq(schema.verification.value, user.id), like(schema.verification.identifier, "reset-password:%")))
       },
+    },
+    hooks: {
+      // Counted first and taken back when it's right, so many at once can't get past it. The same for an address without an account.
+      before: createAuthMiddleware(async (ctx) => {
+        const email = signsIn(ctx)
+        if (email && !(await countOne(db, triesOf(email), WRONG_PER_DAY))) throw new APIError("TOO_MANY_REQUESTS", { code: "TOO_MANY_TRIES", message: "Too many wrong passwords for this account. Reset it, or try again tomorrow." })
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        const email = signsIn(ctx)
+        if (email && ctx.context.newSession) await uncountOne(db, triesOf(email))
+      }),
     },
     plugins: [macSignIn()],
     socialProviders: { ...(googleOptions && { google: googleOptions }), ...(appleOptions && { apple: appleOptions }) },

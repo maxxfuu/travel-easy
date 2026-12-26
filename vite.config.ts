@@ -3,17 +3,17 @@ import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 import { apiServer } from "./server/dev.ts"
-import { staysProxy } from "./server/stays.ts"
+import vercel from "./vercel.json" with { type: "json" }
 
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    staysProxy(),
-    // Last, because it answers everything else under /api.
     apiServer(),
   ],
   worker: { format: "es" },
+  // The same as on the live site, so that what they would block shows here first.
+  preview: { headers: Object.fromEntries(vercel.headers[0].headers.map(({ key, value }) => [key, value])) },
   build: {
     rollupOptions: {
       // The landing page at /, downloads at /download, logging in at /login, the planner at /app, and the legal pages.
