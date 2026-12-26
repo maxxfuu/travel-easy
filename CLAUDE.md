@@ -284,6 +284,7 @@ await db.close()
 - Comments are short, in plain English, and say why, not what.
 - Prefer a small function in `src/lib/` over a new dependency.
 - Everything should work with a keyboard, on a phone, in dark mode, with "Reduce motion" on, and in all three languages. Spanish is often the longest.
+- A phone's keyboard lies over the page on iOS. `src/lib/keyboard.ts` keeps its height in `--keyboard`: anything at the bottom that someone writes in must sit above it and have `data-rides-keyboard`, like Sky's box and the dialogs. Safari then leaves the page where it is. On phones, don't focus a text field unless they pressed it.
 - A fix for a bug comes with a test that fails without it.
 
 ## Going live

@@ -482,14 +482,15 @@
   --map: calc(100vw - var(--sidebar-width));
   position: absolute;
   z-index: 1000;
-  bottom: 0;
+  /* Above a phone's keyboard, which lies over the page (src/lib/keyboard.ts). */
+  bottom: var(--keyboard, 0px);
   right: calc(var(--map) / 2);
   translate: 50% 0;
-  transition: right 250ms var(--ease-drawer);
+  transition: right 250ms var(--ease-drawer), bottom 300ms var(--ease-drawer);
 }
 [data-slot="sidebar"][data-state="collapsed"] ~ [data-slot="sidebar-inset"] .map-chat {
   --map: 100vw;
-  transition-duration: 200ms;
+  transition-duration: 200ms, 300ms;
 }
 @media (width < 48rem) {
   .map-chat {
@@ -546,6 +547,61 @@
 [data-open] .chat-content {
   opacity: 1;
   transition: opacity 220ms 110ms var(--ease-out);
+}
+/* With the keyboard up there's little room left. A strip of the map stays at the top. */
+.chat-log {
+  max-height: max(0px, min(19rem, 36dvh, 100svh - var(--keyboard, 0px) - 14rem));
+}
+.chat-ideas {
+  scrollbar-width: none;
+}
+.chat-ideas::-webkit-scrollbar {
+  display: none;
+}
+/* On a phone the box is one row, a pill that rides on the keyboard: add, the words, past chats, send. */
+.chat-ask {
+  display: none;
+}
+@media (pointer: coarse) and (width < 40rem) {
+  [data-open] > .chat-shape {
+    border-radius: 28px;
+  }
+  .chat-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: end;
+    column-gap: 0.25rem;
+  }
+  /* The buttons stand in the row themselves. Added files get a row of their own above it. */
+  .chat-actions,
+  .chat-tools {
+    display: contents;
+  }
+  .chat-row > ul {
+    grid-column: 1 / -1;
+    order: -2;
+  }
+  .chat-plus {
+    order: -1;
+  }
+  .chat-row :is(.chat-plus, .chat-past) {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+  .chat-row textarea {
+    min-height: 2.5rem;
+  }
+  .chat-hint {
+    display: none;
+  }
+  .chat-ask {
+    display: block;
+  }
+  /* While they write, only the pill shows, and the map above it. */
+  .map-chat:has(textarea:focus) :is(.chat-talk, .chat-ideas) {
+    display: none;
+  }
 }
 .chat-button {
   position: absolute;

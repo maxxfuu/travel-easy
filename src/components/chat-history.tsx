@@ -29,7 +29,7 @@ export function ChatHistory({ sky, onOpenChange, onPick }: { sky: SkyState; onOp
   return (
     <Popover open={open} onOpenChange={change}>
       <PromptInputAction tooltip={t("Past chats")}>
-        <PopoverTrigger render={<Button variant="outline" size="icon" className="rounded-full pointer-coarse:size-10" aria-label={t("Past chats")} />}>
+        <PopoverTrigger render={<Button variant="outline" size="icon" className="chat-past rounded-full pointer-coarse:size-10" aria-label={t("Past chats")} />}>
           <HistoryIcon />
         </PopoverTrigger>
       </PromptInputAction>
