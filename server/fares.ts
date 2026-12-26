@@ -1,6 +1,6 @@
 import type { Db } from "./db/client.js"
 import { ApiFailure } from "./http.js"
-import { dailyLimit } from "./usage.js"
+import { dailyLimit, sharedLimit } from "./usage.js"
 
 /**
  * Compares train routes in Japan through NAVITIME, so its key stays out of the browser.
@@ -18,6 +18,8 @@ const USED_UP = "This month's fare lookups are used up."
 
 /** Everyone shares the plan's monthly requests. */
 const spend = dailyLimit("fares", 20, "That's a lot of fares for one day. Try again tomorrow.")
+/** Each asks NAVITIME two to four times. Change it with the plan on RapidAPI. */
+const share = sharedLimit("fares", 100, NOT_SET_UP)
 
 export async function findFares(db: Db, query: URLSearchParams, userId: string): Promise<{ items: unknown[] }> {
   const key = process.env.NAVITIME_API_KEY
@@ -27,6 +29,7 @@ export async function findFares(db: Db, query: URLSearchParams, userId: string):
   const startTime = query.get("start_time") ?? ""
   if (!POINT.test(start) || !POINT.test(goal) || !TIME.test(startTime)) throw new ApiFailure("bad_request", "Invalid trip.")
   await spend(db, userId)
+  await share(db)
 
   const signal = AbortSignal.timeout(TIMEOUT_MS)
   try {

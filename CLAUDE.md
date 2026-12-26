@@ -78,7 +78,7 @@ src/lib/        Everything that isn't React: trips, syncing, routes, search, tra
 shared/api.ts   The contract: every request, answer and limit, as zod schemas. Browser and server both use it
 server/         The API: Hono, Better Auth and Drizzle on Postgres
 server/db/      Tables (schema.ts), migrations and connecting
-api/            What Vercel runs. index.ts is the whole API; stays.ts looks up hotel prices
+api/            What Vercel runs. index.ts is the whole API
 tests/          Vitest. helpers.ts makes a test app and signs people up
 ```
 
@@ -249,6 +249,8 @@ await db.close()
 - Check everything on the server. Someone can send any request without using our pages.
 - Someone else's trip answers 404, exactly like one that doesn't exist, so nothing gives away that it's there.
 - Every new endpoint needs `requireUser` (and `sameOrigin` if it changes something), a zod schema for its body, and a line in `tests/contract.test.ts`.
+- What everyone shares, like a paid quota, needs two limits: `dailyLimit` for each person and `sharedLimit` for all together, as accounts are easy to make.
+- Scripts only run from the places in `script-src` in `vercel.json`. A new inline script in an HTML file needs its hash there; `tests/contract.test.ts` says which. `npm run build && npx vite preview` uses the same policy.
 - Count limits in the database, with `countOne` in `server/usage.ts`. Vercel runs many copies of the server, so a count in memory doesn't hold.
 - Never log or send back keys, tokens, emails, or what another company's API answered.
 

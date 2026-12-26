@@ -51,27 +51,27 @@ function gemini(answers: object[]) {
   return asked
 }
 const send = async (body: object, person = who) => (await (await person.post("/chat", body)).text()).trim().split("\n").map((line) => SkyEvent.parse(JSON.parse(line)))
-const useOf = (events: SkyEvent[]) => events.find((e): e is Extract<SkyEvent, { type: "use" }> => e.type === "use")
+const toolsIn = (events: SkyEvent[]) => events.find((e): e is Extract<SkyEvent, { type: "use" }> => e.type === "use")
 const words = (events: SkyEvent[]) => events.flatMap((e) => (e.type === "answer" ? [e.text] : [])).join("")
-const went = (events: SkyEvent[], results = [{ tool: "bestRoute", result: '{"travelMinutes":56}' }]) => ({ ...useOf(events)!.next!, files: "", said: "", results })
+const went = (events: SkyEvent[], results = [{ tool: "bestRoute", result: '{"travelMinutes":56}' }]) => ({ ...toolsIn(events)!.next!, files: "", said: "", results })
 
 describe("using the app", () => {
   test("Sky asks for a tool, and goes on with its result", async () => {
     const question = "Reorder day 1"
     const asked = gemini([{ use: [{ tool: "bestRoute", ref: "d1" }] }, { reply: "Now 56 minutes." }])
     const first = await send(ask(question))
-    expect(useOf(first)!.tools).toEqual([{ tool: "bestRoute", dayId: "first-id", apply: true }])
+    expect(toolsIn(first)!.tools).toEqual([{ tool: "bestRoute", dayId: "first-id", apply: true }])
     // What it would say comes once it knows.
     expect(words(first)).toBe("")
     const second = await send(ask(question, { went: went(first) }))
     expect(asked[1]!.input.results).toEqual([{ tool: "bestRoute", result: '{"travelMinutes":56}' }])
     expect(words(second)).toBe("Now 56 minutes.")
-    expect(useOf(second)).toBeUndefined()
+    expect(toolsIn(second)).toBeUndefined()
   })
 
   test("a question about the route changes nothing", async () => {
     gemini([{ use: [{ tool: "bestRoute", ref: "d1" }] }])
-    expect(useOf(await send(ask("How long do we travel on day 1?")))!.tools).toEqual([{ tool: "bestRoute", dayId: "first-id", apply: false }])
+    expect(toolsIn(await send(ask("How long do we travel on day 1?")))!.tools).toEqual([{ tool: "bestRoute", dayId: "first-id", apply: false }])
   })
 
   test("opening something takes one round, and answers right away", async () => {
@@ -79,7 +79,7 @@ describe("using the app", () => {
     const events = await send(ask("open day 1"))
     expect(asked).toHaveLength(1)
     expect(words(events)).toBe("Here it is.")
-    expect(useOf(events)).toEqual({ type: "use", tools: [{ tool: "show", view: "days", dayId: "first-id", categoryId: null, placeId: null, area: null }], next: null })
+    expect(toolsIn(events)).toEqual({ type: "use", tools: [{ tool: "show", view: "days", dayId: "first-id", categoryId: null, placeId: null, area: null }], next: null })
   })
 
   test("it hears what's on the screen, but never an id", async () => {
@@ -93,10 +93,21 @@ describe("using the app", () => {
     const save = { tool: "saveStay", ref: "h1" }
     gemini([{ use: [save] }, { reply: "Shall I?" }])
     const events = await send(ask("Is the Westin nice?"))
-    expect(useOf(events)).toBeUndefined()
+    expect(toolsIn(events)).toBeUndefined()
     expect(words(events)).toBe("Shall I?")
     gemini([{ asked: "Put the Westin in", use: [save] }])
-    expect(useOf(await send(ask("Put the Westin in my trip")))!.tools).toEqual([{ tool: "saveStay", hotel: "h1", replaces: null }])
+    expect(toolsIn(await send(ask("Put the Westin in my trip")))!.tools).toEqual([{ tool: "saveStay", hotel: "h1", replaces: null }])
+  })
+
+  test("a hotel only takes the place of another stay, or of what they name", async () => {
+    const save = (ref: string) => ({ asked: "Put the Westin in", use: [{ tool: "saveStay", ref: "h1", replaces: ref }] })
+    const trip = { ...TRIP, places: [...TRIP.places, { ...at, id: "hotel-id", name: "Old Inn", categoryId: "stays" }], categories: [...TRIP.categories, { id: "stays", name: "Accommodations" }] }
+    gemini([save("p1"), { reply: "Shall I?" }])
+    expect(toolsIn(await send(ask("Put the Westin in my trip", { trip })))).toBeUndefined()
+    gemini([save("p4")])
+    expect(toolsIn(await send(ask("Put the Westin in my trip", { trip })))!.tools).toMatchObject([{ replaces: "hotel-id" }])
+    gemini([save("p1")])
+    expect(toolsIn(await send(ask("Put the Westin in instead of the pier", { trip })))!.tools).toMatchObject([{ replaces: "pier-id" }])
   })
 
   test("after hotel names came in, only what they name can be deleted", async () => {
@@ -110,7 +121,7 @@ describe("using the app", () => {
   test("an older page never gets a tool or a new kind of change", async () => {
     gemini([{ asked: "Make", use: [{ tool: "suggestStays", ref: "" }], edits: [{ op: "addCategory", name: "Beaches", color: "#3b82f6" }] }])
     const events = await send(ask("Make a category Beaches", { screen: undefined }))
-    expect(useOf(events)).toBeUndefined()
+    expect(toolsIn(events)).toBeUndefined()
     expect(events.flatMap((e) => (e.type === "edit" ? e.edits : []))).toEqual([{ op: "addCategory", name: "Beaches" }])
   })
 
@@ -145,11 +156,24 @@ describe("going on with a question", () => {
     expect((await who.post("/chat", ask(question, next))).status).toBe(400)
   })
 
+  test("a pass isn't good again after midnight", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${new Date().toISOString().slice(0, 10)}T23:58:00Z`) })
+    try {
+      gemini([route, {}, {}])
+      const next = { went: went(await send(ask(question))) }
+      expect((await who.post("/chat", ask(question, next))).status).toBe(200)
+      vi.setSystemTime(Date.now() + 3 * 60_000)
+      expect((await who.post("/chat", ask(question, next))).status).toBe(400)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test("stops at some point", async () => {
     const asked = gemini(Array.from({ length: 20 }, () => route))
     let events = await send(ask(question))
     let legs = 1
-    while (useOf(events)?.next && legs < 20) {
+    while (toolsIn(events)?.next && legs < 20) {
       events = await send(ask(question, { went: went(events) }))
       legs++
     }

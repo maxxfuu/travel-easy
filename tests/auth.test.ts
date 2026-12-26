@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm"
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest"
 import { account, itinerary, session, user, userSettings, verification } from "../server/db/schema.js"
 import { ORIGIN, PASSWORD, aPlace, browser, getMe, makeApp, newItinerary, ok, refused, signUp, uid, type TestApp } from "./helpers.js"
+import { countOne, scrambled, today } from "../server/usage.js"
 
 let t: TestApp
 beforeAll(async () => {
@@ -166,7 +167,11 @@ describe("password reset", () => {
     await vi.waitFor(() => expect(mail).toHaveBeenCalledTimes(3))
     const second = (JSON.parse(mail.mock.calls[2][1].body as string) as { text: string }).text.match(/reset=(\w+)/)?.[1]
 
+    // Someone guessed too often, so even the right one is refused until then.
+    for (let i = 0; i < 50; i++) await countOne(own.db, { key: `sign-in:${scrambled("sign-in", who.email)}`, period: today() }, 50)
+    expect((await signIn(browser(own), who.email)).status).toBe(429)
     await ok(visitor.post("/auth/reset-password", { token, newPassword: "a brand new password" }))
+    await ok(signIn(browser(own), who.email, "a brand new password"))
     await refused(who.get("/me"), 401)
     expect((await signIn(visitor, who.email)).status).toBe(401)
     await ok(signIn(visitor, who.email, "a brand new password"))
@@ -317,4 +322,22 @@ test("too many tries in a row have to wait, on a hosted site", async () => {
   for (let i = 0; i < 11; i++) statuses.push((await send("203.0.113.7")).status)
   expect(statuses).toEqual([...Array<number>(10).fill(401), 429])
   expect((await send("203.0.113.8")).status).toBe(401)
+})
+
+test("guessing one account's password from many networks stops", async () => {
+  const email = anEmail()
+  await ok(browser(t).post("/auth/sign-up/email", { name: "A", email, password: PASSWORD }))
+  const { usage } = await import("../server/db/schema.js")
+  const counted = async () => (await t.db.select().from(usage)).filter((u) => u.key.startsWith("sign-in:") && u.count > 0)
+  // The right one doesn't count.
+  await t.db.delete(usage)
+  await ok(signIn(browser(t), email))
+  expect(await counted()).toEqual([])
+  expect((await signIn(browser(t), email.toUpperCase(), "wrong-password")).status).toBe(401)
+  const [row] = await counted()
+  expect(row).toMatchObject({ count: 1 })
+  expect(row!.key).not.toContain(email)
+  await t.db.update(usage).set({ count: 50 })
+  const refusedNow = await signIn(browser(t), email)
+  expect([refusedNow.status, ((await refusedNow.json()) as { code: string }).code]).toEqual([429, "TOO_MANY_TRIES"])
 })

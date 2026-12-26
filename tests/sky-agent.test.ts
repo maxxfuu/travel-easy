@@ -341,7 +341,7 @@ describe("hotels", () => {
   test("puts one in within what's left, in the place of the old one", async () => {
     vi.mocked(findHotels).mockResolvedValue([hotel("A")])
     services([{ ...plan, asked: "book me", hotels: [{ ...search, put: true, days: ["d1", "d9"], replaces: "p4" }] }, { ...plan, reply: "A is in." }])
-    const events = await send(ask("book me a hotel instead", { trip: { ...TRIP, budget: { amount: 500, currency: "USD" } } }))
+    const events = await send(ask("book me a hotel instead", { trip: { ...TRIP, budget: { amount: 500, currency: "USD" }, places: TRIP.places.map((p) => (p.id === "tower-id" ? { ...p, categoryId: "stays" } : p)), categories: [...TRIP.categories, { id: "stays", name: "Stays" }] } }))
     expect(vi.mocked(findHotels).mock.calls[0]![0].maxNight).toBe(200)
     expect(of(events, "hotels")[0]!.put).toEqual({ dayIds: ["first-id"], replaces: "tower-id" })
     expect(words(events)).toBe("A is in.")

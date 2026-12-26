@@ -1,8 +1,14 @@
 /** Hotel prices from trivago, for Stay and for Sky. Nothing here leaves this computer. */
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import { GET } from "../api/stays.js"
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
 import { findHotels, nightsBetween, type HotelSearch } from "../server/hotels.js"
 import { SkyHotel } from "../shared/api.js"
+import { usage } from "../server/db/schema.js"
+import { browser, makeApp, refused, signUp, type Person, type TestApp } from "./helpers.js"
+
+let t: TestApp
+beforeAll(async () => {
+  t = await makeApp()
+})
 
 const LINK = "https://www.trivago.com/deal/1"
 const deal = (night: string, over: object = {}) => ({ advertiser: "Booking.com", price_per_night: night, price_per_stay: night, deal_url: LINK, price_attributes: [{ id: "freeWiFi" }], ...over })
@@ -34,12 +40,35 @@ afterEach(() => {
 
 describe("GET /api/stays", () => {
   const PLACE = "lat=34.7&lng=135.5&in=2027-04-02&out=2027-04-04"
-  const get = (query: string, headers: Record<string, string> = {}) => GET(new Request(`http://localhost/api/stays?${query}`, { headers }))
+  let who: Person
+  beforeEach(async () => {
+    who = await signUp(t)
+  })
+  const get = (query: string, headers: Record<string, string> = {}) => who.send("GET", `/stays?${query}`, undefined, headers)
+
+  test("needs an account, and asks nobody without one", async () => {
+    lists()
+    await refused(browser(t).get(`/stays?${PLACE}`), 401)
+    expect(asked).toHaveLength(0)
+  })
+
+  test("neither one person nor everyone together can go on forever", async () => {
+    lists()
+    const period = "2027-04-01"
+    await t.db.insert(usage).values({ key: `stays:${who.id}`, period, count: 499, userId: who.id })
+    expect((await get(PLACE)).status).toBe(200)
+    await refused(get(PLACE), 422)
+    who = await signUp(t)
+    await t.db.insert(usage).values({ key: "stays-everyone", period, count: 10_000 }).onConflictDoUpdate({ target: [usage.key, usage.period], set: { count: 10_000 } })
+    await refused(get(PLACE), 422)
+    await t.db.delete(usage)
+    expect(asked).toHaveLength(1)
+  })
 
   test("passes on every hotel with its deals", async () => {
     lists(hotel("A", { deals: [deal("$1,218", { price_per_stay: "$2,436" }), deal("$90", { deal_url: "https://evil.example/" }), deal("")] }), hotel("B", { hotel_rating: 0, review_rating: "", review_count: undefined, main_image: "http://x.example/1.jpg", deals: undefined }))
     const res = await get(PLACE)
-    expect([res.status, res.headers.get("cache-control"), res.headers.get("content-type")]).toEqual([200, "public, max-age=300, s-maxage=600", "application/json"])
+    expect([res.status, res.headers.get("cache-control"), res.headers.get("content-type")]).toEqual([200, "private, max-age=300", "application/json"])
     expect(await res.text()).toBe(
       JSON.stringify({
         stays: [
@@ -93,7 +122,7 @@ describe("GET /api/stays", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {})
     answers(() => new Response("", { status: 500 }))
     const failed = await get(PLACE)
-    expect([failed.status, failed.headers.get("cache-control"), await failed.json()]).toEqual([502, "no-store", { error: "Couldn't get prices." }])
+    expect([failed.status, failed.headers.get("cache-control"), await failed.json()]).toEqual([503, "no-store", { error: { code: "unavailable", message: "Couldn't get prices." } }])
     expect(logged).toHaveBeenCalledWith("stays:", "trivago 500")
   })
 })

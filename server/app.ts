@@ -17,7 +17,7 @@ import { payments } from "./routes/payments.js"
 
 const failure = (code: ApiError["error"]["code"], message: string): ApiError => ({ error: { code, message } })
 
-/** Every /api endpoint except /api/stays, which needs neither an account nor the database. */
+/** Every /api endpoint. */
 export function createApp({ db, auth }: Deps) {
   const app = new Hono<Env>().basePath("/api")
 

@@ -498,6 +498,7 @@ export const es: Record<keyof typeof zh, string> = {
   "This email already has an account.": "Ya existe una cuenta con este correo.",
   "{name} sign-in isn't set up yet.": "El acceso con {name} aún no está disponible.",
   "Couldn't connect. Check your internet and try again.": "No se pudo conectar. Revisa tu conexión a internet e inténtalo de nuevo.",
+  "Too many wrong passwords. Reset your password, or try again tomorrow.": "Demasiadas contraseñas incorrectas. Restablece tu contraseña o inténtalo mañana.",
   "Too many tries. Wait a minute, then try again.": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
   "Something went wrong on our side. Try again.": "Algo ha fallado por nuestra parte. Inténtalo de nuevo.",
   "Signing in was cancelled.": "Se canceló el inicio de sesión.",

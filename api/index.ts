@@ -1,4 +1,4 @@
-/** Every /api address except /api/stays, as one Vercel function (vercel.json sends them here). In development server/dev.ts does this. */
+/** Every /api address, as one Vercel function (vercel.json sends them here). In development server/dev.ts does this. */
 import type { ApiError } from "../shared/api.js"
 import { createApp } from "../server/app.js"
 import { createAuth } from "../server/auth.js"

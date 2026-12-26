@@ -495,6 +495,7 @@ export const zh = {
   "This email already has an account.": "這個電子郵件已註冊。",
   "{name} sign-in isn't set up yet.": "暫未開通 {name} 登入。",
   "Couldn't connect. Check your internet and try again.": "無法連線。請檢查網路後再試一次。",
+  "Too many wrong passwords. Reset your password, or try again tomorrow.": "密碼錯誤次數過多。請重設密碼，或明天再試。",
   "Too many tries. Wait a minute, then try again.": "嘗試次數過多。請稍等一分鐘再試。",
   "Something went wrong on our side. Try again.": "我們這邊出了點問題，請再試一次。",
   "Signing in was cancelled.": "登入已取消。",
