@@ -9,6 +9,7 @@ import { ApiFailure, body, ipOf, notFound, type Env } from "../http.js"
 import { theirs, toPerson } from "../members.js"
 import { networkCounter } from "../plans.js"
 import { lockUser } from "../session.js"
+import { touch } from "./itineraries.js"
 import { countOne, dailyLimit, DAY_MS, today, uncountOne } from "../usage.js"
 
 /** An address or ID says whose account it is, so nobody may try out long lists of them. */
@@ -137,7 +138,15 @@ invitations.post("/:id/accept", async (c) => {
 /** Declines it. One they already joined stays, and declining again changes nothing. */
 invitations.delete("/:id", async (c) => {
   const id = Id.safeParse(c.req.param("id"))
-  if (id.success) await c.var.db.delete(member).where(and(eq(member.itineraryId, id.data), eq(member.userId, c.var.user.id), isNull(member.joinedAt)))
+  if (id.success)
+    await c.var.db.transaction(async (tx) => {
+      const waiting = and(eq(member.itineraryId, id.data), eq(member.userId, c.var.user.id), isNull(member.joinedAt))
+      const [found] = await tx.select({ id: member.itineraryId }).from(member).where(waiting)
+      if (!found) return
+      // So the host's app sees that it may not be a group any more.
+      await touch(tx, id.data)
+      await tx.delete(member).where(waiting)
+    })
   return c.body(null, 204)
 })
 
