@@ -1,0 +1,17 @@
+# SkyHop
+
+> SkyHop is a trip planner on a map. You pin places, sort them into days and get the best route for each day. Sky, the AI in it, looks through TikTok, YouTube and Instagram for places people recommend, and pins them on your map with a link to each post.
+
+- It runs in the browser, on a computer or a phone. An app for Mac is coming soon.
+- It's in English, Spanish and Traditional Chinese.
+- You can start for free, without a card: plan on the map and ask Sky once.
+- Plus and Premium are paid plans that save your trips. Up to 5 people can plan a trip together, each with Plus or Premium.
+
+## Pages
+
+- [SkyHop](https://skyhop.now/): what it does, what the plans cost, and answers to common questions
+- [Download](https://skyhop.now/download): the apps that are coming
+- [Privacy Policy](https://skyhop.now/privacy): what is kept, and who else handles it
+- [Terms of Service](https://skyhop.now/terms): the rules, and how the paid plans work
+
+Questions: support@skyhop.now
