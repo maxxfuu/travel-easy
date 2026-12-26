@@ -21,7 +21,7 @@ const signIn = (b: ReturnType<typeof browser>, email: string, password = PASSWOR
 describe("email and password", () => {
   test("signing up logs you in", async () => {
     const who = await signUp(t)
-    expect((await getMe(who)).user).toEqual({ id: who.id, name: "Test person", email: who.email, image: null })
+    expect((await getMe(who)).user).toEqual({ id: who.id, name: "Test person", email: who.email, image: null, publicId: expect.any(String) })
   })
 
   test("signing in works from another browser, whatever the capitals", async () => {

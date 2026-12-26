@@ -35,7 +35,7 @@ export function PlacePopupContent({ place, category, days, photo }: { place: Pla
       )}
       <a className="inline-flex items-center gap-1 text-xs text-link underline underline-offset-2" href={mapsUrl} target="_blank" rel="noreferrer">
         <GoogleMapsLogo className="size-3.5 shrink-0" />
-        {t("Open in Google Maps")}
+        {t("Open In Google Maps")}
       </a>
     </div>
   )

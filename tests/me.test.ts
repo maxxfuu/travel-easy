@@ -75,7 +75,7 @@ function extendedWebp(width: number, height: number) {
 describe("profile", () => {
   test("comes from the database, with the usual settings at first", async () => {
     expect(await getMe()).toEqual({
-      user: { id: "ann", name: "ann", email: "ann@example.com", image: null },
+      user: { id: "ann", name: "ann", email: "ann@example.com", image: null, publicId: expect.stringMatching(/^[\dA-F]{8}$/) },
       settings: { currentItineraryId: null, sidebarWidth: null, routeBikes: true, stayFilters: null, language: null },
       access: { plan: null, endsAt: null, renewsAt: null, paid: false, saves: true, sky: { max: 30, left: 30, per: "day" } },
       code: null,

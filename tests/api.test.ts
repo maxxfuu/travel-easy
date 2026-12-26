@@ -51,7 +51,7 @@ describe("accounts", () => {
     const cookies = res.headers.getSetCookie()
     expect(cookies.length).toBeGreaterThan(0)
     for (const line of cookies) expect(line).toMatch(/httponly/i)
-    expect((await getMe(b)).user).toEqual({ id: expect.any(String), name: "Ada", email, image: null })
+    expect((await getMe(b)).user).toEqual({ id: expect.any(String), name: "Ada", email, image: null, publicId: expect.any(String) })
   })
 
   test("signing out, then in again", async () => {
@@ -115,7 +115,7 @@ describe("me", () => {
   test("GET /me", async () => {
     const who = await signUp(t)
     const me = await getMe(who)
-    expect(me.user).toEqual({ id: who.id, name: "Test person", email: who.email, image: null })
+    expect(me.user).toEqual({ id: who.id, name: "Test person", email: who.email, image: null, publicId: expect.any(String) })
     expect(me.settings).toMatchObject({ sidebarWidth: null, routeBikes: true, stayFilters: null, language: null })
   })
 

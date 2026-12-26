@@ -29,9 +29,9 @@ export function StayFilters({ stay }: { stay: StayState }) {
     <div className="px-3 pt-3 pb-1">
       <div role="group" aria-label={t("Dates, guests and filters")} className="flex h-8 divide-x divide-border rounded-lg border border-border bg-background pointer-coarse:h-10">
         <Popover open={datesOpen} onOpenChange={setDatesOpen}>
-          <PopoverTrigger className={`${SEGMENT} min-w-0 flex-1`} aria-label={checkIn ? t("Dates: {dates}", { dates: formatDateRange(checkIn, checkOut) }) : t("Add dates")}>
+          <PopoverTrigger className={`${SEGMENT} min-w-0 flex-1`} aria-label={checkIn ? t("Dates: {dates}", { dates: formatDateRange(checkIn, checkOut) }) : t("Add Dates")}>
             <CalendarIcon />
-            <span className="truncate">{checkIn ? formatDateRange(checkIn, checkOut) : t("Add dates")}</span>
+            <span className="truncate">{checkIn ? formatDateRange(checkIn, checkOut) : t("Add Dates")}</span>
           </PopoverTrigger>
           <PopoverContent aria-label={t("Dates")}>
             <DateRange
@@ -81,21 +81,21 @@ function FilterPanel({ stay, set, active }: { stay: StayState; set: (change: Par
       <div className="grid min-h-0 gap-5 overflow-y-auto p-4">
         {/* It keeps its own handles, so it starts over when something else changes the price. */}
         <PriceRange key={`${filters.currency} ${cleared}`} filters={filters} set={set} />
-        <Chips label={t("Guest rating")}>
+        <Chips label={t("Guest Rating")}>
           {RATINGS.map(([value, name]) => (
             <FilterChip key={value} active={filters.rating === value} onClick={() => set({ rating: value })}>
               {tr(name)}
             </FilterChip>
           ))}
         </Chips>
-        <Chips label={t("Hotel stars")}>
+        <Chips label={t("Hotel Stars")}>
           {[2, 3, 4, 5].map((n) => (
             <FilterChip key={n} active={filters.stars.includes(n)} onClick={() => set({ stars: toggled(filters.stars, n) })}>
               {n} <Star />
             </FilterChip>
           ))}
         </Chips>
-        <Chips label={t("Must have")}>
+        <Chips label={t("Must Have")}>
           {PERKS.map(([id, name]) => (
             <FilterChip key={id} active={filters.perks.includes(id)} onClick={() => set({ perks: toggled(filters.perks, id) })}>
               {tr(name)}
@@ -116,7 +116,7 @@ function FilterPanel({ stay, set, active }: { stay: StayState; set: (change: Par
             setCleared(cleared + 1)
           }}
         >
-          {t("Clear all")}
+          {t("Clear All")}
         </Button>
       </div>
     </>
@@ -131,14 +131,14 @@ function PriceRange({ filters, set }: { filters: Filters; set: (change: Partial<
   return (
     <div className="grid gap-2">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium">{t("Price a night")}</span>
+        <span className="text-xs font-medium">{t("Price A Night")}</span>
         <Picker label={t("Currency")} value={filters.currency} options={Object.keys(CURRENCIES).map((c) => [c, c])} onChange={(currency) => set({ currency, price: [0, CURRENCIES[currency].max] })} />
       </div>
       <span className="text-lg leading-none font-semibold tracking-tight tabular-nums">
-        {from === 0 && to === max ? t("Any price") : to === max ? t("{price} or more", { price: show(from) }) : from === 0 ? t("Up to {price}", { price: show(to) }) : `${show(from)} – ${show(to)}`}
+        {from === 0 && to === max ? t("Any Price") : to === max ? t("{price} or more", { price: show(from) }) : from === 0 ? t("Up to {price}", { price: show(to) }) : `${show(from)} – ${show(to)}`}
       </span>
       <Slider
-        labels={[t("Lowest price"), t("Highest price")]}
+        labels={[t("Lowest Price"), t("Highest Price")]}
         min={0}
         max={max}
         step={step}
@@ -175,7 +175,7 @@ function Picker({ label, value, options, onChange }: { label: string; value: str
 }
 
 export function StaySort({ stay: { filters, setFilters } }: { stay: StayState }) {
-  return <Picker label={t("Sort by")} value={filters.sort} options={Object.entries(SORTS).map(([id, name]) => [id, tr(name)])} onChange={(sort) => setFilters({ ...filters, sort: sort as Filters["sort"] })} />
+  return <Picker label={t("Sort By")} value={filters.sort} options={Object.entries(SORTS).map(([id, name]) => [id, tr(name)])} onChange={(sort) => setFilters({ ...filters, sort: sort as Filters["sort"] })} />
 }
 
 const Chips = ({ label, children }: { label: string; children: React.ReactNode }) => (

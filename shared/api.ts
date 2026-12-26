@@ -171,13 +171,16 @@ export const ApplyRoute = z.object({ placeIds: z.array(Id).max(LIMITS.stops), le
 
 export const UpdateMe = z.object({ name: text(100).trim().min(1) })
 const Email = text(254).trim().toLowerCase().pipe(z.email())
-export const FindPerson = z.object({ email: Email })
+/** What people give each other to be invited by, like 7F3A91C2. */
+export const PublicId = z.string().max(20).trim().toUpperCase().regex(/^[\dA-F]{8}$/)
+export const FindPerson = z.union([z.object({ publicId: PublicId }), z.object({ email: Email })])
+export type Whom = z.input<typeof FindPerson>
 /** Letters and digits in a join code. Without 0, 1, I and O, which look alike. */
 export const CODE_LENGTH = 6
 export const CODE_CHARACTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 export const MakeCode = z.object({ itineraryId: Id })
 export const UseCode = z.object({ code: z.string().length(CODE_LENGTH).regex(/^[a-z\d]+$/i).toUpperCase() })
-export const SendInvitation = z.object({ itineraryId: Id, email: Email })
+export const SendInvitation = z.object({ itineraryId: Id }).and(FindPerson)
 export const Language = z.enum(["en", "zh", "es"])
 
 /** What Sky can read. Other text files go as plain text. */
@@ -478,7 +481,7 @@ export type StayFilters = z.infer<typeof StayFilters>
 export type Trip = z.infer<typeof Trip>
 export type Language = z.infer<typeof Language>
 
-export type User = { id: string; name: string; email: string; image: string | null }
+export type User = { id: string; name: string; email: string; image: string | null; /** To be invited by. Only `GET` and `PATCH /me` give it. */ publicId?: string }
 export type Settings = {
   currentItineraryId: string | null
   sidebarWidth: number | null

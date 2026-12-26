@@ -83,7 +83,7 @@ export function Nav({ parts = false }: { parts?: boolean }) {
           {t("Download")}
         </a>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" className="rounded-full" onClick={toggle} aria-label={t(dark ? "Use light theme" : "Use dark theme")}>
+          <Button variant="ghost" size="icon" className="rounded-full" onClick={toggle} aria-label={t(dark ? "Use Light Theme" : "Use Dark Theme")}>
             {dark ? <SunIcon /> : <MoonIcon />}
           </Button>
           <Button className={cn(GLOSS, "px-3.5")} nativeButton={false} render={<a href={LOGIN} />}>
@@ -124,7 +124,7 @@ export function Footer() {
           </a>
           {on && (
             <button type="button" className={LINK} onClick={askAgain}>
-              {t("Privacy choices")}
+              {t("Privacy Choices")}
             </button>
           )}
           <a href="mailto:support@skyhop.now" className={LINK}>

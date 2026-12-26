@@ -97,7 +97,7 @@ function Actions() {
       {/* Phones and tablets only have the website. */}
       {COMPUTER && <DownloadButton computer={COMPUTER} />}
       <Button size="lg" className={COMPUTER ? cn(GLOSS, "px-4") : "rounded-full px-4"} nativeButton={false} render={<a href={LOGIN} />}>
-        <GlobeIcon /> {t("Use the web version")}
+        <GlobeIcon /> {t("Use The Web Version")}
       </Button>
     </div>
   )

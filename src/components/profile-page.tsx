@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
-import { ArrowLeftIcon, LogOutIcon } from "lucide-react"
+import { ArrowLeftIcon, CheckIcon, CopyIcon, LogOutIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Choice } from "@/components/choice"
 import { ConfirmDialog } from "@/components/confirm-dialog"
@@ -56,7 +56,7 @@ export function ProfilePage() {
         <div className="mx-auto flex h-16 max-w-2xl items-center px-4 sm:px-6">
           <Button variant="outline" className="pointer-events-auto rounded-full border-transparent bg-background/80 px-3 shadow-sm backdrop-blur-md hover:bg-background dark:border-transparent dark:bg-background/70 dark:hover:bg-background pointer-coarse:h-10" onClick={closeProfile}>
             <ArrowLeftIcon />
-            {t("Back to the map")}
+            {t("Back To The Map")}
           </Button>
         </div>
       </div>
@@ -93,9 +93,9 @@ export function ProfilePage() {
         </Section>
 
         <Section title={t("Accessibility")}>
-          <Row title={t("Text size")}>
+          <Row title={t("Text Size")}>
             <Choice
-              label={t("Text size")}
+              label={t("Text Size")}
               name="text"
               value={look.text}
               options={[
@@ -107,24 +107,24 @@ export function ProfilePage() {
             />
           </Row>
           <Toggle
-            title={t("Reduce motion")}
+            title={t("Reduce Motion")}
             hint={t(systemStill ? "Your device already asks for this." : "Things appear in place instead of moving.")}
             checked={look.lessMotion || systemStill}
             disabled={systemStill}
             onChange={(lessMotion) => setLook({ lessMotion })}
           />
-          <Toggle title={t("Increase contrast")} hint={t("Stronger text and clearer outlines.")} checked={look.moreContrast} onChange={(moreContrast) => setLook({ moreContrast })} />
+          <Toggle title={t("Increase Contrast")} hint={t("Stronger text and clearer outlines.")} checked={look.moreContrast} onChange={(moreContrast) => setLook({ moreContrast })} />
         </Section>
 
         {metrics.on && (
           <Section title={t("Privacy")}>
-            <Toggle title={t("Help improve SkyHop")} hint={t("Shares how you use it, but never your places or chats.")} checked={metrics.allowed} onChange={(on) => chooseMetrics(on ? "yes" : "no")} />
+            <Toggle title={t("Help Improve SkyHop")} hint={t("Shares how you use it, but never your places or chats.")} checked={metrics.allowed} onChange={(on) => chooseMetrics(on ? "yes" : "no")} />
           </Section>
         )}
 
         {/* Phones and tablets have no keys to press. */}
         <div className="pointer-coarse:hidden">
-          <Section title={t("Keyboard shortcuts")}>
+          <Section title={t("Keyboard Shortcuts")}>
             <HotkeyRow action="sidebar" />
             <HotkeyRow action="previous" />
             <HotkeyRow action="next" />
@@ -164,20 +164,20 @@ function YourPlan() {
         <div className="flex flex-wrap gap-1.5">
           {paid && (
             <Button variant="outline" disabled={opening} focusableWhenDisabled className="data-disabled:opacity-50 pointer-coarse:h-10" onClick={() => void manage()}>
-              {t("Manage subscription")}
+              {t("Manage Subscription")}
             </Button>
           )}
           {plan !== "premium" && (
             <Button variant="outline" className="pointer-coarse:h-10" onClick={seePlans}>
-              {t("See plans")}
+              {t("See Plans")}
             </Button>
           )}
         </div>
       </div>
-      <Row title={t("Questions for Sky")}>
+      <Row title={t("Questions For Sky")}>
         <span className="text-sm text-muted-foreground">{!sky ? t("Unlimited") : sky.per === "once" ? t("{n} of {max} left", { n: sky.left, max: sky.max }) : t("{n} of {max} left this month", { n: sky.left, max: sky.max })}</span>
       </Row>
-      <Row title={t("Saving trips")}>
+      <Row title={t("Saving Trips")}>
         <span className="text-sm text-muted-foreground">{t(access.saves ? "Included" : "Not included")}</span>
       </Row>
     </Section>
@@ -295,11 +295,11 @@ function Account({ user }: { user: User | null }) {
           <div className="flex flex-wrap gap-1.5">
             {user?.image && (
               <Button variant="ghost" disabled={photoBusy} focusableWhenDisabled className="text-muted-foreground data-disabled:opacity-50 pointer-coarse:h-10" onClick={() => void removePhoto()}>
-                {t("Remove photo")}
+                {t("Remove Photo")}
               </Button>
             )}
             <Button variant="outline" disabled={!user || photoBusy} focusableWhenDisabled className="data-disabled:opacity-50 pointer-coarse:h-10" onClick={() => file.current?.click()}>
-              {t("Change photo")}
+              {t("Change Photo")}
             </Button>
           </div>
           <input
@@ -326,7 +326,7 @@ function Account({ user }: { user: User | null }) {
         }}
       >
         <label htmlFor="profile-name" className="text-sm font-medium">
-          {t("Your name")}
+          {t("Your Name")}
         </label>
         <div className="flex min-w-0 flex-1 basis-56 justify-end gap-2">
           <Input
@@ -352,7 +352,33 @@ function Account({ user }: { user: User | null }) {
           {nameError}
         </FieldError>
       </form>
+      {user?.publicId && <UserId id={user.publicId} />}
     </Section>
+  )
+}
+
+/** What they give a friend to be invited by. */
+function UserId({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(id)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      // Not allowed here. It can still be read.
+    }
+  }
+  const label = t(copied ? "Copied" : "Copy User ID")
+  return (
+    <Row title={t("User ID")}>
+      <div className="flex items-center gap-1.5">
+        <span className="font-mono text-sm font-medium tracking-wider select-all">{id}</span>
+        <Button variant="ghost" size="icon-sm" className="pointer-coarse:size-10" aria-label={label} title={label} onClick={() => void copy()}>
+          {copied ? <CheckIcon /> : <CopyIcon />}
+        </Button>
+      </div>
+    </Row>
   )
 }
 
@@ -397,10 +423,10 @@ function Leaving({ user }: { user: User | null }) {
     <div className="flex flex-wrap items-center justify-between gap-2">
       <Button variant="outline" size="lg" disabled={leaving} focusableWhenDisabled className="bg-card data-disabled:opacity-50 pointer-coarse:h-11" onClick={() => void logOut()}>
         <LogOutIcon />
-        {t("Log out")}
+        {t("Log Out")}
       </Button>
       <Button variant="ghost" size="lg" disabled={!user} className="text-destructive hover:bg-destructive/10 hover:text-destructive pointer-coarse:h-11" onClick={() => setDialog("delete")}>
-        {t("Delete account")}
+        {t("Delete Account")}
       </Button>
       <DeleteAccountDialog open={dialog === "delete"} onOpenChange={show("delete")} onDeleted={forget} />
       <ConfirmDialog
@@ -408,7 +434,7 @@ function Leaving({ user }: { user: User | null }) {
         onOpenChange={show("unsaved")}
         title={t("Log out before everything is saved?")}
         description={t("Some changes haven't reached your account yet. They stay in this browser and are saved the next time you log in here.")}
-        confirmLabel={t("Log out")}
+        confirmLabel={t("Log Out")}
         onConfirm={() => void signOut()}
       />
     </div>

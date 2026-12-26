@@ -324,12 +324,9 @@ export function useSky(itineraryId: string, tripName: string, places: Place[], d
       const next = id !== chat.id && loadChat(itineraryId, id)
       if (next) change(next)
     },
-    /** Gives back a way to undo it. */
     deleteChat: (id: string) => {
-      const gone = loadChat(itineraryId, id)
       if (id === chat.id) change(newChat())
       deleteChat(itineraryId, id)
-      return () => gone && restoreChat(itineraryId, gone)
     },
     focus,
     spots,

@@ -33,7 +33,7 @@ export function FareCompare({ from, to, leg, date }: { from: Place; to: Place; l
       <div className="grid gap-1 py-1">
         <Button variant="outline" size="sm" className="w-fit" disabled={loading} onClick={load}>
           {loading && <Loader2Icon className="animate-spin" />}
-          {t(loading ? "Comparing fares…" : "Compare fares")}
+          {t(loading ? "Comparing fares…" : "Compare Fares")}
         </Button>
         {error && (
           <p role="alert" className="text-destructive">

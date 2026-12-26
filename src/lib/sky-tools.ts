@@ -20,7 +20,7 @@ import type { Category, Day, Place } from "./types"
 export type StayTools = {
   /** What it shows now. The open one comes with its hotels. */
   now: () => { regions: Region[]; open: Region | null; filters: StayFilters }
-  /** "Suggest where to stay". */
+  /** "Suggest Where To Stay". */
   suggest: (signal: AbortSignal) => Promise<Region[]>
   setFilters: (filters: StayFilters) => void
   setDates: (region: Region, checkIn: string, checkOut: string) => Region

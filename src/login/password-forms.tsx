@@ -7,7 +7,7 @@ import { t } from "@/lib/i18n"
 const BackToLogin = () => (
   <FieldDescription className="text-center">
     <a href="#login" className="font-medium text-foreground">
-      {t("Back to log in")}
+      {t("Back To Log In")}
     </a>
   </FieldDescription>
 )
@@ -52,7 +52,7 @@ export function ForgotForm({ email, onEmailChange }: { email: string; onEmailCha
           }}
         />
         <Field>
-          <SubmitButton busy={busy}>{t("Send link")}</SubmitButton>
+          <SubmitButton busy={busy}>{t("Send Link")}</SubmitButton>
           <FieldError className="text-center">{errors.form}</FieldError>
           {/* Always the same, so nobody can find out who has an account. */}
           {sent && (
@@ -88,7 +88,7 @@ export function ResetForm({ token, onDone }: { token: string; onDone: () => void
                 <>
                   {t("This link has expired or was already used.")}{" "}
                   <a href="#forgot" className="underline underline-offset-4">
-                    {t("Get a new one")}
+                    {t("Get A New One")}
                   </a>
                 </>
               ),
@@ -102,9 +102,9 @@ export function ResetForm({ token, onDone }: { token: string; onDone: () => void
       }}
     >
       <FieldGroup>
-        <FormTitle id={`${id}-title`} title={t("Choose a new password")} intro={t("Then log in with it.")} />
+        <FormTitle id={`${id}-title`} title={t("Choose A New Password")} intro={t("Then log in with it.")} />
         <TextField
-          label={t("New password")}
+          label={t("New Password")}
           name="new-password"
           type="password"
           autoComplete="new-password"
@@ -116,7 +116,7 @@ export function ResetForm({ token, onDone }: { token: string; onDone: () => void
           }}
         />
         <Field>
-          <SubmitButton busy={busy}>{t("Save password")}</SubmitButton>
+          <SubmitButton busy={busy}>{t("Save Password")}</SubmitButton>
           <FieldError className="text-center">{errors.form}</FieldError>
         </Field>
         <BackToLogin />

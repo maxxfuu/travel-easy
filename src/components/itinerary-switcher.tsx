@@ -21,7 +21,7 @@ export function ItinerarySwitcher({ itineraries: { library, onSwitch }, placeCou
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon-sm" aria-label={t("Switch itinerary")} title={t("Switch itinerary")} className="group -ml-1.5 shrink-0 text-muted-foreground pointer-coarse:size-10" />}
+        render={<Button variant="ghost" size="icon-sm" aria-label={t("Switch Itinerary")} title={t("Switch Itinerary")} className="group -ml-1.5 shrink-0 text-muted-foreground pointer-coarse:size-10" />}
       >
         <ChevronDownIcon className="transition-transform duration-200 ease-drawer group-aria-expanded:rotate-180 motion-reduce:transition-none" />
       </DropdownMenuTrigger>

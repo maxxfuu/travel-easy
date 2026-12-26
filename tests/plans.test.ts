@@ -114,6 +114,8 @@ describe("saving", () => {
     const waiting = async () => (await ok<{ invitations: unknown[] }>(friend.get("/invitations"))).invitations
     expect(await waiting()).toHaveLength(1)
     expect((await friend.del(`/invitations/${id}`)).status).toBe(204)
+    // Nobody has to pay to get others out of their trip. It's not theirs here, but the plan isn't why.
+    expect((await friend.del(`/itineraries/${id}/people`)).status).toBe(404)
     expect(await waiting()).toEqual([])
     expect((await list(friend)).itineraries).toEqual([])
   })

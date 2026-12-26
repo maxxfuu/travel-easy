@@ -47,7 +47,7 @@ export function CategoryDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle>{t(initial ? "Edit category" : "New category")}</DialogTitle>
+            <DialogTitle>{t(initial ? "Edit Category" : "New Category")}</DialogTitle>
             <DialogDescription>{t("Group your pins, e.g. “Destinations”, “Accommodations” or “Restaurants”.")}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
@@ -62,7 +62,7 @@ export function CategoryDialog({
             />
           </div>
           <div className="grid gap-2">
-            <Label>{t("Pin color")}</Label>
+            <Label>{t("Pin Color")}</Label>
             <div className="flex flex-wrap gap-2">
               {CATEGORY_COLORS.map((c) => (
                 <button

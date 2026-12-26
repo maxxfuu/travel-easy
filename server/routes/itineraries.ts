@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, max, sql } from "drizzle-orm"
+import { and, asc, count, eq, inArray, max, ne, sql } from "drizzle-orm"
 import { Hono, type Context } from "hono"
 import {
   ApplyRoute,
@@ -28,7 +28,7 @@ import {
   type MemberList,
 } from "../../shared/api.js"
 import type { Tx } from "../db/client.js"
-import { category, day, dayStop, itinerary, member, place, presence, travelLeg, userSettings } from "../db/schema.js"
+import { category, day, dayStop, itinerary, joinCode, member, place, presence, travelLeg, userSettings } from "../db/schema.js"
 import { afterwards, ApiFailure, body, notFound, type Env } from "../http.js"
 import { signal, ticketFor } from "../live.js"
 import { peopleIn, theirs } from "../members.js"
@@ -80,8 +80,8 @@ async function changing<T>(c: Context<Env>, change: (tx: Tx, row: Row) => Promis
   return answer
 }
 
-/** Saves that the itinerary changed. Always moves forward, even for two changes in the same millisecond. */
-async function touch(tx: Tx, id: string, fields: Partial<Pick<Row, "name" | "budget">> = {}) {
+/** Saves that the itinerary changed, or who is in it. Always moves forward, even for two changes in the same millisecond. */
+export async function touch(tx: Tx, id: string, fields: Partial<Pick<Row, "name" | "budget">> = {}) {
   const updatedAt = sql`greatest(clock_timestamp(), ${itinerary.updatedAt} + interval '1 millisecond')`
   const [row] = await tx.update(itinerary).set({ ...fields, updatedAt }).where(eq(itinerary.id, id)).returning()
   touched.add(tx)
@@ -299,11 +299,32 @@ itineraries.delete("/:id", async (c) => {
     // With none left, deleting the row leaves nothing open.
     if (neighbour && (await currentIdOf(tx, userId)) === id) await setCurrent(tx, userId, neighbour.id)
     // A guest only leaves it. It goes for everyone when its host deletes it.
-    if (mine[at].hostId !== userId) await tx.delete(member).where(asGuest(id, userId))
-    else await tx.delete(itinerary).where(and(eq(itinerary.id, id), eq(itinerary.userId, userId)))
+    if (mine[at].hostId !== userId) {
+      // The host may be alone in it now, and then it isn't a group any more.
+      await touch(tx, id)
+      await tx.delete(member).where(asGuest(id, userId))
+    } else await tx.delete(itinerary).where(and(eq(itinerary.id, id), eq(itinerary.userId, userId)))
     return currentIdOf(tx, userId)
   })
   return c.json({ currentId })
+})
+
+/** Makes it only the host's again: everyone else is out, with those invited and the code. Doing it again changes nothing. */
+itineraries.delete("/:id/people", async (c) => {
+  const id = param(c, "id")
+  const hostId = c.var.user.id
+  await c.var.db.transaction(async (tx) => {
+    // Joining locks it too, so nobody gets in meanwhile.
+    const [row] = await tx.select({ id: itinerary.id }).from(itinerary).where(and(eq(itinerary.id, id), eq(itinerary.userId, hostId))).for("update")
+    if (!row) throw notFound("itinerary")
+    // For the host's other windows.
+    await touch(tx, id)
+    await tx.delete(joinCode).where(eq(joinCode.itineraryId, id))
+    await tx.delete(member).where(eq(member.itineraryId, id))
+    await tx.delete(presence).where(eq(presence.itineraryId, id))
+    await tx.update(userSettings).set({ currentItineraryId: null }).where(and(eq(userSettings.currentItineraryId, id), ne(userSettings.userId, hostId)))
+  })
+  return c.body(null, 204)
 })
 
 /** Asked every few seconds by everyone who has a shared one open, so it reads as little as possible. */

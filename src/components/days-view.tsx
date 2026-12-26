@@ -145,7 +145,7 @@ function DayGroup({
       <SidebarGroupLabel
         render={
           onToggle ? (
-            <button type="button" onClick={onToggle} aria-expanded={!collapsed} title={t(collapsed ? "Show stops" : "Hide stops")} />
+            <button type="button" onClick={onToggle} aria-expanded={!collapsed} title={t(collapsed ? "Show Stops" : "Hide Stops")} />
           ) : (
             <div />
           )
@@ -179,16 +179,16 @@ function DayGroup({
             }}
           >
             <RouteIcon />
-            {t("Find best route")}
+            {t("Find Best Route")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={onEdit}>
             <PencilIcon />
-            {t("Edit day")}
+            {t("Edit Day")}
           </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" onClick={onDelete}>
             <Trash2Icon />
-            {t("Delete day")}
+            {t("Delete Day")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -257,11 +257,11 @@ function DayGroup({
                   <DropdownMenuContent side="right" align="start" className="w-52">
                     <DropdownMenuItem disabled={i === 0} onClick={() => store.moveStop(day.id, p.id, -1)}>
                       <ArrowUpIcon />
-                      {t("Move earlier")}
+                      {t("Move Earlier")}
                     </DropdownMenuItem>
                     <DropdownMenuItem disabled={i === stops.length - 1} onClick={() => store.moveStop(day.id, p.id, 1)}>
                       <ArrowDownIcon />
-                      {t("Move later")}
+                      {t("Move Later")}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <PlaceMenuItems place={p} store={store} onMovePlace={onMovePlace} onEditNotes={onEditNotes} />
@@ -291,7 +291,7 @@ function DayGroup({
                 disabled={store.places.length === 0}
               >
                 <PlusIcon />
-                <span>{t(store.places.length === 0 ? "Save a place first to add it" : "Add place")}</span>
+                <span>{t(store.places.length === 0 ? "Save a place first to add it" : "Add Place")}</span>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="max-h-80 w-60">
                 {available.length === 0 && (

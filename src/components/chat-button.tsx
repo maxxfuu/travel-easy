@@ -214,12 +214,12 @@ export function ChatButton({ sky }: { sky: SkyState }) {
                       e.target.value = ""
                     }}
                   />
-                  <PromptInputAction tooltip={t("Add images and files")}>
+                  <PromptInputAction tooltip={t("Add Images And Files")}>
                     <Button
                       variant="outline"
                       size="icon"
                       className="chat-plus rounded-full pointer-coarse:size-10"
-                      aria-label={t("Add images and files")}
+                      aria-label={t("Add Images And Files")}
                       onClick={() => {
                         // Keeps the box open while choosing, and ready for writing after.
                         write()

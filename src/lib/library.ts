@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react"
 import { toast } from "sonner"
 import { FIRST_CATEGORIES, Language, LIMITS, StayFilters, UpdateSettings } from "../../shared/api"
-import type { Access, Display, FullItinerary, ItinerarySummary, Settings, Trip } from "@shared/api"
+import type { Access, Display, FullItinerary, ItinerarySummary, Settings, Trip, Whom } from "@shared/api"
 import type { z } from "zod"
-import { acceptInvitation, ApiRequestError, createItinerary as sendItinerary, errorText, getItineraries, getItinerary, getMe, getVersion, joinWithCode, makeCode, sendInvitation, updateMe, updateSettings, uploadAvatar } from "./api"
+import { acceptInvitation, ApiRequestError, createItinerary as sendItinerary, errorText, getItineraries, getItinerary, getMe, getVersion, joinWithCode, makeCode, removePeople, sendInvitation, updateMe, updateSettings, uploadAvatar } from "./api"
 import { applyChange, cleanItineraryName, downloadItinerary, newItinerary, toTrip, type Itinerary } from "./itinerary"
 import { defaultName, getLang, msg, setLang, t, type Lang } from "./i18n"
 import { lookAgain } from "./presence"
@@ -60,6 +60,7 @@ export const nameOr = (name: string | null) => name ?? t("My itinerary")
 export const nameOf = ({ currentId, items }: Library) => nameOr(items.find((i) => i.id === currentId)?.name ?? null)
 
 /** Someone else's, which they joined. */
+export const isHost = ({ currentId, items }: Library) => items.find((i) => i.id === currentId)?.role === "host"
 export const isGuest = ({ currentId, items }: Library) => items.find((i) => i.id === currentId)?.role === "guest"
 
 /** What the sidebar is headed: the open itinerary's name, or an invitation when starting fresh. */
@@ -164,7 +165,15 @@ async function load(settings: Settings, access: Access, keep?: string, listed?: 
   const items = changes.reduce(applyToItems, list.itineraries.map(toItem))
   const wanted = [keep, changes.map(opens).findLast((id) => id), list.currentId, items[0]?.id]
   const id = wanted.find((id) => items.some((i) => i.id === id))
-  if (!id) throw new Error(msg("Couldn't find your itineraries. Try again."))
+  // The open one was deleted, or they're not in it any more.
+  const lost = data && !items.some((i) => i.id === data!.trip.id) ? data.library : null
+  if (!id) {
+    if (!lost) throw new Error(msg("Couldn't find your itineraries. Try again."))
+    if (mine !== turn) return
+    set({ library: { ...lost, items: [] } })
+    openNew(null)
+    return sayLost(lost)
+  }
   const trip = await fetchTrip(id)
   if (mine !== turn) return
   const isSame = data?.trip.id === id
@@ -175,6 +184,13 @@ async function load(settings: Settings, access: Access, keep?: string, listed?: 
     trip: isSame ? { ...trip, display: data!.trip.display } : trip,
     session: (data?.session ?? 0) + Number(!isSame),
   })
+  if (lost) sayLost(lost)
+}
+
+function sayLost(library: Library) {
+  // Also why the last change wasn't saved, if there was one.
+  toast.dismiss("not-saved")
+  toast.warning(t(isGuest(library) ? "You're not in this itinerary anymore" : "This itinerary was deleted somewhere else"), { id: "lost" })
 }
 
 /** Loads the list and trip again, after the server turned down a change. */
@@ -281,6 +297,8 @@ export async function refreshAccess() {
 }
 
 let refreshing = false
+/** Counts how often it was shared or stopped here. */
+let roleChanges = 0
 /** Catches up with other tabs and devices, unless something here still has to be saved. */
 export async function refresh() {
   if (!data || refreshing) return
@@ -290,15 +308,14 @@ export async function refresh() {
   refreshing = true
   try {
     const { id, updatedAt } = data.trip
+    const before = roleChanges
     const [list, changes] = await readList()
-    if (changes.length || data.trip.id !== id) return
+    // Shared or not shared any more meanwhile: this list may be from before that.
+    if (changes.length || data.trip.id !== id || roleChanges !== before) return
     const found = list.itineraries.find((i) => i.id === id)
-    if (!found) {
-      toast.warning(t("This itinerary was deleted somewhere else"))
-      return await load(data.settings, data.access)
-    }
+    if (!found) return await load(data.settings, data.access)
     const fresh = found.updatedAt === updatedAt ? null : await fetchTrip(id)
-    if (data.trip.id !== id) return
+    if (data.trip.id !== id || roleChanges !== before) return
     // The tab and filters stay as they are here: they may be different on purpose.
     const items = list.itineraries.map(toItem)
     set({
@@ -406,10 +423,10 @@ export async function joinItinerary(id: string, code?: string) {
 }
 
 /** Invites someone to the open itinerary. It has to be saved first: it may have been made just now. */
-export async function inviteTo(email: string) {
+export async function inviteTo(whom: Whom) {
   const { id } = data!.trip
   if (box === prefs) await box.settle(4000)
-  await sendInvitation(id, email)
+  await sendInvitation(id, whom)
   becomeGroup(id)
 }
 
@@ -424,9 +441,21 @@ export async function getCode() {
 
 /** From the first invitation or code on, before anyone joins. */
 function becomeGroup(id: string) {
-  const { library } = data!
-  set({ library: { ...library, items: library.items.map((i) => (i.id === id ? { ...i, role: "host" } : i)) } })
+  setRole(id, "host")
   lookAgain()
+}
+
+function setRole(id: string, role?: "host") {
+  roleChanges++
+  const { library } = data!
+  set({ library: { ...library, items: library.items.map((i) => (i.id === id ? { ...i, role } : i)) } })
+}
+
+/** Makes the open itinerary only theirs again: everyone else is out. */
+export async function stopSharing() {
+  const { id } = data!.trip
+  await removePeople(id)
+  setRole(id)
 }
 
 /** Opens a new itinerary. A blank one it leaves behind is deleted. */

@@ -90,7 +90,7 @@ function DeleteAccount({ busy, setBusy, onClose, onDeleted }: { busy: boolean; s
           {t("Cancel")}
         </Button>
         <Button type="submit" variant="destructive" disabled={busy || hasPassword === null} focusableWhenDisabled className="data-disabled:opacity-50 pointer-coarse:h-10">
-          {t(busy ? "Deleting…" : "Delete account")}
+          {t(busy ? "Deleting…" : "Delete Account")}
         </Button>
       </DialogFooter>
     </form>

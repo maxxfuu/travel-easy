@@ -40,8 +40,8 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 | `GET /yelp-photo?name&lat&lng` | | `{ enabled, photo }` | `enabled` is false without `YELP_API_KEY`. Shares the limit above |
 | `GET /itineraries` | | `ItineraryList` | Their own and those they joined, oldest first. `role` is only there when others are in it or invited |
 | `GET /invitations` | | `InvitationList` | Itineraries they're invited to and haven't joined, with the host first in `people` |
-| `POST /invitations/find` | `FindPerson` | `FoundPerson` | Whose account has exactly this address: only a name and picture, or null. 100 a day per person |
-| `POST /invitations` | `SendInvitation` | 204 | Only the host can. 404 if nobody has that address. At most 5 people in one itinerary, those invited and the host included. 50 a day per person |
+| `POST /invitations/find` | `FindPerson` | `FoundPerson` | Whose account has exactly this user ID (`publicId`, from `GET /me`) or email address: only a name and picture, or null. 100 a day per person |
+| `POST /invitations` | `SendInvitation` | 204 | Only the host can. 404 if nobody has that user ID or address. At most 5 people in one itinerary, those invited and the host included. 50 a day per person |
 | `POST /invitations/:id/accept` | | 204 | `:id` is the itinerary's. From then on they can read and change it like the host, but not invite |
 | `DELETE /invitations/:id` | | 204 | Declines it, on every plan. One they already joined stays |
 | `POST /invitations/code` | `MakeCode` | `JoinCode` | Only the host can. The same code until it ends, after 24 hours; then a new one. Whoever has it can join, while there's room |
@@ -54,6 +54,7 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 | `DELETE /itineraries/:id` | | `{ currentId }` | A guest only leaves it; the host deletes it for everyone. If it was open, its neighbour opens. Deleting the last one is allowed: `currentId` is then null and the browser makes a fresh unnamed one. One that is missing or someone else's gives the same 200 with the unchanged `currentId`, and nothing happens |
 | `GET /itineraries/:id/version` | | `ItineraryVersion` | When it last changed. The app asks every 2.5 seconds while a shared one is in view, and loads the itinerary when it moved |
 | `GET /itineraries/:id/live` | | `LiveTicket` | On Premium, or on Plus in a Premium host's trip: where the browser hears at once that it changed, on Supabase's Realtime, and until when. It then asks for the version only every 30 seconds. `live` is null for everyone else, and where that isn't set up |
+| `DELETE /itineraries/:id/people` | | 204 | Only the host can, on every plan. Everyone else is out, and invitations and the code are gone. The trip stays |
 | `POST /itineraries/:id/here` | | `MemberList` | They have it open now. Answers with everyone in it, the host first (who also gets those invited, with `isInvited`), and who is active: heard from in the last 35 seconds |
 | `POST /itineraries/:id/categories` | `Category` | 201 `Category` | |
 | `PUT /itineraries/:id/categories` | `ReorderCategories` | `{ categoryIds }` | Any that aren't listed stay, at the end. Any that are gone are skipped |

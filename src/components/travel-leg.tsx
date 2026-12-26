@@ -57,7 +57,7 @@ export function TravelLegNote({
           className="inline-flex items-center gap-1 text-foreground underline underline-offset-2"
         >
           <GoogleMapsLogo className="size-3.5 shrink-0" />
-          {t("Directions in Google Maps")}
+          {t("Directions In Google Maps")}
         </a>
       </div>
     </details>

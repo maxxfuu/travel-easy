@@ -46,7 +46,7 @@ export function DayDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle>{t(initial ? "Edit day" : "New day")}</DialogTitle>
+            <DialogTitle>{t(initial ? "Edit Day" : "New Day")}</DialogTitle>
             <DialogDescription>{t("Plan which saved places you'll visit on this day.")}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">

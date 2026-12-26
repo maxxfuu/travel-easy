@@ -47,12 +47,13 @@ export function JoinDialog({ open, onOpenChange, onJoin }: { open: boolean; onOp
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      {/* As wide as the code, and no wider. */}
+      <DialogContent className="w-fit gap-5 p-6 **:data-[slot=dialog-close]:top-4.5 **:data-[slot=dialog-close]:right-4.5">
         <DialogHeader>
-          <DialogTitle>{t("Join an itinerary")}</DialogTitle>
+          <DialogTitle>{t("Join An Itinerary")}</DialogTitle>
         </DialogHeader>
-        <div className="grid gap-2">
-          <Label htmlFor="invite-code">{t("Invite code")}</Label>
+        <div className="grid gap-2.5">
+          <Label htmlFor="invite-code">{t("Invite Code")}</Label>
           <div ref={slots} className="w-fit">
             <InputOTP
               id="invite-code"
@@ -76,7 +77,7 @@ export function JoinDialog({ open, onOpenChange, onJoin }: { open: boolean; onOp
                     key={index}
                     index={index}
                     aria-invalid={!!error}
-                    className="size-10 text-base font-medium aria-invalid:bg-destructive/10 aria-invalid:text-destructive dark:aria-invalid:bg-destructive/20"
+                    className="size-10 text-lg font-semibold uppercase first:rounded-l-xl last:rounded-r-xl sm:size-13 aria-invalid:bg-destructive/10 aria-invalid:text-destructive dark:aria-invalid:bg-destructive/20"
                   />
                 ))}
               </InputOTPGroup>

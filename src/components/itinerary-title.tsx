@@ -50,7 +50,7 @@ export function ItineraryTitle({ library, isEmpty, onRename }: { library: Librar
     <input
       ref={(el) => void (shown.current = el)}
       autoFocus
-      aria-label={t("Itinerary name")}
+      aria-label={t("Itinerary Name")}
       maxLength={60}
       defaultValue={invites ? "" : name}
       placeholder={title}

@@ -211,7 +211,7 @@ function Loading({ failure, onRetry }: { failure: Error | null; onRetry: () => v
         <>
           <p role="alert">{errorText(failure)}</p>
           <Button variant="outline" onClick={onRetry}>
-            {t("Try again")}
+            {t("Try Again")}
           </Button>
         </>
       ) : (
@@ -371,10 +371,9 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
       setCategoryDialog((d) => ({ open: true, editing: null, pending: { candidate: found, dayIds }, session: d.session + 1 }))
       return
     }
-    const place = store.addPlace(found, category.id, dayIds)
+    store.addPlace(found, category.id, dayIds)
     toast.success(t("Added “{name}”", { name }), {
       description: [category.name, ...nights.map((d) => d.name)].join(" · "),
-      action: { label: t("Undo"), onClick: () => store.deletePlace(place.id) },
     })
   }
 

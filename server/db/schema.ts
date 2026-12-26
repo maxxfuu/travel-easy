@@ -40,6 +40,8 @@ export const user = pgTable("user", {
   emailVerified: boolean("email_verified").notNull().default(false),
   /** A Google photo's address, or /api/me/avatar once they upload their own. */
   image: text("image"),
+  /** What they give others to be invited by, as an email address may be hidden (Apple). Random, and says nothing about them. */
+  publicId: text("public_id").notNull().unique().default(sql`upper(left(gen_random_uuid()::text, 8))`),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }).enableRLS()

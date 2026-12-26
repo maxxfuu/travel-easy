@@ -20,6 +20,19 @@ const accept = (who: Person, trip = id) => who.post(`/invitations/${trip}/accept
 const waiting = async (who: Person) => (await ok<InvitationList>(who.get("/invitations"))).invitations
 const find = async (who: Person, email: string) => (await ok<FoundPerson>(who.post("/invitations/find", { email }))).person
 
+test("a user ID finds and invites someone, without their address", async () => {
+  const { publicId } = (await getMe(guest)).user
+  expect(publicId).toMatch(/^[\dA-F]{8}$/)
+  expect((await getMe(host)).user.publicId).not.toBe(publicId)
+  const by = async (typed: string) => (await ok<FoundPerson>(host.post("/invitations/find", { publicId: typed }))).person
+  expect(await by(` ${publicId!.toLowerCase()} `)).toEqual({ name: "Test person", image: null })
+  expect(await by((await getMe(host)).user.publicId!)).toBeNull()
+  for (const bad of [publicId!.slice(1), `${publicId}0`, "ZZZZZZZZ", ""]) await refused(host.post("/invitations/find", { publicId: bad }), 400)
+  await gone(host.post("/invitations", { itineraryId: id, publicId }))
+  expect((await ok<InvitationList>(guest.get("/invitations"))).invitations.map((i) => i.id)).toEqual([id])
+  await refused(host.post("/invitations", { itineraryId: id }), 400)
+})
+
 test("finds someone by their whole address, and says only their name and picture", async () => {
   expect(await find(host, ` ${guest.email.toUpperCase()} `)).toEqual({ name: "Test person", image: null })
   expect(await find(host, "nobody@example.com")).toBeNull()
@@ -134,6 +147,51 @@ test("the version moves for what the others have to load, and only people in it 
   expect(await version(guest)).toBe(await version(host))
   await ok(guest.del(`/itineraries/${id}`))
   await refused(guest.get(`/itineraries/${id}/version`), 404)
+})
+
+test("only the host can stop sharing, and then everyone else is out", async () => {
+  const other = await signUp(t)
+  await gone(invite(guest))
+  await gone(accept(guest))
+  await gone(invite(other))
+  const { code } = await ok<JoinCode>(host.post("/invitations/code", { itineraryId: id }))
+  await ok(guest.patch("/me/settings", { currentItineraryId: id }))
+  await ok(host.patch("/me/settings", { currentItineraryId: id }))
+  await refused(guest.del(`/itineraries/${id}/people`), 404)
+  expect((await list(guest)).itineraries).toHaveLength(1)
+  const before = contents(await read(host, id))
+
+  await gone(host.del(`/itineraries/${id}/people`))
+  await gone(host.del(`/itineraries/${id}/people`)) // again changes nothing
+  await refused(guest.get(`/itineraries/${id}`), 404)
+  await refused(guest.patch(`/itineraries/${id}`, { name: "Mine" }), 404)
+  expect((await getMe(guest)).settings.currentItineraryId).toBeNull()
+  expect((await getMe(host)).settings.currentItineraryId).toBe(id)
+  await refused(accept(other), 404)
+  await refused(guest.post("/invitations/code/join", { code }), 404)
+  expect((await list(host)).itineraries[0].role).toBeUndefined()
+  expect(contents(await read(host, id))).toEqual(before)
+})
+
+test("the host's app hears that it's alone again, however the others went", async () => {
+  const version = async () => (await ok<ItineraryVersion>(host.get(`/itineraries/${id}/version`))).updatedAt
+  const alone = async (how: () => Promise<unknown>) => {
+    const before = await version()
+    await how()
+    expect((await version()) > before).toBe(true)
+    expect((await list(host)).itineraries[0].role).toBeUndefined()
+  }
+  await gone(invite(guest))
+  await alone(() => gone(guest.del(`/invitations/${id}`)))
+  await gone(invite(guest))
+  await gone(accept(guest))
+  await alone(() => ok(guest.del(`/itineraries/${id}`)))
+  await gone(invite(guest))
+  await alone(() => gone(host.del(`/itineraries/${id}/people`)))
+  // One that isn't theirs, or that they already declined, moves nothing.
+  const before = await version()
+  await gone(guest.del(`/invitations/${id}`))
+  expect(await version()).toBe(before)
 })
 
 test("an invitation can be declined, but not one that was accepted or is someone else's", async () => {

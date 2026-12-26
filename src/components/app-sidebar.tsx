@@ -155,7 +155,7 @@ export function AppSidebar({
       <SidebarSeparator className="mx-0" />
 
       {view === "places" ? (
-        <FilterChips label={t("Filter by category")}>
+        <FilterChips label={t("Filter By Category")}>
           {categories.map((c) => (
             <FilterChip
               key={c.id}
@@ -175,7 +175,7 @@ export function AppSidebar({
         </div>
       ) : (
         days.length > 0 && (
-          <FilterChips label={t("Show day on map")}>
+          <FilterChips label={t("Show Day On Map")}>
             {days.map((d) => (
               // Pressing the chosen one again goes back to all days.
               <FilterChip key={d.id} active={dayFilter === d.id} onClick={() => onDayFilterChange(dayFilter === d.id ? "all" : d.id)} count={d.placeIds.length}>
@@ -222,21 +222,21 @@ export function AppSidebar({
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl bg-muted px-3 py-2 text-xs">
             <p className="min-w-0 flex-1 basis-32 text-muted-foreground">{t("Changes aren't saved on Free. They're gone when you close this tab.")}</p>
             <Button size="sm" className="pointer-coarse:h-10" onClick={seePlans}>
-              {t("See plans")}
+              {t("See Plans")}
             </Button>
           </div>
         )}
         {view === "places" ? (
           <Button variant="outline" className="w-full" onClick={() => onNewCategory()}>
             <PlusIcon />
-            {t("New category")}
+            {t("New Category")}
           </Button>
         ) : view === "stay" ? (
           <StayFooter places={places} stay={stay} />
         ) : (
           <Button variant="outline" className="w-full" onClick={onNewDay}>
             <PlusIcon />
-            {t("New day")}
+            {t("New Day")}
           </Button>
         )}
         <ProfileButton />
