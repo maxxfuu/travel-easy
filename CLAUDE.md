@@ -82,7 +82,7 @@ api/            What Vercel runs. index.ts is the whole API
 tests/          Vitest. helpers.ts makes a test app and signs people up
 ```
 
-Stack: Vite, React 19, TypeScript, Tailwind v4, Base UI, Motion, Leaflet with MapLibre (or Google Maps with a key), Hono, Better Auth, Drizzle, zod.
+Stack: Vite, React 19, TypeScript, Tailwind v4, Base UI, Motion, Leaflet with MapLibre (or Google Maps with a key), Hono, Better Auth, Drizzle, zod, and Supabase's Realtime client for pushed changes.
 Imports use `@/` for `src/` and `@shared/` for `shared/`. Files under `server/`, `api/` and `shared/` import each other with a relative path that ends in `.js`, which Vercel needs.
 
 ## How the main parts work
@@ -110,7 +110,12 @@ The person who made a trip is its **host** (`itinerary.user_id`). The host invit
 - **On Premium, changes are pushed** (`server/live.ts`, `src/lib/push.ts`). After a change is saved, the server tells Supabase's Realtime that the trip changed, and browsers listen there directly: those of people on Premium, in any trip, and of everyone with a paid plan in a Premium host's trip (`hearsAtOnce` in `server/plans.ts`). In a Plus host's trip, someone on Premium hears at once and the others don't. Then they ask for the version only every 30 seconds, for what went unheard.
   - Only "it changed" goes through Supabase, never anything of a trip. The browser then loads it from our API as before. Keep it so: then no table needs a policy.
   - The channel's name is the only key. Only the server can make it, `GET /itineraries/:id/live` gives it to those people, and it's new every hour. Never put it in a log or an event.
-  - Without `SKYHOP_SUPABASE_URL` and `SKYHOP_SUPABASE_KEY`, as in development, everyone asks every 2.5 seconds.
+  - Without `SKYHOP_SUPABASE_URL` and `SKYHOP_SUPABASE_KEY`, as in development, everyone asks every 2.5 seconds. The key is the publishable one, as browsers get it: never the secret key.
+  - `changing()` tells the others by itself (`signal`), once the change is saved and only when someone else has the trip open. A change that's saved outside it must call `signal` too, like declining an invitation. One that also forgets who has the trip open (Stop Sharing, deleting the trip, a guest leaving) asks `watched` first, inside the transaction, and then calls `signal` with `sure`.
+  - Accepting an invitation and joining with a code aren't told: the pictures catch up within 15 seconds.
+  - It never breaks saving. When Supabase can't be told, the log gets a line that starts with `live:`, and everyone goes on asking.
+  - The channels are public: whoever has a name can listen, and send a "changed" that isn't true, which only makes the others ask for the version. Someone who left can hear that the trip changes for up to an hour. Private channels, with a token the server signs, would close both.
+  - Supabase's free plan lets 200 browsers listen at once. More are refused, and go on asking.
 - When two people change the same thing at once, the last one wins. So a dialog should only send what was changed in it: anything else may be newer on the server.
 - The trip's objects are new each time it's loaded. An effect that moves the map or saves something must depend on ids or values, not on a whole place.
 - Invitations are looked for every 30 seconds (`src/lib/invitations.ts`).
@@ -262,6 +267,46 @@ await db.close()
 ' --input-type=module premium you@example.com
 ```
 
+### The rest of the planner
+
+Shorter, as each file says at its top what it does and why. [docs/guide.md](docs/guide.md) has what people see.
+
+**Accounts**
+
+- Better Auth (`server/auth.ts`) does email and password, Google and Apple, and its own limits in the `rate_limit` table. `requireUser` and `sameOrigin` are in `server/session.ts`. `src/lib/auth-client.ts` is the browser's side, with the login pages in `src/login/`.
+- Password reset emails go through Resend (`server/email.ts`), at most 5 a day to one inbox. Without its key there's no reset.
+- `GET /me` gives the person, their settings and `access`. A picture they upload is kept in the database, and others get it at an address that can't be guessed (`server/routes/avatars.ts`, `toPerson`).
+- The Mac app signs in with Google or Apple through the browser, which hands it a one-time code (`server/mac.ts`).
+- How it looks (theme, text size, less motion) is kept in the browser (`src/lib/look.ts`). The profile is a second page over the planner, at `#profile` (`src/lib/page.ts`).
+
+**The map and search**
+
+- Leaflet with MapLibre shows OpenStreetMap; with `VITE_GOOGLE_MAPS_API_KEY` it's Google Maps (`src/components/travel-map.tsx`, `google-travel-map.tsx`). Pins are drawn in `src/lib/pins.ts`.
+- Search is Google's with that key (`src/lib/google-search.ts`), or else OpenStreetMap's through Geoapify (`src/lib/geoapify.ts`, `VITE_GEOAPIFY_API_KEY`), which a hosted site needs.
+- A place's photo, hours and rating are looked up in the browser (`src/lib/place-info.ts`, `google-photos.ts`, `ratings.ts`). A pin only shows once its photo is there (`src/lib/spot-ready.ts`).
+
+**Days and routes**
+
+- *Find Best Route* puts a day's stops in the best order, with meals at sensible times (`src/lib/route.ts`, `best-route.ts`). Walking and cycling times are from OSRM and public transport from Transitous: free community services, so requests go one at a time and answers are kept.
+- Which meal a food place suits is worked out from its name, notes, hours and country (`src/lib/meals.ts`, `meal-guess.ts`), and what to order there from notes and reviews (`src/lib/dishes.ts`). Dish photos are examples from Wikimedia Commons, with their credit (`src/lib/dish-photos.ts`).
+- Fares in Japan come from NAVITIME through `GET /fares` (`server/fares.ts`, `src/lib/fares.ts`). Its terms forbid keeping them: never cache or save one. 20 a day for each person.
+
+**Stays**
+
+- The app suggests areas to stay in from where the places are and when they're planned (`src/lib/stay.ts`, `stay-bases.ts`).
+- Hotels with prices for the trip's dates come from trivago through `GET /stays` (`server/stays.ts`, `server/hotels.ts`), ordered by how good a deal they are (`shared/hotel-value.ts`, the same for Sky).
+- A hotel's own preview photo is fetched by the server (`server/site-photo.ts`), and a restaurant's from Yelp (`server/yelp.ts`), which allows keeping it for 24 hours at most, so it isn't kept.
+- These four are in `server/routes/lookups.ts`, only for people who are logged in, as they cost quota.
+
+**Other**
+
+- Someone who picks a destination on the landing page finds a small trip there once they're logged in (`src/lib/starter.ts`, `starter-trips.ts`).
+- Shortcuts are in `src/lib/hotkeys.ts`. A place that's removed goes up in a puff (`src/lib/poof.ts`).
+- Translations: `src/lib/i18n.ts`, with `zh.ts` and `es.ts`.
+- The database is reached through `server/db/client.ts`: `pg` when hosted, PGlite in development and tests. `server/db/connection.ts` reads the address, and `migrate.ts` updates the tables.
+- Tables that aren't named elsewhere: `sky_search` keeps Monid's searches for a week, and `usage` every count and limit.
+- Every setting there is, with what it's for, is in `.env.example`.
+
 ## Rules that aren't obvious from the code
 
 **Security**
@@ -331,7 +376,7 @@ Update this part when it changes.
 - **PostHog is live** since December 23, 2026. Its dashboard "SkyHop - Growth" has the path to paying, who comes back, where people come from and what Gemini costs.
 - **The Mac app doesn't know about plans yet**, so saving there fails for people on Free.
 - **Every download button says "Coming Soon!"**, also the Mac's: its installer is in a private repo and Apple hasn't checked it yet. The old link and install steps are in the git history of `src/landing/download.tsx`.
-- **Pushing changes to Premium isn't on yet**: it needs the two `SKYHOP_SUPABASE_…` settings in Vercel, and hasn't been tried against the real Supabase project. The pricing page doesn't mention it.
+- **Pushing changes at once is on `main`** since December 25, 2026, for Premium and for everyone who pays in a Premium host's trip. It only works once the two `SKYHOP_SUPABASE_…` settings are in Vercel, and it hasn't been seen working against the real Supabase project yet: try it with two browsers. The pricing page doesn't mention it. Next: private channels instead of public ones.
 - Signing up doesn't confirm the email address.
 
 ## For AI agents
