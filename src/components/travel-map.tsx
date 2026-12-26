@@ -205,9 +205,11 @@ function CameraController({
     [map],
   )
 
+  // Not the whole place: it is a new object whenever anything in the trip changes, and the map would jump back to it.
+  const [lat, lng] = [selected?.lat, selected?.lng]
   useEffect(() => {
-    if (selected) flyToPoint(selected.lat, selected.lng, insetRef.current === 0 ? PHOTO_CARD_SHIFT : 0)
-  }, [flyToPoint, selected])
+    if (lat !== undefined && lng !== undefined) flyToPoint(lat, lng, insetRef.current === 0 ? PHOTO_CARD_SHIFT : 0)
+  }, [flyToPoint, lat, lng])
 
   useEffect(() => {
     // The search card covers the top half, and the cards at the bottom are away.

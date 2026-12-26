@@ -51,6 +51,7 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 | `PATCH /itineraries/:id` | `UpdateItinerary` | `ItinerarySummary` | Name, how it was left (merged), and the budget for everyone together. `null` clears the budget |
 | `PUT /itineraries/:id/trip` | `Trip` | `FullItinerary` | Replaces everything inside (import), also the budget: without one there, it has none |
 | `DELETE /itineraries/:id` | | `{ currentId }` | A guest only leaves it; the host deletes it for everyone. If it was open, its neighbour opens. Deleting the last one is allowed: `currentId` is then null and the browser makes a fresh unnamed one. One that is missing or someone else's gives the same 200 with the unchanged `currentId`, and nothing happens |
+| `GET /itineraries/:id/version` | | `ItineraryVersion` | When it last changed. The app asks every 2.5 seconds while a shared one is in view, and loads the itinerary when it moved |
 | `POST /itineraries/:id/here` | | `MemberList` | They have it open now. Answers with everyone in it, the host first (who also gets those invited, with `isInvited`), and who is active: heard from in the last 35 seconds |
 | `POST /itineraries/:id/categories` | `Category` | 201 `Category` | |
 | `PUT /itineraries/:id/categories` | `ReorderCategories` | `{ categoryIds }` | Any that aren't listed stay, at the end. Any that are gone are skipped |

@@ -3,7 +3,7 @@ import { toast } from "sonner"
 import { FIRST_CATEGORIES, Language, LIMITS, StayFilters, UpdateSettings } from "../../shared/api"
 import type { Access, Display, FullItinerary, ItinerarySummary, Settings, Trip } from "@shared/api"
 import type { z } from "zod"
-import { acceptInvitation, ApiRequestError, createItinerary as sendItinerary, errorText, getItineraries, getItinerary, getMe, joinWithCode, makeCode, sendInvitation, updateMe, updateSettings, uploadAvatar } from "./api"
+import { acceptInvitation, ApiRequestError, createItinerary as sendItinerary, errorText, getItineraries, getItinerary, getMe, getVersion, joinWithCode, makeCode, sendInvitation, updateMe, updateSettings, uploadAvatar } from "./api"
 import { applyChange, cleanItineraryName, downloadItinerary, newItinerary, toTrip, type Itinerary } from "./itinerary"
 import { defaultName, getLang, msg, setLang, t, type Lang } from "./i18n"
 import { lookAgain } from "./presence"
@@ -310,6 +310,21 @@ export async function refresh() {
   } finally {
     refreshing = false
   }
+}
+
+/** Shows what others changed in the open itinerary, if anything. False when the server can't be reached. */
+export async function catchUp(id: string) {
+  // Their own changes go first: catching up would only have to put them back on top.
+  if (!data || box !== prefs || box.busy || refreshing || data.trip.id !== id) return true
+  try {
+    const { updatedAt } = await getVersion(id)
+    if (data.trip.id === id && data.trip.updatedAt !== updatedAt) await refresh()
+  } catch (e) {
+    if (!(e instanceof ApiRequestError) || (e.status !== 404 && e.status !== 401)) return false
+    // Deleted, or they're not in it any more, or logged out: this finds out and says so.
+    await refresh()
+  }
+  return true
 }
 
 /** Keeps up while the page is open. Returns how to stop. */

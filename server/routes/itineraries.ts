@@ -23,6 +23,7 @@ import {
   type FullItinerary,
   type ItineraryList,
   type ItinerarySummary,
+  type ItineraryVersion,
   type MemberList,
 } from "../../shared/api.js"
 import type { Tx } from "../db/client.js"
@@ -245,7 +246,8 @@ itineraries.patch("/:id", async (c) => {
   const { name, display, budget } = await body(c, UpdateItinerary)
   const userId = c.var.user.id
   const answer = await changing(c, async (tx, row) => {
-    if (name !== undefined || display || budget !== undefined) await touch(tx, row.id, { name, budget })
+    // A guest's own tab and filters are nothing for the others to load again.
+    if (name !== undefined || budget !== undefined || (display && row.userId === userId)) await touch(tx, row.id, { name, budget })
     if (display) await saveDisplay(tx, row, userId, { ...(await displayFor(tx, row, userId)), ...display })
     const [summary] = await summaries(tx, userId, row.id)
     return summary
@@ -290,6 +292,13 @@ itineraries.delete("/:id", async (c) => {
     return currentIdOf(tx, userId)
   })
   return c.json({ currentId })
+})
+
+/** Asked every few seconds by everyone who has a shared one open, so it reads as little as possible. */
+itineraries.get("/:id/version", async (c) => {
+  const [row] = await c.var.db.select({ updatedAt: itinerary.updatedAt }).from(itinerary).where(and(eq(itinerary.id, param(c, "id")), theirs(c.var.db, c.var.user.id)))
+  if (!row) throw notFound("itinerary")
+  return c.json({ updatedAt: row.updatedAt.toISOString() } satisfies ItineraryVersion)
 })
 
 /** They have it open. Nothing in the trip changes, so `updatedAt` stays. */

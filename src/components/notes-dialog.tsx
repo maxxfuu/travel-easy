@@ -8,9 +8,11 @@ import { t } from "@/lib/i18n"
 export function NotesDialog({ place, onSave, onClose }: { place: Place; onSave: (notes: string) => void; onClose: () => void }) {
   // Closes first and unmounts after, so the exit animation can play.
   const [open, setOpen] = useState(true)
-  const [text, setText] = useState(place.notes ?? "")
+  const [before] = useState(place.notes ?? "")
+  const [text, setText] = useState(before)
   const save = () => {
-    onSave(text.trim())
+    // Someone else may have written there meanwhile. Not touched here means theirs stays.
+    if (text !== before) onSave(text.trim())
     setOpen(false)
   }
   return (

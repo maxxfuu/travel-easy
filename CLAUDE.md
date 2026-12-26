@@ -106,7 +106,10 @@ The person who made a trip is its **host** (`itinerary.user_id`). The host invit
 - `theirs` (`server/members.ts`) decides who may open a trip. Use it, never `itinerary.user_id` alone, unless only the host may do it. An invitation that isn't accepted gives no access.
 - A trip takes the host's room, whoever changes it. Each guest has their own tab and filters, in `member.display`.
 - A guest who deletes the trip only leaves it.
-- Others' changes show when the page gets the focus again (`refresh` in `src/lib/library.ts`), not live yet. Invitations are looked for every 30 seconds (`src/lib/invitations.ts`).
+- Others' changes show within about 3 seconds. `src/lib/live.ts` asks for the trip's version (`GET /itineraries/:id/version`) every 2.5 seconds, and the trip is only loaded again when that moved (`catchUp` in `src/lib/library.ts`). It only asks while a shared trip is in view, and every 15 seconds after 5 minutes without anyone touching the page. That's up to 24 small requests a minute for each person, which Vercel counts.
+- When two people change the same thing at once, the last one wins. So a dialog should only send what was changed in it: anything else may be newer on the server.
+- The trip's objects are new each time it's loaded. An effect that moves the map or saves something must depend on ids or values, not on a whole place.
+- Invitations are looked for every 30 seconds (`src/lib/invitations.ts`).
 - While a shared trip is open and in view, the app says so every 15 seconds (`src/lib/presence.ts`, the `presence` table). That gives the green dots on the avatars.
 - A trip can also have one join code (`join_code`), made by the server with a secure random generator. It lasts 24 hours and works for everyone who has it. Wrong codes are counted per person and per network, before they're checked: never add a way to try a code around `tripWith`.
 

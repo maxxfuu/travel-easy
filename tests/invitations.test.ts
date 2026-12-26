@@ -1,7 +1,7 @@
 /** Planning together: who can invite, who can join, and what that opens. */
 import { eq } from "drizzle-orm"
 import { beforeAll, beforeEach, expect, test } from "vitest"
-import { FIRST_DISPLAY, LIMITS, type FoundPerson, type InvitationList, type JoinCode, type MemberList } from "../shared/api.js"
+import { FIRST_DISPLAY, LIMITS, type FoundPerson, type InvitationList, type ItineraryVersion, type JoinCode, type MemberList } from "../shared/api.js"
 import { joinCode, presence, user } from "../server/db/schema.js"
 import { aCategory, aPlace, contents, fullTrip, getMe, gone, list, makeApp, newItinerary, ok, PASSWORD, PNG, read, refused, signUp, uid, type Person, type TestApp } from "./helpers.js"
 
@@ -117,6 +117,23 @@ test("shows who is in it, and who has it open now", async () => {
   await t.db.update(presence).set({ seenAt: new Date(Date.now() - 60_000) }).where(eq(presence.userId, host.id))
   expect(await here(guest)).toMatchObject([{ isActive: false }, { name: "Gus", isActive: true }])
   expect((await read(host, id)).updatedAt).toBe(before)
+})
+
+test("the version moves for what the others have to load, and only people in it get it", async () => {
+  const version = async (who: Person) => (await ok<ItineraryVersion>(who.get(`/itineraries/${id}/version`))).updatedAt
+  await gone(invite(guest))
+  await refused(guest.get(`/itineraries/${id}/version`), 404)
+  await gone(accept(guest))
+  const before = await version(host)
+  expect(before).toBe((await read(host, id)).updatedAt)
+  // Which tab a guest looks at is only theirs.
+  await ok(guest.patch(`/itineraries/${id}`, { display: { view: "days" } }))
+  expect(await version(host)).toBe(before)
+  await ok(guest.patch(`/itineraries/${id}`, { name: "Kyoto" }))
+  expect((await version(host)) > before).toBe(true)
+  expect(await version(guest)).toBe(await version(host))
+  await ok(guest.del(`/itineraries/${id}`))
+  await refused(guest.get(`/itineraries/${id}/version`), 404)
 })
 
 test("only the host can invite", async () => {

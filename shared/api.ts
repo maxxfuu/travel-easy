@@ -519,6 +519,8 @@ export type FullItinerary = Trip & { id: string; name: string | null; createdAt:
 export type Person = Pick<User, "name" | "image">
 /** Someone in an itinerary. Active: has it open right now. */
 export type Member = Person & { isActive: boolean; /** Hasn't accepted yet. Only the host is told. */ isInvited?: true }
+/** Moves whenever something in the itinerary changes. */
+export type ItineraryVersion = { updatedAt: string }
 export type MemberList = { people: Member[] }
 export type FoundPerson = { person: Person | null }
 /** What someone sees of an itinerary before they join it. The host is the first of `people`. */

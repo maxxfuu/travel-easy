@@ -46,6 +46,7 @@ import {
   useData,
 } from "@/lib/library"
 import { dropInvitation, followInvitations } from "@/lib/invitations"
+import { followTrip } from "@/lib/live"
 import { followPeople } from "@/lib/presence"
 import type { Invitation } from "@shared/api"
 import type { FoundSpot } from "@/lib/sky"
@@ -97,6 +98,7 @@ export default function App({ revealed = true }: { revealed?: boolean }) {
   const openId = data?.library.currentId
   const isShared = !!data?.library.items.find((i) => i.id === openId)?.role
   useEffect(() => (openId && isShared ? followPeople(openId) : undefined), [openId, isShared])
+  useEffect(() => (openId && isShared ? followTrip(openId) : undefined), [openId, isShared])
   useEffect(() => (isLoaded ? followInvitations() : undefined), [isLoaded])
 
   const [sky, setSky] = useState<{ invite: Invitation; parting: boolean } | null>(null)
@@ -550,8 +552,9 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
         onSubmit={(name, color) => {
           const { editing } = categoryDialog
           if (editing) {
-            // Left as it was shown, which may be a translation: the saved name stays.
-            store.updateCategory(editing.id, name === editing.name ? { color } : { name, color })
+            // Only what they changed: a name may be shown translated, and someone else may have changed the rest meanwhile.
+            const patch = { ...(name !== editing.name && { name }), ...(color !== editing.color && { color }) }
+            if (Object.keys(patch).length) store.updateCategory(editing.id, patch)
             return
           }
           const created = store.addCategory(name, color)
@@ -594,7 +597,8 @@ function Planner({ itineraries, revealed }: { itineraries: Itineraries; revealed
         onSubmit={(name, date) => {
           const { editing } = dayDialog
           if (editing) {
-            store.updateDay(editing.id, name === editing.name ? { date } : { name, date })
+            const patch = { ...(name !== editing.name && { name }), ...(date !== editing.date && { date }) }
+            if (Object.keys(patch).length) store.updateDay(editing.id, patch)
             return
           }
           const day = store.addDay(name, date)

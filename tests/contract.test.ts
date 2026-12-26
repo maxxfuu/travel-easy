@@ -29,6 +29,7 @@ const inside = (id: string): Call[] => [
   ["PATCH", `/itineraries/${id}`, { name: "Taken" }],
   ["PUT", `/itineraries/${id}/trip`, fullTrip()],
   ["DELETE", `/itineraries/${id}`],
+  ["GET", `/itineraries/${id}/version`],
   ["POST", `/itineraries/${id}/here`],
   ["POST", `/itineraries/${id}/categories`, aCategory()],
   ["PATCH", `/itineraries/${id}/categories/stays`, { name: "Taken" }],

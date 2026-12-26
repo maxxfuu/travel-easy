@@ -89,9 +89,11 @@ function CameraController({
     [map],
   )
 
+  // Not the whole place: it is a new object whenever anything in the trip changes, and the map would jump back to it.
+  const [lat, lng] = [selected?.lat, selected?.lng]
   useEffect(() => {
-    if (selected) focus(selected.lat, selected.lng)
-  }, [focus, selected])
+    if (lat !== undefined && lng !== undefined) focus(lat, lng)
+  }, [focus, lat, lng])
 
   useEffect(() => {
     if (candidate) focus(candidate.lat, candidate.lng, insetRef.current / 2 + 130)
