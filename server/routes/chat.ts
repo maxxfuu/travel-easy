@@ -1,6 +1,6 @@
 import { Hono } from "hono"
 import { AskSky, type SkyEvent } from "../../shared/api.js"
-import { ApiFailure, body, forLog, type Env } from "../http.js"
+import { ApiFailure, body, forLog, type Env, ipOf } from "../http.js"
 import { count } from "../metrics.js"
 import { accessOf, spendQuestion } from "../plans.js"
 import { askSky } from "../sky.js"
@@ -26,7 +26,7 @@ chat.post("/", async (c) => {
     { at, passFor: (leg) => passFor(user.id, asked.question, leg) },
   )
   // Vercel sets the first itself and drops what a visitor sends, so it can't be made up.
-  const ip = (c.req.header("x-vercel-forwarded-for") ?? c.req.header("x-forwarded-for") ?? "").split(",")[0].trim()
+  const ip = ipOf(c)
   const { giveBack, plan } = await (isNext ? { giveBack: async () => {}, plan: (await accessOf(db, user)).plan } : spendQuestion(db, user, ip).catch((e: unknown) => {
     // Our own words, so they say which limit it was.
     if (e instanceof ApiFailure) count("hit a limit", user.id, headers, { why: e.message })

@@ -7,6 +7,8 @@ import { z } from "zod"
 const MB = 1024 * 1024
 export const LIMITS = {
   itineraries: 100,
+  /** Planning one itinerary together, with its host and whoever is invited. */
+  people: 5,
   categories: 100,
   places: 2000,
   days: 400,
@@ -168,6 +170,14 @@ export const ReorderStops = z.object({ placeIds: z.array(Id).max(LIMITS.stops) }
 export const ApplyRoute = z.object({ placeIds: z.array(Id).max(LIMITS.stops), legs: z.array(TravelLeg).max(LIMITS.stops) })
 
 export const UpdateMe = z.object({ name: text(100).trim().min(1) })
+const Email = text(254).trim().toLowerCase().pipe(z.email())
+export const FindPerson = z.object({ email: Email })
+/** Letters and digits in a join code. Without 0, 1, I and O, which look alike. */
+export const CODE_LENGTH = 6
+export const CODE_CHARACTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+export const MakeCode = z.object({ itineraryId: Id })
+export const UseCode = z.object({ code: z.string().length(CODE_LENGTH).regex(/^[a-z\d]+$/i).toUpperCase() })
+export const SendInvitation = z.object({ itineraryId: Id, email: Email })
 export const Language = z.enum(["en", "zh", "es"])
 
 /** What Sky can read. Other text files go as plain text. */
@@ -493,9 +503,28 @@ export type Access = {
   sky: { max: number; left: number; per: "once" | "day" | "month" } | null
 }
 export type Me = { user: User; settings: Settings; access: Access; /** Who they are in the metrics, if there are any. */ code: string | null }
-export type ItinerarySummary = { id: string; name: string | null; placeCount: number; dayCount: number; createdAt: string; updatedAt: string }
+export type ItinerarySummary = {
+  id: string
+  name: string | null
+  placeCount: number
+  dayCount: number
+  createdAt: string
+  updatedAt: string
+  /** Only when others are in it or invited. */
+  role?: "host" | "guest"
+}
 export type ItineraryList = { currentId: string | null; itineraries: ItinerarySummary[] }
 export type FullItinerary = Trip & { id: string; name: string | null; createdAt: string; updatedAt: string }
+/** What others see of someone. */
+export type Person = Pick<User, "name" | "image">
+/** Someone in an itinerary. Active: has it open right now. */
+export type Member = Person & { isActive: boolean; /** Hasn't accepted yet. Only the host is told. */ isInvited?: true }
+export type MemberList = { people: Member[] }
+export type FoundPerson = { person: Person | null }
+/** What someone sees of an itinerary before they join it. The host is the first of `people`. */
+export type Invitation = { id: string; name: string | null; people: Person[]; dayCount: number; categories: { id: string; name: string; placeCount: number }[] }
+export type JoinCode = { code: string; endsAt: string }
+export type InvitationList = { invitations: Invitation[] }
 /** Which ways of signing in are set up on this server. */
 export type Config = { google: boolean; apple: boolean; passwordReset: boolean; /** Google and Apple also work from the Mac app. */ macApp: boolean; /** Plans can be bought. */ payments: boolean; /** For counting visits with PostHog, and whether to ask before that. */ metrics: { key: string; askFirst: boolean } | null }
 /** A page at Polar to go to. */

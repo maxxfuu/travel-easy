@@ -50,7 +50,7 @@ export function Nav({ parts = false }: { parts?: boolean }) {
   const toggle = () => {
     setDark(!dark)
     document.documentElement.classList.toggle("dark", !dark)
-    document.querySelector("meta[name=theme-color]")?.setAttribute("content", dark ? "#2ba3fb" : "#1b5583")
+    document.querySelector("meta[name=theme-color]")?.setAttribute("content", dark ? "#2ba3fb" : "#0a1238")
     localStorage.setItem(THEME_KEY, dark ? "light" : "dark")
   }
   const goTo = (part: Part) => {

@@ -50,6 +50,34 @@
       "when": 1798158459117,
       "tag": "0006_budget",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798248649683,
+      "tag": "0007_normal_lady_mastermind",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798249333698,
+      "tag": "0008_misty_fallen_one",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798250898169,
+      "tag": "0009_orange_angel",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798251030186,
+      "tag": "0010_smiling_puff_adder",
+      "breakpoints": true
     }
   ]
 }

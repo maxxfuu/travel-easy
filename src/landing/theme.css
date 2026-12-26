@@ -47,7 +47,7 @@
 /* Pulling the page down past its top shows what's behind it: more sky. Touch screens don't pull. */
 @media not (pointer: coarse) {
   .ice.at-top body { background: #2ba3fb; }
-  .ice.dark.at-top body { background: #1b5583; }
+  .ice.dark.at-top body { background: #0a1238; }
 }
 
 /* On touch screens the browser itself ties the sky to the scroll, as scripts lag behind a finger. */

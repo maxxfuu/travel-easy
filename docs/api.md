@@ -3,7 +3,7 @@
 All under `/api`, JSON in and out, signed in with an http-only session cookie. Bodies and types: [`shared/api.ts`](../shared/api.ts).
 Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 
-- Someone else's itinerary answers 404, exactly like one that doesn't exist.
+- Someone else's itinerary answers 404, exactly like one that doesn't exist, unless they joined it. Being invited opens nothing yet.
 - Errors: `{ "error": { "code", "message" } }` with 400 `bad_request`, 401 `unauthorized`, 402 `plan_required`, 403 `forbidden`, 404 `not_found`,
   409 `conflict`, 413 `too_large`, 422 `limit_reached`, 503 `unavailable`, 500 `internal`.
 - The browser makes the ids, so every request can safely be sent again: creating something that already exists with the same id
@@ -27,6 +27,7 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 | `PATCH /me/settings` | `UpdateSettings` | `Settings` | Only what's sent changes. `language` is `en`, `zh` or `es`, null until chosen. 404 if `currentItineraryId` isn't theirs |
 | `PUT /me/avatar` | the image itself | `{ image }` | WebP, PNG or JPEG up to 512 KB, checked by content |
 | `GET /me/avatar` | | the image | `ETag`, private cache |
+| `GET /avatars/:version` | | the image | Someone else's uploaded picture. The address can't be guessed, and comes with the people in a trip, an invitation or a search by email |
 | `DELETE /me/avatar` | | 204 | |
 | `GET /fares?start&goal&start_time` | | `{ items }` | Train routes in Japan from NAVITIME, never stored. 20 a day per person. 503 without `NAVITIME_API_KEY` |
 | `POST /payments/checkout` | `StartCheckout` | `PageLink` | Polar's page to pay for a plan, or to change the one they pay for already. 503 until plans can be bought: `payments` in `GET /config` says so |
@@ -37,12 +38,20 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 | `GET /site-photo?url` | | `{ image, description }` | What a hotel's own website shows in link previews. Only public addresses are visited. 1,000 a day per person, together with Yelp photos |
 | `GET /stays?lat&lng&in&out&…` | | `{ stays }` | Hotels with live prices from trivago, for Stays. At most 500 a day for each person and 10,000 for everyone |
 | `GET /yelp-photo?name&lat&lng` | | `{ enabled, photo }` | `enabled` is false without `YELP_API_KEY`. Shares the limit above |
-| `GET /itineraries` | | `ItineraryList` | Oldest first |
+| `GET /itineraries` | | `ItineraryList` | Their own and those they joined, oldest first. `role` is only there when others are in it or invited |
+| `GET /invitations` | | `InvitationList` | Itineraries they're invited to and haven't joined, with the host first in `people` |
+| `POST /invitations/find` | `FindPerson` | `FoundPerson` | Whose account has exactly this address: only a name and picture, or null. 100 a day per person |
+| `POST /invitations` | `SendInvitation` | 204 | Only the host can. 404 if nobody has that address. At most 5 people in one itinerary, those invited and the host included. 50 a day per person |
+| `POST /invitations/:id/accept` | | 204 | `:id` is the itinerary's. From then on they can read and change it like the host, but not invite |
+| `POST /invitations/code` | `MakeCode` | `JoinCode` | Only the host can. The same code until it ends, after 24 hours; then a new one. Whoever has it can join, while there's room |
+| `POST /invitations/code/look` | `UseCode` | `Invitation` | What the code is for. 404 when it isn't right or has ended. 20 wrong ones a day per person and 100 per network, then 422 |
+| `POST /invitations/code/join` | `UseCode` | 204 | Counts wrong codes together with the one above |
 | `POST /itineraries` | `CreateItinerary` | 201 `FullItinerary` | Empty, or with a whole trip; `open` makes it the current one |
 | `GET /itineraries/:id` | | `FullItinerary` | |
 | `PATCH /itineraries/:id` | `UpdateItinerary` | `ItinerarySummary` | Name, how it was left (merged), and the budget for everyone together. `null` clears the budget |
 | `PUT /itineraries/:id/trip` | `Trip` | `FullItinerary` | Replaces everything inside (import), also the budget: without one there, it has none |
-| `DELETE /itineraries/:id` | | `{ currentId }` | If it was open, its neighbour opens. Deleting the last one is allowed: `currentId` is then null and the browser makes a fresh unnamed one. One that is missing or someone else's gives the same 200 with the unchanged `currentId`, and nothing happens |
+| `DELETE /itineraries/:id` | | `{ currentId }` | A guest only leaves it; the host deletes it for everyone. If it was open, its neighbour opens. Deleting the last one is allowed: `currentId` is then null and the browser makes a fresh unnamed one. One that is missing or someone else's gives the same 200 with the unchanged `currentId`, and nothing happens |
+| `POST /itineraries/:id/here` | | `MemberList` | They have it open now. Answers with everyone in it, the host first (who also gets those invited, with `isInvited`), and who is active: heard from in the last 35 seconds |
 | `POST /itineraries/:id/categories` | `Category` | 201 `Category` | |
 | `PUT /itineraries/:id/categories` | `ReorderCategories` | `{ categoryIds }` | Any that aren't listed stay, at the end. Any that are gone are skipped |
 | `PATCH /itineraries/:id/categories/:categoryId` | `UpdateCategory` | `Category` | |

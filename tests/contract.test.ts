@@ -1,7 +1,7 @@
 /** What holds for every endpoint: who may use it, what it refuses, its limits, odd text, overlapping requests, and the tables. */
 import { createHash } from "node:crypto"
 import { readdir, readFile } from "node:fs/promises"
-import { sql } from "drizzle-orm"
+import { ne, sql } from "drizzle-orm"
 import { beforeAll, beforeEach, describe, expect, test } from "vitest"
 import { FIRST_DISPLAY, LIMITS, SkyEvent, type Trip } from "../shared/api.js"
 import * as schema from "../server/db/schema.js"
@@ -29,6 +29,7 @@ const inside = (id: string): Call[] => [
   ["PATCH", `/itineraries/${id}`, { name: "Taken" }],
   ["PUT", `/itineraries/${id}/trip`, fullTrip()],
   ["DELETE", `/itineraries/${id}`],
+  ["POST", `/itineraries/${id}/here`],
   ["POST", `/itineraries/${id}/categories`, aCategory()],
   ["PATCH", `/itineraries/${id}/categories/stays`, { name: "Taken" }],
   ["DELETE", `/itineraries/${id}/categories/stays`],
@@ -57,6 +58,14 @@ const outside: Call[] = [
   ["GET", "/me/avatar"],
   ["DELETE", "/me/avatar"],
   ["GET", "/itineraries"],
+  ["GET", "/invitations"],
+  ["GET", "/avatars/0123456789abcdef"],
+  ["POST", "/invitations/find", { email: "a@example.com" }],
+  ["POST", "/invitations", { itineraryId: "some-id", email: "a@example.com" }],
+  ["POST", "/invitations/some-id/accept"],
+  ["POST", "/invitations/code", { itineraryId: "some-id" }],
+  ["POST", "/invitations/code/look", { code: "ABC234" }],
+  ["POST", "/invitations/code/join", { code: "ABC234" }],
   ["GET", "/stays?lat=1&lng=1&in=2099-01-01&out=2099-01-02"],
   ["POST", "/itineraries", { id: "new", name: null }],
 ]
@@ -138,6 +147,11 @@ describe("what it refuses", () => {
         { stayFilters: { currency: "USD", price: [0, 1], rating: 0, stars: [], perks: ["a\0"], adults: 1, rooms: 1, sort: "best" } },
       ],
     ],
+    ["POST", "/invitations/find", [{}, { email: "" }, { email: "ana" }, { email: "a b@example.com" }, { email: `${"a".repeat(250)}@example.com` }, { email: 1 }]],
+    ["POST", "/invitations/code", [{}, { itineraryId: "a/b" }]],
+    ["POST", "/invitations/code/look", [{}, { code: "" }, { code: "ABC23" }, { code: "ABC2345" }, { code: "ABC 23" }, { code: 234567 }]],
+    ["POST", "/invitations/code/join", [{}, { code: "ABC23" }]],
+    ["POST", "/invitations", [{}, { email: "a@example.com" }, { itineraryId: "ok" }, { itineraryId: "a/b", email: "a@example.com" }, { itineraryId: "ok", email: "ana" }]],
     [
       "POST",
       "/itineraries",
@@ -562,7 +576,13 @@ describe("the tables", () => {
   /** Someone with a row in every table that is about a person. */
   async function everything(app: TestApp) {
     const who = await signUp(app)
-    await newItinerary(who, fullTrip())
+    const { id } = await newItinerary(who, fullTrip())
+    // Someone else who is in it, and whose own trip they're in.
+    const [friend] = await app.db.select({ id: schema.user.id }).from(schema.user).where(ne(schema.user.id, who.id)).limit(1)
+    if (friend) await app.db.insert(schema.member).values({ itineraryId: id, userId: friend.id })
+    else await app.db.insert(schema.member).values({ itineraryId: id, userId: who.id })
+    await ok(who.post(`/itineraries/${id}/here`, {}))
+    await ok(who.post("/invitations/code", { itineraryId: id }))
     await ok(who.send("PUT", "/me/avatar", PNG, { "Content-Type": "image/png" }))
     await ok(who.patch("/me/settings", { sidebarWidth: 300 }))
     await app.db.insert(schema.subscription).values({ userId: who.id, plan: "plus" })

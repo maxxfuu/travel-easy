@@ -17,6 +17,7 @@ import { NotesDialog } from "@/components/notes-dialog"
 import { MapSidebarTrigger } from "@/components/map-sidebar-trigger"
 import { ChatButton } from "@/components/chat-button"
 import { LanguageToggle } from "@/components/language-toggle"
+import { CLOSE_MS, JoinSky, PART_MS } from "@/components/join-sky"
 import { MealDialog } from "@/components/meal-dialog"
 import { isFoodCategory } from "@/lib/meals"
 import { loadSidebarWidth } from "@/lib/sidebar-width"
@@ -36,12 +37,17 @@ import {
   follow,
   getLibrary,
   importTrip,
+  isGuest,
+  joinItinerary,
   nameOf,
   openItinerary,
   renameItinerary,
   start,
   useData,
 } from "@/lib/library"
+import { dropInvitation, followInvitations } from "@/lib/invitations"
+import { followPeople } from "@/lib/presence"
+import type { Invitation } from "@shared/api"
 import type { FoundSpot } from "@/lib/sky"
 import { useDark } from "@/lib/look"
 import { useOnProfile } from "@/lib/page"
@@ -69,6 +75,10 @@ function Mounted({ onMount }: { onMount: () => void }) {
   return null
 }
 
+/** At least this long behind the clouds, to read which itinerary it is. */
+const READ_MS = 1400
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
 const NO_REGIONS: Region[] = []
 
 type PendingSave = { candidate: Candidate; dayIds: string[]; /** When Sky found it. */ spotId?: string }
@@ -83,6 +93,27 @@ export default function App({ revealed = true }: { revealed?: boolean }) {
   const begin = () => void start().catch(setFailure)
   useEffect(begin, [])
   useEffect(follow, [])
+  const isLoaded = data !== null
+  const openId = data?.library.currentId
+  const isShared = !!data?.library.items.find((i) => i.id === openId)?.role
+  useEffect(() => (openId && isShared ? followPeople(openId) : undefined), [openId, isShared])
+  useEffect(() => (isLoaded ? followInvitations() : undefined), [isLoaded])
+
+  const [sky, setSky] = useState<{ invite: Invitation; parting: boolean } | null>(null)
+  /** Joins behind clouds, which part once the itinerary is there. */
+  const join = async (invite: Invitation, run: () => Promise<void>) => {
+    setSky({ invite, parting: false })
+    // Nothing changes on the screen until they cover it.
+    await wait(CLOSE_MS)
+    try {
+      await Promise.all([run(), wait(READ_MS)])
+    } catch (e) {
+      toast.error(t("Couldn't join the itinerary"), { description: errorText(e) })
+    }
+    setSky({ invite, parting: true })
+    await wait(PART_MS)
+    setSky(null)
+  }
 
   /** Opens another itinerary. `done` says what happened, given its name. */
   const change = async (run: () => Promise<boolean>, done: (name: string) => string) => {
@@ -113,17 +144,28 @@ export default function App({ revealed = true }: { revealed?: boolean }) {
             },
             () => t("Created “{name}”", { name }),
           ),
+        onJoin: (invite, code) =>
+          void join(invite, async () => {
+            await joinItinerary(invite.id, code)
+            dropInvitation(invite.id)
+          }),
+        onAccept: (invite) =>
+          void join(invite, async () => {
+            await joinItinerary(invite.id)
+            dropInvitation(invite.id)
+          }),
         onRename: renameItinerary,
         onDelete: () => {
           const isLast = data.library.items.length === 1
           const { currentId } = data.library
+          const left = isGuest(data.library)
           void change(
             async () => {
               const deleted = await deleteItinerary()
               forgetChats(currentId)
               return deleted
             },
-            (name) => (isLast ? t("Itinerary deleted") : t("Deleted. Opened “{name}”", { name })))
+            (name) => (left ? t("Opened “{name}”", { name }) : isLast ? t("Itinerary deleted") : t("Deleted. Opened “{name}”", { name })))
         },
       }}
     />
@@ -131,7 +173,7 @@ export default function App({ revealed = true }: { revealed?: boolean }) {
   return (
     <>
       {/* Kept while the profile covers it, so the map and the chat are still there after. */}
-      <div className="isolate" inert={onProfile && !!planner}>
+      <div className="isolate" inert={(onProfile && !!planner) || (sky !== null && !sky.parting)}>
       {!planner ? (
         <Loading
           failure={failure}
@@ -150,6 +192,7 @@ export default function App({ revealed = true }: { revealed?: boolean }) {
       )}
       </div>
       {data && onProfile && <ProfilePage />}
+      {sky && <JoinSky {...sky} />}
       <Toaster theme={dark ? "dark" : "light"} position="bottom-right" />
     </>
   )

@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { motion, useReducedMotion, useScroll, useTransform, type MotionValue } from "motion/react"
 import { cn } from "@/lib/utils"
+import { BLUE_SKY, NIGHT_CLOUD } from "./clouds/colors"
 import big from "./clouds/cloud-1.webp"
 import small from "./clouds/cloud-2.webp"
 import long from "./clouds/cloud-3.webp"
@@ -29,7 +30,7 @@ export function Sky() {
     <motion.div
       aria-hidden
       style={TOUCH ? undefined : { opacity }}
-      className="sky-fade pointer-events-none absolute inset-x-0 top-0 -z-10 h-[30rem] overflow-hidden bg-linear-to-b from-[#2ba3fb] via-[#7fcbff] to-[#d9f1ff] mask-[radial-gradient(130%_100%_at_50%_0%,#000_38%,rgb(0_0_0/0.82)_54%,rgb(0_0_0/0.45)_72%,rgb(0_0_0/0.14)_87%,transparent)] dark:from-[#1b5583] dark:via-[#1d3a52] dark:to-[#16181b]"
+      className={cn("sky-fade pointer-events-none absolute inset-x-0 top-0 -z-10 h-[30rem] overflow-hidden mask-[radial-gradient(130%_100%_at_50%_0%,#000_38%,rgb(0_0_0/0.82)_54%,rgb(0_0_0/0.45)_72%,rgb(0_0_0/0.14)_87%,transparent)]", BLUE_SKY)}
     >
       {CLOUDS.map((cloud, i) => (
         <Cloud key={i} {...cloud} delay={i * 0.04} scrollY={scrollY} still={still} />
@@ -52,7 +53,7 @@ export function SkyEdge() {
     document.documentElement.classList.toggle("at-top", atTop)
   }, [atTop])
   // In front of the page, in the gap above the bar: Safari stops following it from behind.
-  return TOUCH && atTop ? <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-50 h-1.5 bg-[#2ba3fb] dark:bg-[#1b5583]" /> : null
+  return TOUCH && atTop ? <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-50 h-1.5 bg-[#2ba3fb] dark:bg-[#0a1238]" /> : null
 }
 
 function Cloud({ src, className, part, rise, drift, delay, scrollY, still }: (typeof CLOUDS)[number] & { delay: number; scrollY: MotionValue<number>; still: boolean }) {
@@ -80,7 +81,7 @@ function Cloud({ src, className, part, rise, drift, delay, scrollY, still }: (ty
           onLoad={() => setLoaded(true)}
           draggable={false}
           style={{ animationDuration: `${drift}s` }}
-          className={cn("absolute max-w-none animate-cloud dark:opacity-60 dark:brightness-50 dark:saturate-150", className)}
+          className={cn("absolute max-w-none animate-cloud", NIGHT_CLOUD, className)}
         />
       </motion.div>
     </motion.div>

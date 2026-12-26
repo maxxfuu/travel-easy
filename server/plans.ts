@@ -114,6 +114,9 @@ async function catchUp(db: Db, userId: string) {
   if (found) await syncPlan(db, userId).catch(() => {}) // Next time, then.
 }
 
+/** Where to count what one network does. Undefined when the address isn't known, as in development. */
+export const networkCounter = (what: string, ip: string) => (ip ? { key: `${what}:${scrambled("network", network(ip))}`, period: today() } : undefined)
+
 /** One home or phone gets a whole block of IPv6 addresses, so only its first half counts. */
 function network(ip: string) {
   if (!ip.includes(":") || ip.includes(".")) return ip

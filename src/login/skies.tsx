@@ -1,3 +1,4 @@
+import { BLUE_SKY, NIGHT_CLOUD } from "@/landing/clouds/colors"
 import big from "@/landing/clouds/cloud-1.webp"
 import small from "@/landing/clouds/cloud-2.webp"
 import long from "@/landing/clouds/cloud-3.webp"
@@ -31,7 +32,7 @@ const SKY =
 export const DaySky = ({ shown }: { shown: boolean }) => (
   <div
     aria-hidden
-    className={cn(SKY, "bg-linear-to-b from-[#2ba3fb] via-[#7fcbff] to-[#d9f1ff] lg:right-0 dark:from-[#1b5583] dark:via-[#1d3a52] dark:to-[#16181b]", !shown && "max-lg:opacity-0")}
+    className={cn(SKY, BLUE_SKY, "lg:right-0", !shown && "max-lg:opacity-0")}
   >
     {/* The clouds move a little with the form, then settle. */}
     <div className={cn("auth-slide absolute inset-0", !shown && "lg:translate-x-16")}>
@@ -42,7 +43,7 @@ export const DaySky = ({ shown }: { shown: boolean }) => (
           alt=""
           draggable={false}
           style={{ animationDuration: `${c.drift}s`, aspectRatio: c.ratio }}
-          className={cn("absolute max-w-none animate-cloud dark:opacity-60 dark:brightness-50 dark:saturate-150", c.className)}
+          className={cn("absolute max-w-none animate-cloud", NIGHT_CLOUD, c.className)}
         />
       ))}
     </div>

@@ -9,7 +9,9 @@ import { startMacSignIn } from "./mac.js"
 import { metricsConfig } from "./metrics.js"
 import { requireSaving, sellsPlans } from "./plans.js"
 import { requireUser, sameOrigin } from "./session.js"
+import { avatars } from "./routes/avatars.js"
 import { chat } from "./routes/chat.js"
+import { invitations } from "./routes/invitations.js"
 import { lookups } from "./routes/lookups.js"
 import { itineraries } from "./routes/itineraries.js"
 import { me } from "./routes/me.js"
@@ -42,11 +44,15 @@ export function createApp({ db, auth }: Deps) {
 
   app.use("/me/*", sameOrigin, requireUser)
   app.use("/itineraries/*", sameOrigin, requireUser, requireSaving)
+  app.use("/invitations/*", sameOrigin, requireUser, requireSaving)
+  app.use("/avatars/*", requireUser)
   app.use("/chat", sameOrigin, requireUser)
   app.route("/chat", chat)
   app.route("/me", me)
   app.route("/payments", payments)
   app.route("/itineraries", itineraries)
+  app.route("/avatars", avatars)
+  app.route("/invitations", invitations)
   app.route("/", lookups)
 
   app.notFound((c) => c.json(failure("not_found", "There's nothing here."), 404))

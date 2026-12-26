@@ -36,11 +36,12 @@ delete that folder to start over. Google, Apple and password reset emails need k
   Food places without a meal tag get a best guess from their name, notes, cuisine, opening hours and country.
 - **Fares in Japan** — press **Compare fares** on a leg for the fastest, cheapest and best value trains (needs a free key, below).
 - **Distances** — select a place to see straight-line distances to every other pin.
-- **Import and export** — **Advanced**, at the bottom of the sidebar, saves the whole itinerary as a file. Importing it in another
+- **Import and export** — the ⋯ menu beside the trip's name saves the whole itinerary as a file. Importing it in another
   browser replaces what's there and shows the same trip: places, notes, days, routes, and the tab and sections you had open.
-- **Several itineraries** — **Advanced** also starts a new itinerary, switches between the ones you have, and renames or deletes the open one. Deleting your only itinerary leaves you with an empty planner. Double-click its name at the top to rename it too.
+- **Plan together** — *Send itinerary* in the same menu invites someone by the email address of their SkyHop account. They see a red number on their ⋯ menu, and *Accept invitation* there puts the trip among theirs, for both to change. Or press *Create code* there and share it: whoever types it under *Join itinerary* within 24 hours is in. Up to 5 people. Their pictures are beside the trip's name, with a green dot on those who have it open now.
+- **Several itineraries** — the same menu also starts a new itinerary, and renames or deletes the open one. The arrow beside its name switches between the ones you have. Deleting your only itinerary leaves you with an empty planner. Click its name at the top to rename it too.
 - **Language** — switch between English, Traditional Chinese and Spanish at the top right of the map; your account remembers it. Place names you've saved stay as they are.
-- **Accounts** — the picture at the top right of the sidebar opens your profile and logs you out.
+- **Accounts** — your name at the bottom of the sidebar opens your profile and logs you out.
 - Data is saved to your account in the database, so it's the same on every device. Each change is sent on its own through the [API](api.md),
   and waits in your browser until it can be sent.
 

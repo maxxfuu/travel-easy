@@ -8,7 +8,7 @@
     {
       "source": "/((?!api/).*)",
       "headers": [
-        { "key": "Content-Security-Policy", "value": "script-src 'self' 'wasm-unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com https://*.i.posthog.com 'sha256-/3Ex1spwK6hl+YqDLLxlSMxio5vsb3x4TGdqBRlKDTA=' 'sha256-0QDHN5Am8bdXTrGi0gL3+nzeLbrcgYN/fEslF4FgZbY=' 'sha256-GXS6+zmMbEzxkbT5aNwJVjCFovn7f4C2p9R8M/D3jEg=' 'sha256-e3p2jdxCa9Nt1TUUC7lp7BBeMQJXWEDMJWu8lX27ibc=' 'sha256-nZ5Cr46exyo6FnrtJqcBULBElG8COdOTX//LLXTGvF8='; frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
+        { "key": "Content-Security-Policy", "value": "script-src 'self' 'wasm-unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com https://*.i.posthog.com 'sha256-/3Ex1spwK6hl+YqDLLxlSMxio5vsb3x4TGdqBRlKDTA=' 'sha256-0QDHN5Am8bdXTrGi0gL3+nzeLbrcgYN/fEslF4FgZbY=' 'sha256-GXS6+zmMbEzxkbT5aNwJVjCFovn7f4C2p9R8M/D3jEg=' 'sha256-KwKI8RW6OuDys4g6BQBKtwLppI9KuhZ5eiZsnaaWYKA=' 'sha256-nZ5Cr46exyo6FnrtJqcBULBElG8COdOTX//LLXTGvF8='; frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
         { "key": "X-Frame-Options", "value": "DENY" },
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }

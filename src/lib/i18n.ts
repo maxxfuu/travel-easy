@@ -88,6 +88,8 @@ const COUNTED = {
   stop: ["{n} stop", "{n} stops"],
   area: ["{n} area", "{n} areas"],
   stay: ["{n} stay", "{n} stays"],
+  invitation: ["{n} invitation", "{n} invitations"],
+  destination: ["{n} destination", "{n} destinations"],
   restaurant: ["{n} restaurant", "{n} restaurants"],
 } as const satisfies Record<string, readonly [Message, Message]>
 

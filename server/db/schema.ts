@@ -105,13 +105,18 @@ export const rateLimit = pgTable("rate_limit", {
 // ---- Profile ----
 
 /** An uploaded profile picture, already shrunk by the browser. */
-export const avatar = pgTable("avatar", {
-  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
-  contentType: text("content_type").notNull(),
-  data: bytea("data").notNull(),
-  hash: text("hash").notNull(),
-  updatedAt: updatedAt(),
-}).enableRLS()
+export const avatar = pgTable(
+  "avatar",
+  {
+    userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+    contentType: text("content_type").notNull(),
+    data: bytea("data").notNull(),
+    hash: text("hash").notNull(),
+    updatedAt: updatedAt(),
+  },
+  // For its address, which others see it at.
+  (t) => [index("avatar_version_idx").on(sql`left(${t.hash}, 16)`)],
+).enableRLS()
 
 /** Preferences that follow someone between devices. */
 export const userSettings = pgTable(
@@ -190,6 +195,45 @@ export const itinerary = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [index("itinerary_user_idx").on(t.userId, t.createdAt)],
+).enableRLS()
+
+/**
+ * Who else plans an itinerary: invited, and joined once they accept. Its host is `itinerary.user_id`, who isn't in here.
+ */
+export const member = pgTable(
+  "member",
+  {
+    itineraryId: text("itinerary_id").notNull().references(() => itinerary.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    /** Null while they're only invited, which gives no access. */
+    joinedAt: at("joined_at"),
+    /** How they left it. The host's is in `itinerary`. */
+    display: jsonb("display").$type<Display>(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.itineraryId, t.userId] }), index("member_user_idx").on(t.userId)],
+).enableRLS()
+
+/** The code that lets anyone who has it join an itinerary, until it ends. At most one for each. */
+export const joinCode = pgTable(
+  "join_code",
+  {
+    itineraryId: text("itinerary_id").primaryKey().references(() => itinerary.id, { onDelete: "cascade" }),
+    /** Readable, so the host can look at it again. */
+    code: text("code").notNull().unique(),
+    endsAt: at("ends_at").notNull(),
+  },
+).enableRLS()
+
+/** When someone last had an itinerary open, also its host, to show who's active. */
+export const presence = pgTable(
+  "presence",
+  {
+    itineraryId: text("itinerary_id").notNull().references(() => itinerary.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    seenAt: at("seen_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.itineraryId, t.userId] }), index("presence_user_idx").on(t.userId)],
 ).enableRLS()
 
 const itineraryId = () => text("itinerary_id").notNull().references(() => itinerary.id, { onDelete: "cascade" })

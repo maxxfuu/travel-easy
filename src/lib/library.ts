@@ -3,9 +3,10 @@ import { toast } from "sonner"
 import { FIRST_CATEGORIES, Language, LIMITS, StayFilters, UpdateSettings } from "../../shared/api"
 import type { Access, Display, FullItinerary, ItinerarySummary, Settings, Trip } from "@shared/api"
 import type { z } from "zod"
-import { ApiRequestError, createItinerary as sendItinerary, errorText, getItineraries, getItinerary, getMe, updateMe, updateSettings, uploadAvatar } from "./api"
+import { acceptInvitation, ApiRequestError, createItinerary as sendItinerary, errorText, getItineraries, getItinerary, getMe, joinWithCode, makeCode, sendInvitation, updateMe, updateSettings, uploadAvatar } from "./api"
 import { applyChange, cleanItineraryName, downloadItinerary, newItinerary, toTrip, type Itinerary } from "./itinerary"
 import { defaultName, getLang, msg, setLang, t, type Lang } from "./i18n"
+import { lookAgain } from "./presence"
 import { PLAN_NAMES } from "./plans"
 import { goPay, planAfterPolar } from "./purchase"
 import { keepStarter, keptStarter, setWelcome, STARTERS } from "./starter"
@@ -13,7 +14,7 @@ import { count } from "./metrics"
 import { holdOutbox, moveWaiting, openOutbox, USER_KEY, type Change, type Entry, type Outbox } from "./sync"
 
 /** `name` is null until it's given one. */
-type Item = { id: string; name: string | null; placeCount: number }
+type Item = { id: string; name: string | null; placeCount: number; /** Only when others are in it or invited. */ role?: "host" | "guest" }
 
 /** Every itinerary in the account, in the order they were made, and which one is open here. */
 export type Library = { currentId: string; items: Item[] }
@@ -57,6 +58,9 @@ export const getTrip = () => data!.trip
 /** A name, or what an itinerary without one is called. */
 export const nameOr = (name: string | null) => name ?? t("My itinerary")
 export const nameOf = ({ currentId, items }: Library) => nameOr(items.find((i) => i.id === currentId)?.name ?? null)
+
+/** Someone else's, which they joined. */
+export const isGuest = ({ currentId, items }: Library) => items.find((i) => i.id === currentId)?.role === "guest"
 
 /** What the sidebar is headed: the open itinerary's name, or an invitation when starting fresh. */
 export function titleOf(library: Library, isEmpty: boolean) {
@@ -125,7 +129,7 @@ async function fetchTrip(id: string): Promise<FullItinerary> {
   return changes.reduce(applyChange, base)
 }
 
-const toItem = ({ id, name, placeCount }: ItinerarySummary): Item => ({ id, name, placeCount })
+const toItem = ({ id, name, placeCount, role }: ItinerarySummary): Item => ({ id, name, placeCount, ...(role && { role }) })
 
 function applyToItems(items: Item[], { method, path, body }: Change): Item[] {
   const [, root, id, inside] = path.split("/")
@@ -379,11 +383,44 @@ export async function openItinerary(id: string) {
   return true
 }
 
+/** Joins an itinerary they're invited to, or have a code for, and opens it. */
+export async function joinItinerary(id: string, code?: string) {
+  await (code ? joinWithCode(code) : acceptInvitation(id))
+  box.add({ method: "PATCH", path: "/me/settings", body: { currentItineraryId: id } })
+  await load(data!.settings, data!.access, id)
+}
+
+/** Invites someone to the open itinerary. It has to be saved first: it may have been made just now. */
+export async function inviteTo(email: string) {
+  const { id } = data!.trip
+  if (box === prefs) await box.settle(4000)
+  await sendInvitation(id, email)
+  becomeGroup(id)
+}
+
+/** The code for joining the open itinerary. */
+export async function getCode() {
+  const { id } = data!.trip
+  if (box === prefs) await box.settle(4000)
+  const { code } = await makeCode(id)
+  becomeGroup(id)
+  return code
+}
+
+/** From the first invitation or code on, before anyone joins. */
+function becomeGroup(id: string) {
+  const { library } = data!
+  set({ library: { ...library, items: library.items.map((i) => (i.id === id ? { ...i, role: "host" } : i)) } })
+  lookAgain()
+}
+
 /** Opens a new itinerary. A blank one it leaves behind is deleted. */
 export function createItinerary(name: string | null) {
-  const { trip: left } = data!
+  const { trip: left, library } = data!
+  // One that others are in is theirs too.
+  const isShared = library.items.some((i) => i.id === left.id && i.role)
   openNew(name)
-  if (isBlank(left)) void dropBlank(left.id)
+  if (isBlank(left) && !isShared) void dropBlank(left.id)
 }
 
 /** Looks at the server's copy first: places may have been added to it on another device. */

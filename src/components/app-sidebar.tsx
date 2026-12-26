@@ -10,6 +10,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { AdvancedMenu, type Itineraries } from "@/components/advanced-menu"
+import { ItinerarySwitcher } from "@/components/itinerary-switcher"
 import { ItineraryTitle } from "@/components/itinerary-title"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -18,6 +19,7 @@ import { FilterChip, FilterChips } from "@/components/filter-chip"
 import { PlacesView } from "@/components/places-view"
 import { StayChips, StayFooter, StayView } from "@/components/stay-view"
 import { SidebarResizer } from "@/components/sidebar-resizer"
+import { TripPeople } from "@/components/trip-people"
 import { ProfileButton } from "@/components/profile-button"
 import { StayFilters } from "@/components/stay-filters"
 import { focusOther } from "@/components/map-sidebar-trigger"
@@ -111,10 +113,22 @@ export function AppSidebar({
     <Sidebar>
       <SidebarHeader className="@container gap-3 p-3">
         <div className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-          <img src="/app-icon.svg" alt="" width={28} height={28} className="shrink-0" />
+          {/* On Free a trip only lasts as long as this page, so that stays open. */}
+          <a
+            href="/"
+            target={access?.saves === false ? "_blank" : undefined}
+            aria-label={t("SkyHop home page")}
+            title={t("SkyHop home page")}
+            draggable={false}
+            className="relative shrink-0 rounded-lg outline-none transition-[scale] duration-150 ease-out after:absolute after:-inset-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96] motion-reduce:active:scale-100"
+          >
+            <img src="/app-icon.svg" alt="" width={28} height={28} draggable={false} />
+          </a>
           <ItineraryTitle library={itineraries.library} isEmpty={places.length === 0 && days.length === 0} onRename={itineraries.onRename} />
-          <div className="ml-auto flex shrink-0 pl-1">
-            <ProfileButton />
+          <ItinerarySwitcher itineraries={itineraries} placeCount={places.length} />
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-1">
+            <TripPeople />
+            <AdvancedMenu store={store} itineraries={itineraries} />
           </div>
         </div>
         <div className="flex items-center gap-1.5">
@@ -225,7 +239,7 @@ export function AppSidebar({
             {t("New day")}
           </Button>
         )}
-        <AdvancedMenu store={store} itineraries={itineraries} />
+        <ProfileButton />
       </SidebarFooter>
       <SidebarResizer />
     </Sidebar>
