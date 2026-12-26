@@ -1,0 +1,1 @@
+CREATE INDEX "avatar_version_idx" ON "avatar" USING btree (left("hash", 16));

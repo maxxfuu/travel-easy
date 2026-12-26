@@ -1,3 +1,4 @@
+import { BLUE_SKY, NIGHT_CLOUD } from "@/landing/clouds/colors"
 import big from "@/landing/clouds/cloud-1.webp"
 import small from "@/landing/clouds/cloud-2.webp"
 import long from "@/landing/clouds/cloud-3.webp"
@@ -16,7 +17,7 @@ const CLOUDS = [
 export const ProfileSky = () => (
   <div
     aria-hidden
-    className="profile-sky pointer-events-none absolute inset-x-0 top-0 -z-10 h-[21rem] overflow-clip bg-linear-to-b from-[#2ba3fb] via-[#7fcbff] to-[#d9f1ff] mask-[radial-gradient(130%_100%_at_50%_0%,#000_38%,rgb(0_0_0/0.82)_54%,rgb(0_0_0/0.45)_72%,rgb(0_0_0/0.14)_87%,transparent)] dark:from-[#1b5583] dark:via-[#1d3a52] dark:to-[#101316]"
+    className={cn("profile-sky pointer-events-none absolute inset-x-0 top-0 -z-10 h-[21rem] overflow-clip mask-[radial-gradient(130%_100%_at_50%_0%,#000_38%,rgb(0_0_0/0.82)_54%,rgb(0_0_0/0.45)_72%,rgb(0_0_0/0.14)_87%,transparent)]", BLUE_SKY)}
   >
     {CLOUDS.map(({ src, className, part, rise, drift }, i) => (
       <div key={i} className="profile-cloud absolute inset-0" style={{ "--part": `${part}px`, "--rise": `${rise}px`, "--from": part < 0 ? "-60%" : "60%", "--wait": `${60 + i * 40}ms` } as React.CSSProperties}>
@@ -26,7 +27,7 @@ export const ProfileSky = () => (
             alt=""
             draggable={false}
             style={{ animationDuration: `${drift}s` }}
-            className={cn("absolute max-w-none dark:opacity-60 dark:brightness-50 dark:saturate-150", className)}
+            className={cn("absolute max-w-none", NIGHT_CLOUD, className)}
           />
         </div>
       </div>

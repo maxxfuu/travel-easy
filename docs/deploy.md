@@ -95,7 +95,7 @@ Without this, someone who forgets their password can't get back in. It needs a d
 
 - [ ] <https://skyhop.now/api/health> shows `{"ok":true}`. An error means the database can't be reached or its tables weren't made
 - [ ] <https://skyhop.now/api/config> shows `true` for each way of logging in you set up
-- [ ] Sign up with an email, add a place, and rename the itinerary by double-clicking its name
+- [ ] Sign up with an email, add a place, and rename the itinerary by clicking its name
 - [ ] Reload: it's all still there. Log in on your phone: it's there too
 - [ ] Log out and back in, then try Google and Apple if you set them up
 - [ ] Add a profile picture

@@ -1,4 +1,4 @@
-import type { Access, ApiError, Config, CreateItinerary, ErrorCode, FullItinerary, ItineraryList, Me, PageLink, StartCheckout, UpdateMe, UpdateSettings } from "@shared/api"
+import type { Access, ApiError, Config, CreateItinerary, ErrorCode, FoundPerson, FullItinerary, Invitation, InvitationList, ItineraryList, ItineraryVersion, JoinCode, Me, MemberList, PageLink, StartCheckout, UpdateMe, UpdateSettings } from "@shared/api"
 import type { z } from "zod"
 import { getLang, msg, t, tr, type Message } from "./i18n"
 
@@ -92,6 +92,21 @@ export const updateSettings = (patch: z.input<typeof UpdateSettings>) => request
 /** Shrink the picture first: see LIMITS.avatarBytes and AVATAR_TYPES. */
 export const uploadAvatar = (picture: Blob) => request<{ image: string }>("PUT", "/me/avatar", picture)
 export const deleteAvatar = () => request("DELETE", "/me/avatar")
+
+export const getInvitations = () => request<InvitationList>("GET", "/invitations")
+/** Whose account has this email address, if anyone's. */
+export const findPerson = (email: string) => request<FoundPerson>("POST", "/invitations/find", { email })
+export const sendInvitation = (itineraryId: string, email: string) => request("POST", "/invitations", { itineraryId, email })
+/** The open code for an itinerary, or a new one. */
+export const makeCode = (itineraryId: string) => request<JoinCode>("POST", "/invitations/code", { itineraryId })
+export const lookAtCode = (code: string) => request<Invitation>("POST", "/invitations/code/look", { code })
+export const joinWithCode = (code: string) => request("POST", "/invitations/code/join", { code })
+export const declineInvitation = (id: string) => request("DELETE", `/invitations/${id}`)
+export const acceptInvitation = (id: string) => request("POST", `/invitations/${id}/accept`)
+
+/** Says that they have this itinerary open, and answers with everyone in it. */
+export const getVersion = (id: string) => request<ItineraryVersion>("GET", `/itineraries/${id}/version`)
+export const sayHere = (id: string) => request<MemberList>("POST", `/itineraries/${id}/here`)
 
 export const getItineraries = () => request<ItineraryList>("GET", "/itineraries")
 export const getItinerary = (id: string) => request<FullItinerary>("GET", `/itineraries/${id}`)

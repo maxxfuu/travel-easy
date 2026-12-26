@@ -23,10 +23,13 @@ import {
   type FullItinerary,
   type ItineraryList,
   type ItinerarySummary,
+  type ItineraryVersion,
+  type MemberList,
 } from "../../shared/api.js"
 import type { Tx } from "../db/client.js"
-import { category, day, dayStop, itinerary, place, travelLeg, userSettings } from "../db/schema.js"
+import { category, day, dayStop, itinerary, member, place, presence, travelLeg, userSettings } from "../db/schema.js"
 import { ApiFailure, body, notFound, type Env } from "../http.js"
+import { peopleIn, theirs } from "../members.js"
 import { lockUser } from "../session.js"
 import { checkRoom, checkTrip, insertLegs, insertStops, insertTrip, loadDays, loadTrip, placeRow, toCategory, toPlace } from "./trip-data.js"
 
@@ -53,27 +56,44 @@ function changing<T>(c: Context<Env>, change: (tx: Tx, row: Row) => Promise<T>) 
   const id = param(c, "id")
   const userId = c.var.user.id
   return c.var.db.transaction(async (tx) => {
-    await lockUser(tx, userId)
-    const [row] = await tx
-      .select()
-      .from(itinerary)
-      .where(and(eq(itinerary.id, id), eq(itinerary.userId, userId)))
-      .for("update")
+    const mine = and(eq(itinerary.id, id), theirs(tx, userId))
+    // It takes the host's room, whoever changes it, so everyone waits for the host's other changes.
+    const [found] = await tx.select({ hostId: itinerary.userId }).from(itinerary).where(mine)
+    if (!found) throw notFound("itinerary")
+    await lockUser(tx, found.hostId)
+    const [row] = await tx.select().from(itinerary).where(mine).for("update")
     if (!row) throw notFound("itinerary")
     const answer = await change(tx, row)
-    if (c.req.method !== "DELETE") await checkRoom(tx, userId, id)
+    if (c.req.method !== "DELETE") await checkRoom(tx, row.userId, id)
     return answer
   })
 }
 
 /** Saves that the itinerary changed. Always moves forward, even for two changes in the same millisecond. */
-async function touch(tx: Tx, id: string, fields: Partial<Pick<Row, "name" | "display" | "budget">> = {}) {
+async function touch(tx: Tx, id: string, fields: Partial<Pick<Row, "name" | "budget">> = {}) {
   const updatedAt = sql`greatest(clock_timestamp(), ${itinerary.updatedAt} + interval '1 millisecond')`
   const [row] = await tx.update(itinerary).set({ ...fields, updatedAt }).where(eq(itinerary.id, id)).returning()
   return row
 }
 
-const full = async (tx: Tx, { id, name, display, budget, createdAt, updatedAt }: Row): Promise<FullItinerary> => ({
+const asGuest = (id: string, userId: string) => and(eq(member.itineraryId, id), eq(member.userId, userId))
+
+/** How a guest left it. The host's is in the itinerary itself. */
+async function displayFor(tx: Tx, row: Row, userId: string) {
+  if (row.userId === userId) return row.display
+  const [guest] = await tx.select({ display: member.display }).from(member).where(asGuest(row.id, userId))
+  return guest?.display ?? FIRST_DISPLAY
+}
+
+/** Everyone has their own tab and filters, so a guest's never move the host's. */
+async function saveDisplay(tx: Tx, row: Row, userId: string, display: Row["display"]) {
+  if (row.userId === userId) await tx.update(itinerary).set({ display }).where(eq(itinerary.id, row.id))
+  else await tx.update(member).set({ display }).where(asGuest(row.id, userId))
+}
+
+const full = async (tx: Tx, row: Row, userId: string): Promise<FullItinerary> => fullOf(tx, { ...row, display: await displayFor(tx, row, userId) })
+
+const fullOf = async (tx: Tx, { id, name, display, budget, createdAt, updatedAt }: Row): Promise<FullItinerary> => ({
   id,
   name,
   createdAt: createdAt.toISOString(),
@@ -93,11 +113,18 @@ async function summaries(tx: Tx, userId: string, id?: string): Promise<Itinerary
       dayCount: sql<number>`(select count(*)::int from "day" where "day"."itinerary_id" = "itinerary"."id")`,
       createdAt: itinerary.createdAt,
       updatedAt: itinerary.updatedAt,
+      hostId: itinerary.userId,
+      shared: sql<boolean>`(exists (select 1 from "member" where "member"."itinerary_id" = "itinerary"."id") or exists (select 1 from "join_code" where "join_code"."itinerary_id" = "itinerary"."id" and "join_code"."ends_at" > now()))`,
     })
     .from(itinerary)
-    .where(and(eq(itinerary.userId, userId), id === undefined ? undefined : eq(itinerary.id, id)))
+    .where(and(theirs(tx, userId), id === undefined ? undefined : eq(itinerary.id, id)))
     .orderBy(asc(itinerary.createdAt), asc(itinerary.id))
-  return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString() }))
+  return rows.map(({ hostId, shared, ...r }) => ({
+    ...r,
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+    ...(shared && { role: hostId === userId ? ("host" as const) : ("guest" as const) }),
+  }))
 }
 
 async function currentIdOf(tx: Tx, userId: string) {
@@ -186,7 +213,7 @@ itineraries.post("/", async (c) => {
     const [existing] = await tx.select().from(itinerary).where(eq(itinerary.id, id))
     if (existing) {
       if (existing.userId !== userId) throw taken
-      return { created: false, answer: await full(tx, existing) }
+      return { created: false, answer: await full(tx, existing, userId) }
     }
     const [{ used }] = await tx.select({ used: count() }).from(itinerary).where(eq(itinerary.userId, userId))
     if (used >= LIMITS.itineraries) throw limitReached(LIMITS.itineraries, "itineraries")
@@ -200,7 +227,7 @@ itineraries.post("/", async (c) => {
     await insertTrip(tx, id, trip ?? { categories: FIRST_CATEGORIES, places: [], days: [] })
     await checkRoom(tx, userId, id)
     if (open) await setCurrent(tx, userId, id)
-    return { created: true, answer: await full(tx, row) }
+    return { created: true, answer: await full(tx, row, userId) }
   })
   return c.json(answer, created ? 201 : 200)
 })
@@ -208,18 +235,21 @@ itineraries.post("/", async (c) => {
 itineraries.get("/:id", async (c) => {
   const id = param(c, "id")
   const answer = await reading(c, async (tx) => {
-    const [row] = await tx.select().from(itinerary).where(and(eq(itinerary.id, id), eq(itinerary.userId, c.var.user.id)))
+    const [row] = await tx.select().from(itinerary).where(and(eq(itinerary.id, id), theirs(tx, c.var.user.id)))
     if (!row) throw notFound("itinerary")
-    return full(tx, row)
+    return full(tx, row, c.var.user.id)
   })
   return c.json(answer)
 })
 
 itineraries.patch("/:id", async (c) => {
   const { name, display, budget } = await body(c, UpdateItinerary)
+  const userId = c.var.user.id
   const answer = await changing(c, async (tx, row) => {
-    if (name !== undefined || display || budget !== undefined) await touch(tx, row.id, { name, budget, display: display && { ...row.display, ...display } })
-    const [summary] = await summaries(tx, row.userId, row.id)
+    // A guest's own tab and filters are nothing for the others to load again.
+    if (name !== undefined || budget !== undefined || (display && row.userId === userId)) await touch(tx, row.id, { name, budget })
+    if (display) await saveDisplay(tx, row, userId, { ...(await displayFor(tx, row, userId)), ...display })
+    const [summary] = await summaries(tx, userId, row.id)
     return summary
   })
   return c.json(answer)
@@ -228,12 +258,14 @@ itineraries.patch("/:id", async (c) => {
 itineraries.put("/:id/trip", async (c) => {
   const trip = await body(c, Trip)
   checkTrip(trip)
-  const answer = await changing(c, async (tx, { id }) => {
+  const answer = await changing(c, async (tx, row) => {
+    const { id } = row
     // Their places, stops and legs go with them.
     await tx.delete(day).where(eq(day.itineraryId, id))
     await tx.delete(category).where(eq(category.itineraryId, id))
     await insertTrip(tx, id, trip)
-    return full(tx, await touch(tx, id, { display: trip.display, budget: trip.budget ?? null }))
+    await saveDisplay(tx, row, c.var.user.id, trip.display)
+    return full(tx, await touch(tx, id, { budget: trip.budget ?? null }), c.var.user.id)
   })
   return c.json(answer)
 })
@@ -244,9 +276,9 @@ itineraries.delete("/:id", async (c) => {
   const currentId = await c.var.db.transaction(async (tx) => {
     await lockUser(tx, userId)
     const mine = await tx
-      .select({ id: itinerary.id })
+      .select({ id: itinerary.id, hostId: itinerary.userId })
       .from(itinerary)
-      .where(eq(itinerary.userId, userId))
+      .where(theirs(tx, userId))
       .orderBy(asc(itinerary.createdAt), asc(itinerary.id))
     const at = mine.findIndex((i) => i.id === id)
     // Already gone, or someone else's: the same answer either way, so a delete can be sent again.
@@ -254,10 +286,33 @@ itineraries.delete("/:id", async (c) => {
     const neighbour = mine[at + 1] ?? mine[at - 1]
     // With none left, deleting the row leaves nothing open.
     if (neighbour && (await currentIdOf(tx, userId)) === id) await setCurrent(tx, userId, neighbour.id)
-    await tx.delete(itinerary).where(and(eq(itinerary.id, id), eq(itinerary.userId, userId)))
+    // A guest only leaves it. It goes for everyone when its host deletes it.
+    if (mine[at].hostId !== userId) await tx.delete(member).where(asGuest(id, userId))
+    else await tx.delete(itinerary).where(and(eq(itinerary.id, id), eq(itinerary.userId, userId)))
     return currentIdOf(tx, userId)
   })
   return c.json({ currentId })
+})
+
+/** Asked every few seconds by everyone who has a shared one open, so it reads as little as possible. */
+itineraries.get("/:id/version", async (c) => {
+  const [row] = await c.var.db.select({ updatedAt: itinerary.updatedAt }).from(itinerary).where(and(eq(itinerary.id, param(c, "id")), theirs(c.var.db, c.var.user.id)))
+  if (!row) throw notFound("itinerary")
+  return c.json({ updatedAt: row.updatedAt.toISOString() } satisfies ItineraryVersion)
+})
+
+/** They have it open. Nothing in the trip changes, so `updatedAt` stays. */
+itineraries.post("/:id/here", async (c) => {
+  const id = param(c, "id")
+  const userId = c.var.user.id
+  const people = await c.var.db.transaction(async (tx) => {
+    const [row] = await tx.select({ hostId: itinerary.userId }).from(itinerary).where(and(eq(itinerary.id, id), theirs(tx, userId)))
+    if (!row) throw notFound("itinerary")
+    const seenAt = sql`now()`
+    await tx.insert(presence).values({ itineraryId: id, userId, seenAt }).onConflictDoUpdate({ target: [presence.itineraryId, presence.userId], set: { seenAt } })
+    return peopleIn(tx, id, row.hostId, userId)
+  })
+  return c.json({ people } satisfies MemberList)
 })
 
 // ---- Categories ----

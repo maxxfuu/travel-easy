@@ -99,6 +99,25 @@ describe("saving", () => {
     }
   })
 
+  test("Free can't invite or join, but can decline", async () => {
+    const [host, friend] = [await signUp(t), await signUp(t)]
+    await give(host, "plus")
+    const { id } = await newItinerary(host, fullTrip())
+    const { code } = await ok<{ code: string }>(host.post("/invitations/code", { itineraryId: id }))
+    expect((await host.post("/invitations", { itineraryId: id, email: friend.email })).status).toBe(204)
+    await needsPlan(friend.post(`/invitations/${id}/accept`, {}))
+    await needsPlan(friend.post("/invitations/code/look", { code }))
+    await needsPlan(friend.post("/invitations/code/join", { code }))
+    await needsPlan(friend.post("/invitations", { itineraryId: id, email: who.email }))
+    await needsPlan(friend.post("/invitations/code", { itineraryId: id }))
+    await needsPlan(friend.post("/invitations/find", { email: who.email }))
+    const waiting = async () => (await ok<{ invitations: unknown[] }>(friend.get("/invitations"))).invitations
+    expect(await waiting()).toHaveLength(1)
+    expect((await friend.del(`/invitations/${id}`)).status).toBe(204)
+    expect(await waiting()).toEqual([])
+    expect((await list(friend)).itineraries).toEqual([])
+  })
+
   test("settings and the profile work on Free", async () => {
     await ok(who.patch("/me/settings", { language: "es" }))
     expect((await ok<{ access: object }>(who.patch("/me", { name: "Ann" }))).access).toMatchObject({ plan: "free" })

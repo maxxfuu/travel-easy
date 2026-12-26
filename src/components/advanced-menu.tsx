@@ -1,24 +1,25 @@
 import { useRef, useState } from "react"
-import { DownloadIcon, PencilIcon, PlusIcon, Settings2Icon, Trash2Icon, UploadIcon } from "lucide-react"
+import { DownloadIcon, LogOutIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, SendIcon, Trash2Icon, UploadIcon, UsersIcon } from "lucide-react"
 import { toast } from "sonner"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { ItineraryDialog } from "@/components/itinerary-dialog"
+import { JoinDialog } from "@/components/join-dialog"
+import { SendDialog } from "@/components/send-dialog"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { UserAvatar } from "@/components/user-avatar"
 import { readItinerary, type Itinerary } from "@/lib/itinerary"
 import { errorText } from "@/lib/api"
-import { exportTrip, getTrip, isBlank, nameOf, nameOr, type Library } from "@/lib/library"
+import { exportTrip, getTrip, isBlank, isGuest, nameOf, useAccess, type Library } from "@/lib/library"
 import { loadSidebarWidth } from "@/lib/sidebar-width"
+import type { Invitation } from "@shared/api"
+import { decline, useInvitations } from "@/lib/invitations"
 import type { TravelStore } from "@/lib/store"
 import { count, t } from "@/lib/i18n"
 
@@ -27,18 +28,29 @@ export type Itineraries = {
   onImport: (i: Itinerary) => void
   onSwitch: (id: string) => void
   onCreate: (name: string) => void
+  /** With a code. */
+  onJoin: (invite: Invitation, code: string) => void
+  onAccept: (invite: Invitation) => void
   onRename: (name: string) => void
   onDelete: () => void
 }
 
-/** Choose between itineraries or start a new one, and move the open one in and out as a file. */
+/** Start or join an itinerary, send, rename or delete the open one, and move the open one in and out as a file. */
 export function AdvancedMenu({ store, itineraries }: { store: TravelStore; itineraries: Itineraries }) {
-  const { library, onImport, onSwitch, onCreate, onRename, onDelete } = itineraries
-  const { currentId, items } = library
+  const { library, onImport, onCreate, onJoin, onAccept, onRename, onDelete } = itineraries
+  const { items } = library
   const currentName = nameOf(library)
+  const guest = isGuest(library)
+  const invitations = useInvitations()
+  /** Planning together is for plans that save. The server refuses it too. */
+  const canShare = useAccess()?.saves ?? false
+  const paid = canShare ? undefined : t("You need Plus or Premium for this.")
+  const label = [t("{name} options", { name: currentName }), invitations.length > 0 && count(invitations.length, "invitation")].filter(Boolean).join(", ")
   /** Everything has been deleted, or nothing started yet. */
   const none = items.length === 1 && isBlank(getTrip())
   const [naming, setNaming] = useState({ open: false, rename: false, session: 0 })
+  const [joining, setJoining] = useState({ open: false, session: 0 })
+  const [sending, setSending] = useState({ open: false, session: 0 })
   const [deleting, setDeleting] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const [pending, setPending] = useState<Itinerary | null>(null)
@@ -54,37 +66,60 @@ export function AdvancedMenu({ store, itineraries }: { store: TravelStore; itine
     }
   }
 
+  const refuse = async (invite: Invitation) => {
+    try {
+      await decline(invite.id)
+    } catch (e) {
+      toast.error(t("Couldn't decline the invitation"), { description: errorText(e) })
+    }
+  }
+
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" className="w-full text-muted-foreground" />}>
-          <Settings2Icon />
-          {t("Advanced")}
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={label} title={label} className="relative text-muted-foreground pointer-coarse:size-10" />}>
+          <MoreHorizontalIcon />
+          {invitations.length > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[0.625rem] leading-none font-semibold text-white tabular-nums ring-2 ring-sidebar">{invitations.length}</span>
+          )}
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" className="min-w-52">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>{t("Itineraries")}</DropdownMenuLabel>
-            {none && <p className="px-2 py-1.5 text-xs text-muted-foreground">{t("No itineraries yet")}</p>}
-            <DropdownMenuRadioGroup
-              value={currentId}
-              onValueChange={(id: string) => id !== currentId && onSwitch(id)}
-              className="max-h-52 overflow-y-auto overscroll-contain"
-            >
-              {(none ? [] : items).map((item) => {
-                const places = item.id === currentId ? store.places.length : item.placeCount
-                return (
-                  <DropdownMenuRadioItem key={item.id} value={item.id} closeOnClick>
-                    <span className="truncate">{nameOr(item.name)}</span>
-                    <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground tabular-nums">{count(places, "place")}</span>
-                  </DropdownMenuRadioItem>
-                )
-              })}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
+        <DropdownMenuContent align="end" className={invitations.length > 0 ? "min-w-62" : "min-w-52"}>
+          {invitations.map((invite) => (
+            <div key={invite.id} className="mb-1 rounded-lg border p-1">
+              <div title={paid}>
+                <DropdownMenuItem disabled={!canShare} onClick={() => onAccept(invite)} className="gap-3 p-2">
+                  <UserAvatar user={invite.people[0]} className="size-10 text-sm" />
+                  <div className="grid min-w-0 gap-0.5">
+                    <p className="text-base leading-tight font-semibold">{t("Accept invitation")}</p>
+                    <p className="max-w-52 truncate text-muted-foreground">{t("Host: {name}", { name: invite.people[0].name })}</p>
+                    <p className="text-muted-foreground">{t("Participants: {n}", { n: invite.people.length })}</p>
+                  </div>
+                </DropdownMenuItem>
+              </div>
+              <DropdownMenuItem onClick={() => void refuse(invite)} aria-label={t("Decline the invitation from {name}", { name: invite.people[0].name })} className="justify-center text-muted-foreground">
+                {t("Decline")}
+              </DropdownMenuItem>
+            </div>
+          ))}
           <DropdownMenuItem onClick={() => setNaming((n) => ({ open: true, rename: false, session: n.session + 1 }))}>
             <PlusIcon />
             {t("New itinerary")}
           </DropdownMenuItem>
+          <div title={paid}>
+            <DropdownMenuItem disabled={!canShare} onClick={() => setJoining((j) => ({ open: true, session: j.session + 1 }))}>
+              <UsersIcon />
+              {t("Join itinerary")}
+            </DropdownMenuItem>
+          </div>
+          {/* Only the host can invite. */}
+          {!guest && (
+            <div title={paid}>
+              <DropdownMenuItem disabled={!canShare} onClick={() => setSending((s) => ({ open: true, session: s.session + 1 }))}>
+                <SendIcon />
+                {t("Send itinerary")}
+              </DropdownMenuItem>
+            </div>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setNaming((n) => ({ open: true, rename: true, session: n.session + 1 }))}>
             <PencilIcon />
@@ -104,9 +139,9 @@ export function AdvancedMenu({ store, itineraries }: { store: TravelStore; itine
             <DownloadIcon />
             {t("Export itinerary")}
           </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" disabled={none} onClick={() => setDeleting(true)}>
-            <Trash2Icon />
-            {t("Delete itinerary")}
+          <DropdownMenuItem variant="destructive" disabled={none && !guest} onClick={() => setDeleting(true)}>
+            {guest ? <LogOutIcon /> : <Trash2Icon />}
+            {t(guest ? "Leave itinerary" : "Delete itinerary")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -136,10 +171,15 @@ export function AdvancedMenu({ store, itineraries }: { store: TravelStore; itine
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}
-        title={t("Are you sure you want to delete “{name}”?", { name: currentName })}
-        description={t("It's permanent!")}
+        title={t(guest ? "Are you sure you want to leave “{name}”?" : "Are you sure you want to delete “{name}”?", { name: currentName })}
+        description={t(guest ? "The others keep it. You need a new invitation to come back." : "It's permanent!")}
+        {...(guest && { confirmLabel: t("Leave") })}
         onConfirm={() => onDelete()}
       />
+
+      <JoinDialog key={`join-${joining.session}`} open={joining.open} onOpenChange={(open) => setJoining((j) => ({ ...j, open }))} onJoin={onJoin} />
+
+      <SendDialog key={`send-${sending.session}`} open={sending.open} onOpenChange={(open) => setSending((s) => ({ ...s, open }))} />
 
       <ItineraryDialog
         key={naming.session}

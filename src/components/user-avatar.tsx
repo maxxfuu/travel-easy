@@ -10,7 +10,7 @@ function initials(name: string) {
 }
 
 /** Their picture, or their initials when there's none or it doesn't load. */
-export function UserAvatar({ user, image = user?.image, className }: { user: User | null; image?: string | null; className?: string }) {
+export function UserAvatar({ user, image = user?.image, className }: { user: Pick<User, "name" | "image"> | null; image?: string | null; className?: string }) {
   return (
     <Avatar aria-hidden className={className}>
       {/* Google refuses its photos to pages that say where they are. */}

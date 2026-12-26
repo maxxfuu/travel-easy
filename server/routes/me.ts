@@ -5,6 +5,7 @@ import { AVATAR_TYPES, LIMITS, UpdateMe, UpdateSettings, type Me, type Settings,
 import type { Db } from "../db/client.js"
 import { avatar, itinerary, user, userSettings } from "../db/schema.js"
 import { ApiFailure, body, notFound, type Env } from "../http.js"
+import { theirs } from "../members.js"
 import { codeOf } from "../metrics.js"
 import { accessOf } from "../plans.js"
 import { lockUser } from "../session.js"
@@ -41,11 +42,11 @@ me.patch("/settings", async (c) => {
     if (changes.currentItineraryId) {
       // So it can't be deleted before the settings point at it.
       await lockUser(tx, userId)
-      const [theirs] = await tx
+      const [found] = await tx
         .select({ id: itinerary.id })
         .from(itinerary)
-        .where(and(eq(itinerary.id, changes.currentItineraryId), eq(itinerary.userId, userId)))
-      if (!theirs) throw notFound("itinerary")
+        .where(and(eq(itinerary.id, changes.currentItineraryId), theirs(tx, userId)))
+      if (!found) throw notFound("itinerary")
     }
     const [saved] = await tx
       .insert(userSettings)
@@ -80,11 +81,11 @@ me.get("/avatar", async (c) => {
   if (!current) throw notFound("picture")
 
   const asked = c.req.header("If-None-Match")?.split(",").map((tag) => tag.trim().replace(/^W\//, ""))
-  if (asked?.some((tag) => tag === "*" || tag === `"${current.hash}"`)) return c.body(null, 304, pictureHeaders(c, current.hash))
+  if (asked?.some((tag) => tag === "*" || tag === `"${current.hash}"`)) return c.body(null, 304, pictureHeaders(isExact(c, current.hash), current.hash))
 
   const [picture] = await db.select().from(avatar).where(mine)
   if (!picture) throw notFound("picture")
-  return c.body(new Uint8Array(picture.data), 200, { ...pictureHeaders(c, picture.hash), "Content-Type": picture.contentType })
+  return c.body(new Uint8Array(picture.data), 200, { ...pictureHeaders(isExact(c, picture.hash), picture.hash), "Content-Type": picture.contentType })
 })
 
 me.delete("/avatar", async (c) => {
@@ -111,9 +112,10 @@ async function readSettings(db: Db, userId: string): Promise<Settings> {
   return saved ?? { currentItineraryId: null, sidebarWidth: null, routeBikes: true, stayFilters: null, language: null }
 }
 
-function pictureHeaders(c: Context, hash: string) {
-  // Only an address naming this exact picture can be kept without asking again.
-  const exact = c.req.query("v") === hash.slice(0, 16)
+const isExact = (c: Context, hash: string) => c.req.query("v") === hash.slice(0, 16)
+
+/** Only an address naming this exact picture can be kept without asking again. */
+export function pictureHeaders(exact: boolean, hash: string) {
   return {
     ETag: `"${hash}"`,
     "Cache-Control": `private, max-age=${exact ? 86_400 : 0}`,

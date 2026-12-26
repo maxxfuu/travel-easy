@@ -99,6 +99,20 @@ The browser makes the ids, so **every request must be safe to send twice**. Keep
 To add a kind of change you need: a schema in `shared/api.ts`, a route in `server/routes/itineraries.ts` (inside `changing()`, which checks the
 owner and locks), the same change in `applyChange` in `src/lib/itinerary.ts`, and a test.
 
+### Planning together
+
+The person who made a trip is its **host** (`itinerary.user_id`). The host invites others by email (`server/routes/invitations.ts`), and they're **guests** once they accept: a row in `member` with `joined_at`. Up to 5 people (`LIMITS.people`).
+
+- `theirs` (`server/members.ts`) decides who may open a trip. Use it, never `itinerary.user_id` alone, unless only the host may do it. An invitation that isn't accepted gives no access.
+- A trip takes the host's room, whoever changes it. Each guest has their own tab and filters, in `member.display`.
+- A guest who deletes the trip only leaves it.
+- Others' changes show within about 3 seconds. `src/lib/live.ts` asks for the trip's version (`GET /itineraries/:id/version`) every 2.5 seconds, and the trip is only loaded again when that moved (`catchUp` in `src/lib/library.ts`). It only asks while a shared trip is in view, and every 15 seconds after 5 minutes without anyone touching the page. That's up to 24 small requests a minute for each person, which Vercel counts.
+- When two people change the same thing at once, the last one wins. So a dialog should only send what was changed in it: anything else may be newer on the server.
+- The trip's objects are new each time it's loaded. An effect that moves the map or saves something must depend on ids or values, not on a whole place.
+- Invitations are looked for every 30 seconds (`src/lib/invitations.ts`).
+- While a shared trip is open and in view, the app says so every 15 seconds (`src/lib/presence.ts`, the `presence` table). That gives the green dots on the avatars.
+- A trip can also have one join code (`join_code`), made by the server with a secure random generator. It lasts 24 hours and works for everyone who has it. Wrong codes are counted per person and per network, before they're checked: never add a way to try a code around `tripWith`.
+
 ### Sky
 
 `src/hooks/use-sky.ts` → `src/lib/sky.ts` → `POST /api/chat` → `server/sky.ts`. Gemini (`server/gemini.ts`) turns the question into short searches, Monid
@@ -209,6 +223,7 @@ A week's plan counts as **one question**, like "do I need cash?", though it cost
 | --- | --- | --- | --- |
 | Questions for Sky | 1, ever | 100 a month | No set number |
 | Saves trips | No, gone when the page closes | Yes | Yes |
+| Plans together | No, can only decline an invitation | Yes | Yes |
 
 - What each plan allows is in `server/plans.ts`. Prices and promises are in `src/landing/pricing.tsx`. Keep the two the same.
 - **They're off until `SKYHOP_PLANS` is `on`.** Without payments set up too, that would leave everyone on Free and unable to save.

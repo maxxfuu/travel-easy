@@ -536,6 +536,8 @@ describe("with an account", () => {
       }
       if (path === "/me") return Response.json({ user: { id: "u1", name: "A", email: "a@example.com", image: null }, settings, access })
       if (path === "/itineraries") return Response.json({ currentId: trips[0].id, itineraries: trips.map(summary) })
+      const asked = trips.find((t) => path === `/itineraries/${t.id}/version`)
+      if (asked) return Response.json({ updatedAt: asked.updatedAt })
       const found = trips.find((t) => path === `/itineraries/${t.id}`)
       return found ? Response.json(found) : Response.json({ error: { code: "not_found", message: "This itinerary doesn't exist." } }, { status: 404 })
     })
@@ -696,6 +698,36 @@ describe("with an account", () => {
     expect(library.isBlank(library.getTrip())).toBe(true)
     expect(library.getTrip().display).toEqual(FIRST_DISPLAY)
     await vi.waitFor(() => expect(lines(sent)).toEqual(["POST /itineraries", "DELETE /itineraries/a"]))
+  })
+
+  test("what someone else changed shows, without loading anything when nothing did", async () => {
+    const trips = [blank("a", { name: "Japan" }), blank("b")]
+    const { library } = await open(trips)
+    const got: string[] = []
+    const answer = fetch
+    vi.stubGlobal("fetch", async (url: string, init: { method: string }) => {
+      if (init.method === "GET") got.push(url)
+      return answer(url, init)
+    })
+    expect(await library.catchUp("a")).toBe(true)
+    expect(got).toEqual(["/api/itineraries/a/version"])
+    trips[0] = { ...trips[0], places: OLD_TRIP.places as FullItinerary["places"], updatedAt: "2026-01-02T00:00:00.000Z" }
+    library.setDisplay({ view: "days" })
+    // Something here still has to be saved, so that goes first.
+    expect(await library.catchUp("a")).toBe(true)
+    expect(library.getTrip().places).toEqual([])
+    await vi.waitFor(async () => {
+      await library.catchUp("a")
+      expect(library.getTrip().places).toHaveLength(2)
+    }, 3000)
+    expect(library.getTrip().display.view).toBe("days") // stays as it is here
+
+    // One that's gone makes room for another. Offline is said, to ask less often.
+    trips.shift()
+    await library.catchUp("a")
+    expect(library.getTrip().id).toBe("b")
+    vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("offline")))
+    expect(await library.catchUp("b")).toBe(false)
   })
 
   test("a name given while the page catches up stays in the list", async () => {

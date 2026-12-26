@@ -208,6 +208,35 @@
   .profile-cloud > div { transition: none; }
 }
 
+/* Joining an itinerary (src/components/join-sky.tsx has the same times). Safari draws each side once with `transform` and
+   `will-change`; with `translate` they blink. */
+.join-side { transition: transform 900ms cubic-bezier(0.22, 0.8, 0.3, 1); will-change: transform; }
+.join-side img { animation: profile-drift 26s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
+.join-back { transition: opacity 500ms ease 250ms; }
+.join-card { transition: opacity 300ms var(--ease-out) 550ms, scale 300ms var(--ease-out) 550ms; }
+@starting-style {
+  .join-left { transform: translateX(-105%); }
+  .join-right { transform: translateX(105%); }
+  .join-back, .join-card { opacity: 0; }
+  .join-card { scale: 0.96; }
+}
+.join-sky[data-parting] {
+  .join-side { transition: transform 1200ms cubic-bezier(0.65, 0, 0.25, 1) 100ms; }
+  .join-left { transform: translateX(-105%); }
+  .join-right { transform: translateX(105%); }
+  .join-back { opacity: 0; transition: opacity 700ms ease 300ms; }
+  .join-card { opacity: 0; scale: 0.97; transition-duration: 200ms; transition-delay: 0ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .join-side, .join-sky[data-parting] .join-side { transform: none; transition: opacity 400ms ease; }
+  .join-side img { animation: none; }
+  .join-sky[data-parting] .join-side { opacity: 0; }
+  .join-sky .join-card, .join-sky[data-parting] .join-card { scale: none; }
+  @starting-style {
+    .join-side { transform: none; opacity: 0; }
+  }
+}
+
 /* The parts of the profile page come in one after another. It's opened rarely enough for that. */
 .profile-parts > * {
   transition: opacity 260ms var(--ease-out), translate 260ms var(--ease-out);
