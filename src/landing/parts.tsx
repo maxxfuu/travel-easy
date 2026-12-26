@@ -97,6 +97,30 @@ export const Time = ({ className, ...props }: React.ComponentProps<"time">) => (
 
 export const Dot = ({ color }: { color: string }) => <i className="inline-block size-[7px] shrink-0 rounded-full" style={{ background: color }} />
 
+/** A stop's number in a day. */
+export const Num = ({ n }: { n: number }) => (
+  <i className="grid size-5 shrink-0 place-items-center rounded-full bg-[#ea4335] text-[10px] font-bold text-white not-italic">{n}</i>
+)
+
+export const Empty = () => <Sub className="px-1 py-[5px]">{t("Nothing saved yet")}</Sub>
+
+/** A category in the sidebar, with what's saved in it. */
+export const Group = ({ color, name, children }: { color: string; name: string; children: React.ReactNode }) => (
+  <div className="rounded-lg px-1.5 py-[5px]">
+    <span className="flex h-6 items-center gap-2 text-xs font-medium text-muted-foreground">
+      <Dot color={color} /> {name}
+    </span>
+    {children}
+  </div>
+)
+
+export const Item = ({ name }: { name: string }) => (
+  <span className="block px-1 py-[5px] font-semibold transition-opacity duration-250 ease-out starting:opacity-0">
+    {name}
+    <Sub>{t("Kyoto, Japan")}</Sub>
+  </span>
+)
+
 export const Caret = () => <span className="inline-block h-[17px] w-[1.5px] shrink-0 bg-primary align-[-3px]" />
 
 export const Spinner = () => <span className="size-3 animate-spin rounded-full border-2 border-border border-t-primary" />

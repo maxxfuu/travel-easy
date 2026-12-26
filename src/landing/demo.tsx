@@ -1,10 +1,12 @@
-import { useEffect, useRef, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { ArrowUpIcon, BikeIcon, CalendarDaysIcon, CheckIcon, DownloadIcon, FootprintsIcon, MapPinIcon, PanelLeftIcon, RotateCcwIcon, SearchIcon, SlidersHorizontalIcon, SparklesIcon, TrainFrontIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { count, dateLocale, getLang, msg, t as say, tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { typed, useLoop } from "./loop"
-import { Caret, Cursor, Dot, FADE, Fit, MapArt, PANEL, PICKED, Pin, PlayButton, RouteLine, Spinner, Status, Sub, Time } from "./parts"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Buddies, BUDDY_SCENES, buddyLook } from "./buddies"
+import { Caret, Cursor, Dot, Empty, FADE, Fit, Group, Item, MapArt, Num, PANEL, PICKED, Pin, PlayButton, RouteLine, Spinner, Status, Sub, Time } from "./parts"
 
 const SCENE = 5000
 const SCENES = [
@@ -41,30 +43,70 @@ const usePhone = () =>
     () => phone.matches,
   )
 
+/** The two demos: the planner by itself, and SkyBuddies, which is planning a trip together. */
+const DEMOS = {
+  hop: {
+    name: "SkyHop",
+    scenes: SCENES,
+    /** What's shown, paused, with "Reduce motion" on. */
+    still: SCENE * 2 + 4200,
+    label: msg("Demo of SkyHop: asking the AI for places in Kyoto, planning the best route for a day, and sending the trip to a friend"),
+  },
+  buddies: {
+    name: "SkyBuddies",
+    scenes: BUDDY_SCENES,
+    still: SCENE * 4 + 4200,
+    label: msg("Demo of SkyBuddies: making an invite code for a trip, sending it to a friend, and the friend joining the trip with it"),
+  },
+}
+type Which = keyof typeof DEMOS
+
 export function Demo() {
   const small = usePhone()
-  const { ref, t, playing, running, seeks, toggle, play, seek } = useLoop(SCENE * SCENES.length, SCENE * 2 + 4200)
+  const [which, setWhich] = useState<Which>("hop")
+  const { scenes, still, label } = DEMOS[which]
+  const { ref, t, playing, running, seeks, toggle, play, seek } = useLoop(SCENE * scenes.length, still)
   const scene = Math.floor(t / SCENE)
   const s = t % SCENE
   // The chat is on the right. After that, the sidebar first, and then what happens on the map.
-  const look = scene < 2 ? 560 : (scene === 2 && s > 1400) || scene === 3 || (scene === 4 && s > 1900) ? 405 : 0
+  const hopLook = scene < 2 ? 560 : (scene === 2 && s > 1400) || scene === 3 || (scene === 4 && s > 1900) ? 405 : 0
+  const look = which === "hop" ? hopLook : buddyLook(scene, s)
+  const pick = (next: Which) => {
+    setWhich(next)
+    // From its start, or with "Reduce motion" on, the one moment that says the most.
+    seek(matchMedia("(prefers-reduced-motion: reduce)").matches ? DEMOS[next].still : 0)
+  }
 
   return (
-    <div className="mx-auto max-w-6xl px-3 pb-16 sm:px-6 sm:pb-20" ref={ref}>
+    <Tabs value={which} onValueChange={(next) => pick(next as Which)} className="mx-auto max-w-6xl gap-3 px-3 pb-16 sm:px-6 sm:pb-20" ref={ref}>
+      <TabsList aria-label={say("Demo")}>
+        {(Object.keys(DEMOS) as Which[]).map((key) => (
+          <TabsTrigger key={key} value={key} className="px-3">
+            {DEMOS[key].name}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      <TabsContent value={which}>
       <div className="overflow-hidden rounded-xl bg-linear-to-br from-[#0070e0] via-[#22b1ff] to-[#b9ecff] shadow-2xl ring-1 shadow-sky-950/15 ring-foreground/10 sm:rounded-2xl dark:from-[#0b3d6e] dark:via-[#1a2a38] dark:to-[#202327] dark:shadow-black">
-        <Fit width={small ? PHONE : 1200} height={690} label={say("Demo of SkyHop: asking the AI for places in Kyoto, planning the best route for a day, and sending the trip to a friend")}>
+        <Fit width={small ? PHONE : 1200} height={690} label={say(label)}>
           <div className="absolute inset-x-20 top-10 h-[600px] overflow-hidden rounded-xl bg-background shadow-2xl ring-1 shadow-sky-950/25 ring-foreground/10 max-sm:inset-x-5 dark:shadow-black">
             <div
               style={{ transform: small && look ? `translateX(-${look}px)` : undefined }}
               className="relative flex h-full w-[1040px] transition-transform duration-600 ease-in-out motion-reduce:transition-none"
             >
-              <Sidebar scene={scene} s={s} />
-              <Map scene={scene} s={s} />
-              {scene < 2 && <Chat scene={scene} s={s} />}
-              {scene === 4 && <Export s={s} />}
+              {which === "buddies" ? (
+                <Buddies scene={scene} s={s} />
+              ) : (
+                <>
+                  <Sidebar scene={scene} s={s} />
+                  <Map scene={scene} s={s} />
+                  {scene < 2 && <Chat scene={scene} s={s} />}
+                  {scene === 4 && <Export s={s} />}
+                </>
+              )}
             </div>
           </div>
-          <Caption key={scene} text={say(SCENES[scene].caption)} s={s} />
+          <Caption key={`${which}${scene}`} text={say(scenes[scene].caption)} s={s} />
         </Fit>
       </div>
       <div className="mt-5 flex items-start gap-2">
@@ -82,7 +124,7 @@ export function Demo() {
           <RotateCcwIcon className="size-3.5" />
         </Button>
         <div className="ml-2 grid flex-1 grid-cols-5 gap-2.5">
-          {SCENES.map(({ name }, i) => (
+          {scenes.map(({ name }, i) => (
             <button
               key={name}
               type="button"
@@ -91,14 +133,15 @@ export function Demo() {
               className="rounded-sm pt-3 pb-1 text-left text-xs text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-current:text-foreground"
             >
               <span className="block h-1 overflow-hidden rounded-full bg-primary/15">
-                <Progress key={seeks} done={i < scene ? 1 : i > scene ? 0 : s / SCENE} running={running && i === scene} />
+                <Progress key={`${which}${seeks}`} done={i < scene ? 1 : i > scene ? 0 : s / SCENE} running={running && i === scene} />
               </span>
               <span className="mt-1.5 block">{say(name)}</span>
             </button>
           ))}
         </div>
       </div>
-    </div>
+      </TabsContent>
+    </Tabs>
   )
 }
 
@@ -222,28 +265,6 @@ function Sidebar({ scene, s }: { scene: number; s: number }) {
     </div>
   )
 }
-
-const Num = ({ n }: { n: number }) => (
-  <i className="grid size-5 shrink-0 place-items-center rounded-full bg-[#ea4335] text-[10px] font-bold text-white not-italic">{n}</i>
-)
-
-const Empty = () => <Sub className="px-1 py-[5px]">{say("Nothing saved yet")}</Sub>
-
-const Group = ({ color, name, children }: { color: string; name: string; children: React.ReactNode }) => (
-  <div className="rounded-lg px-1.5 py-[5px]">
-    <span className="flex h-6 items-center gap-2 text-xs font-medium text-muted-foreground">
-      <Dot color={color} /> {name}
-    </span>
-    {children}
-  </div>
-)
-
-const Item = ({ name }: { name: string }) => (
-  <span className="block px-1 py-[5px] font-semibold transition-opacity duration-250 ease-out starting:opacity-0">
-    {name}
-    <Sub>{say("Kyoto, Japan")}</Sub>
-  </span>
-)
 
 /** Sky's chat, over the map like in the planner. They ask, and what it found can be added. */
 function Chat({ scene, s }: { scene: number; s: number }) {
