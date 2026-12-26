@@ -136,6 +136,23 @@ test("the version moves for what the others have to load, and only people in it 
   await refused(guest.get(`/itineraries/${id}/version`), 404)
 })
 
+test("an invitation can be declined, but not one that was accepted or is someone else's", async () => {
+  const other = await signUp(t)
+  await gone(invite(guest))
+  await gone(other.del(`/invitations/${id}`))
+  expect(await waiting(guest)).toHaveLength(1)
+  await gone(guest.del(`/invitations/${id}`))
+  await gone(guest.del(`/invitations/${id}`))
+  expect(await waiting(guest)).toEqual([])
+  await refused(accept(guest), 404)
+  expect((await list(host)).itineraries[0].role).toBeUndefined()
+  // Its place is free again, also for them.
+  await gone(invite(guest))
+  await gone(accept(guest))
+  await gone(guest.del(`/invitations/${id}`))
+  expect((await list(guest)).itineraries).toMatchObject([{ id, role: "guest" }])
+})
+
 test("only the host can invite", async () => {
   const other = await signUp(t)
   await refused(invite(other, guest), 404)

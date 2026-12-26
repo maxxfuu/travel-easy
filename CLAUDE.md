@@ -223,6 +223,7 @@ A week's plan counts as **one question**, like "do I need cash?", though it cost
 | --- | --- | --- | --- |
 | Questions for Sky | 1, ever | 100 a month | No set number |
 | Saves trips | No, gone when the page closes | Yes | Yes |
+| Plans together | No, can only decline an invitation | Yes | Yes |
 
 - What each plan allows is in `server/plans.ts`. Prices and promises are in `src/landing/pricing.tsx`. Keep the two the same.
 - **They're off until `SKYHOP_PLANS` is `on`.** Without payments set up too, that would leave everyone on Free and unable to save.

@@ -16,10 +16,10 @@ import {
 import { UserAvatar } from "@/components/user-avatar"
 import { readItinerary, type Itinerary } from "@/lib/itinerary"
 import { errorText } from "@/lib/api"
-import { exportTrip, getTrip, isBlank, isGuest, nameOf, type Library } from "@/lib/library"
+import { exportTrip, getTrip, isBlank, isGuest, nameOf, useAccess, type Library } from "@/lib/library"
 import { loadSidebarWidth } from "@/lib/sidebar-width"
 import type { Invitation } from "@shared/api"
-import { useInvitations } from "@/lib/invitations"
+import { decline, useInvitations } from "@/lib/invitations"
 import type { TravelStore } from "@/lib/store"
 import { count, t } from "@/lib/i18n"
 
@@ -42,6 +42,9 @@ export function AdvancedMenu({ store, itineraries }: { store: TravelStore; itine
   const currentName = nameOf(library)
   const guest = isGuest(library)
   const invitations = useInvitations()
+  /** Planning together is for plans that save. The server refuses it too. */
+  const canShare = useAccess()?.saves ?? false
+  const paid = canShare ? undefined : t("You need Plus or Premium for this.")
   const label = [t("{name} options", { name: currentName }), invitations.length > 0 && count(invitations.length, "invitation")].filter(Boolean).join(", ")
   /** Everything has been deleted, or nothing started yet. */
   const none = items.length === 1 && isBlank(getTrip())
@@ -63,6 +66,14 @@ export function AdvancedMenu({ store, itineraries }: { store: TravelStore; itine
     }
   }
 
+  const refuse = async (invite: Invitation) => {
+    try {
+      await decline(invite.id)
+    } catch (e) {
+      toast.error(t("Couldn't decline the invitation"), { description: errorText(e) })
+    }
+  }
+
   return (
     <>
       <DropdownMenu>
@@ -74,29 +85,40 @@ export function AdvancedMenu({ store, itineraries }: { store: TravelStore; itine
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className={invitations.length > 0 ? "min-w-62" : "min-w-52"}>
           {invitations.map((invite) => (
-            <DropdownMenuItem key={invite.id} onClick={() => onAccept(invite)} className="mb-1 gap-3 rounded-lg border p-3">
-              <UserAvatar user={invite.people[0]} className="size-10 text-sm" />
-              <div className="grid min-w-0 gap-0.5">
-                <p className="text-base leading-tight font-semibold">{t("Accept invitation")}</p>
-                <p className="max-w-52 truncate text-muted-foreground">{t("Host: {name}", { name: invite.people[0].name })}</p>
-                <p className="text-muted-foreground">{t("Participants: {n}", { n: invite.people.length })}</p>
+            <div key={invite.id} className="mb-1 rounded-lg border p-1">
+              <div title={paid}>
+                <DropdownMenuItem disabled={!canShare} onClick={() => onAccept(invite)} className="gap-3 p-2">
+                  <UserAvatar user={invite.people[0]} className="size-10 text-sm" />
+                  <div className="grid min-w-0 gap-0.5">
+                    <p className="text-base leading-tight font-semibold">{t("Accept invitation")}</p>
+                    <p className="max-w-52 truncate text-muted-foreground">{t("Host: {name}", { name: invite.people[0].name })}</p>
+                    <p className="text-muted-foreground">{t("Participants: {n}", { n: invite.people.length })}</p>
+                  </div>
+                </DropdownMenuItem>
               </div>
-            </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void refuse(invite)} aria-label={t("Decline the invitation from {name}", { name: invite.people[0].name })} className="justify-center text-muted-foreground">
+                {t("Decline")}
+              </DropdownMenuItem>
+            </div>
           ))}
           <DropdownMenuItem onClick={() => setNaming((n) => ({ open: true, rename: false, session: n.session + 1 }))}>
             <PlusIcon />
             {t("New itinerary")}
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setJoining((j) => ({ open: true, session: j.session + 1 }))}>
-            <UsersIcon />
-            {t("Join itinerary")}
-          </DropdownMenuItem>
+          <div title={paid}>
+            <DropdownMenuItem disabled={!canShare} onClick={() => setJoining((j) => ({ open: true, session: j.session + 1 }))}>
+              <UsersIcon />
+              {t("Join itinerary")}
+            </DropdownMenuItem>
+          </div>
           {/* Only the host can invite. */}
           {!guest && (
-            <DropdownMenuItem onClick={() => setSending((s) => ({ open: true, session: s.session + 1 }))}>
-              <SendIcon />
-              {t("Send itinerary")}
-            </DropdownMenuItem>
+            <div title={paid}>
+              <DropdownMenuItem disabled={!canShare} onClick={() => setSending((s) => ({ open: true, session: s.session + 1 }))}>
+                <SendIcon />
+                {t("Send itinerary")}
+              </DropdownMenuItem>
+            </div>
           )}
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setNaming((n) => ({ open: true, rename: true, session: n.session + 1 }))}>

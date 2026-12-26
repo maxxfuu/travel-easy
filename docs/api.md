@@ -43,6 +43,7 @@ Tables: [`server/db/schema.ts`](../server/db/schema.ts).
 | `POST /invitations/find` | `FindPerson` | `FoundPerson` | Whose account has exactly this address: only a name and picture, or null. 100 a day per person |
 | `POST /invitations` | `SendInvitation` | 204 | Only the host can. 404 if nobody has that address. At most 5 people in one itinerary, those invited and the host included. 50 a day per person |
 | `POST /invitations/:id/accept` | | 204 | `:id` is the itinerary's. From then on they can read and change it like the host, but not invite |
+| `DELETE /invitations/:id` | | 204 | Declines it, on every plan. One they already joined stays |
 | `POST /invitations/code` | `MakeCode` | `JoinCode` | Only the host can. The same code until it ends, after 24 hours; then a new one. Whoever has it can join, while there's room |
 | `POST /invitations/code/look` | `UseCode` | `Invitation` | What the code is for. 404 when it isn't right or has ended. 20 wrong ones a day per person and 100 per network, then 422 |
 | `POST /invitations/code/join` | `UseCode` | 204 | Counts wrong codes together with the one above |

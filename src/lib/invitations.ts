@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react"
 import type { Invitation } from "@shared/api"
-import { getInvitations } from "./api"
+import { declineInvitation, getInvitations } from "./api"
 
 /** How often it looks for new ones while the page is in view. */
 const EVERY_MS = 30_000
@@ -22,6 +22,17 @@ export const useInvitations = () => useSyncExternalStore(listen, () => waiting)
 
 /** Not shown any more once it's accepted. */
 export const dropInvitation = (id: string) => set(waiting.filter((i) => i.id !== id))
+
+/** Gone at once. Throws when it couldn't be declined, and then it's back. */
+export async function decline(id: string) {
+  dropInvitation(id)
+  try {
+    await declineInvitation(id)
+  } catch (e) {
+    void look()
+    throw e
+  }
+}
 
 async function look() {
   if (document.hidden) return

@@ -101,6 +101,7 @@ export const sendInvitation = (itineraryId: string, email: string) => request("P
 export const makeCode = (itineraryId: string) => request<JoinCode>("POST", "/invitations/code", { itineraryId })
 export const lookAtCode = (code: string) => request<Invitation>("POST", "/invitations/code/look", { code })
 export const joinWithCode = (code: string) => request("POST", "/invitations/code/join", { code })
+export const declineInvitation = (id: string) => request("DELETE", `/invitations/${id}`)
 export const acceptInvitation = (id: string) => request("POST", `/invitations/${id}/accept`)
 
 /** Says that they have this itinerary open, and answers with everyone in it. */

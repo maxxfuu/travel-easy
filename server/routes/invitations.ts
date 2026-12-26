@@ -132,6 +132,13 @@ invitations.post("/:id/accept", async (c) => {
   return c.body(null, 204)
 })
 
+/** Declines it. One they already joined stays, and declining again changes nothing. */
+invitations.delete("/:id", async (c) => {
+  const id = Id.safeParse(c.req.param("id"))
+  if (id.success) await c.var.db.delete(member).where(and(eq(member.itineraryId, id.data), eq(member.userId, c.var.user.id), isNull(member.joinedAt)))
+  return c.body(null, 204)
+})
+
 // ---- Codes ----
 
 const CODE_LASTS_MS = DAY_MS

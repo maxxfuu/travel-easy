@@ -64,6 +64,7 @@ const outside: Call[] = [
   ["POST", "/invitations/find", { email: "a@example.com" }],
   ["POST", "/invitations", { itineraryId: "some-id", email: "a@example.com" }],
   ["POST", "/invitations/some-id/accept"],
+  ["DELETE", "/invitations/some-id"],
   ["POST", "/invitations/code", { itineraryId: "some-id" }],
   ["POST", "/invitations/code/look", { code: "ABC234" }],
   ["POST", "/invitations/code/join", { code: "ABC234" }],

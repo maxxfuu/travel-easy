@@ -30,11 +30,13 @@ export function followTrip(itineraryId: string) {
   }
   void look()
   document.addEventListener("visibilitychange", look)
+  addEventListener("online", look)
   for (const event of USED) addEventListener(event, used, { passive: true, capture: true })
   return () => {
     stopped = true
     clearTimeout(timer)
     document.removeEventListener("visibilitychange", look)
+    removeEventListener("online", look)
     for (const event of USED) removeEventListener(event, used, { capture: true })
   }
 }
